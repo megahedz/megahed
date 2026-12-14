@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mohamed Megahed</string>
+    <string name="error_title">The page did not open</string>
+    <string name="error_body">The portfolio page could not be loaded. Try again.</string>
+    <string name="error_retry">Try again</string>
+    <string name="no_app_for_link">No app on this phone can open that link</string>
+</resources>
