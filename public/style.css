@@ -314,3 +314,35 @@ nav.tabs a svg,nav.tabs a span{position:relative}
   .big{font-size:31px}
   .f.two{grid-template-columns:1fr}
 }
+
+/* ---------- phase 2: day chips, switch, adhkar text ---------- */
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.days label{position:relative;cursor:pointer}
+.days input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.days span{
+  display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:36px;padding:0 10px;
+  border-radius:11px;border:1px solid var(--line);background:var(--field);font-size:13px;font-weight:700;color:var(--ink2);
+  transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease),transform .12s var(--ease);
+}
+.days input:checked+span{background:var(--teal);border-color:var(--teal);color:var(--on-accent)}
+.days label:active span{transform:scale(.95)}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0}
+.switch .lbl{font-weight:600}
+.switch .hint{font-size:12px;color:var(--ink2);font-weight:400}
+.switch input{
+  appearance:none;-webkit-appearance:none;flex:none;width:52px;height:30px;min-height:0;border-radius:99px;
+  background:var(--line);border:0;box-shadow:none;position:relative;cursor:pointer;transition:background .2s var(--ease);margin:0;
+}
+.switch input:checked{background:var(--teal)}
+.switch input::after{
+  content:"";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .22s var(--ease);
+}
+.switch input:checked::after{transform:translateX(-22px)}
+.dhikr .text{font-size:18px;line-height:1.95;margin:2px 0 10px;color:var(--ink)}
+.dhikr .meta{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dhikr .count{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:700}
+.dhikr.done{border-color:var(--teal-line);background:color-mix(in srgb,var(--teal-soft) 45%,var(--card))}
+.seg{display:flex;gap:6px;background:var(--field);border:1px solid var(--line);border-radius:13px;padding:4px;margin:10px 0}
+.seg button{flex:1;border:0;background:none;border-radius:10px;padding:9px 6px;font-weight:700;color:var(--ink2);cursor:pointer;transition:background .18s var(--ease),color .18s var(--ease)}
+.seg button.on{background:var(--card);color:var(--teal-deep);box-shadow:var(--sh1)}

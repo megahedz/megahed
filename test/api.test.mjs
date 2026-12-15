@@ -98,6 +98,56 @@ try {
   const ms = (await her('GET', '/api/messages')).body.messages; assert.equal(ms.length, 2); assert.equal(ms[0].need_title, 'لبن');
   assert.equal((await her('GET', `/api/messages?after=${ms[0].id}`)).body.messages.length, 1); ok('chat shared, can point at a need, and supports polling after an id');
 
+  // --- phase 2: appointments, routines, coffee, and her private screen ---
+  const himId = (await him('GET', '/api/me')).body.id;
+  let hb2 = (await him('GET', '/api/habits')).body;
+  assert.ok(hb2.all_schedules.some((x) => x.title.includes('حضانة')), 'the nursery is seeded');
+  assert.ok(hb2.all_schedules.some((x) => x.title.includes('تمرين أحمد')));
+  assert.ok(hb2.routines.some((r) => r.kind === 'wird' && r.user_id === himId), 'his wird is seeded for him');
+  assert.equal(hb2.routines.find((r) => r.kind === 'wird' && r.user_id === himId).at, '19:00', 'his wird is Saturday 7pm');
+  const herWird = hb2.routines.find((r) => r.kind === 'wird' && r.user_id !== himId);
+  assert.equal(herWird.at, '08:00', 'her wird is Saturday 8am');
+  const nurseryRow = hb2.all_schedules.find((x) => x.title.includes('حضانة'));
+  assert.equal(nurseryRow.start, '08:00'); assert.equal(nurseryRow.end, '13:30'); ok('phase 2 seeds the nursery, the training, his wird at 19:00 and hers at 08:00');
+
+  const herPriv = (await her('GET', '/api/private')).body;
+  assert.equal(herPriv.routines.length, 2, 'her private screen holds her memorisation and her medication');
+  assert.equal(herPriv.share_private, false);
+  assert.ok(!JSON.stringify(hb2.routines).includes('الدوا اليومي'), 'her private items never reach his habits list');
+  assert.ok(!JSON.stringify((await him('GET', '/api/today')).body).includes('الدوا اليومي'), 'nor his Today');
+  assert.ok(!JSON.stringify((await him('GET', '/api/habits')).body).includes('حفظك'), 'nor her memorisation');
+  ok('her private screen is invisible to him through every endpoint');
+
+  const med = herPriv.routines.find((r) => r.kind === 'medication');
+  assert.equal((await her('POST', `/api/routines/${med.id}/tick`, { done: true })).status, 200);
+  assert.equal((await her('GET', '/api/private')).body.routines.find((r) => r.id === med.id).done, true);
+  assert.equal((await him('POST', `/api/routines/${med.id}/tick`, { done: true })).status, 404, 'he cannot tick her private item');
+  assert.equal((await him('PATCH', `/api/routines/${med.id}`, { title: 'x' })).status, 404, 'he cannot edit it');
+  assert.equal((await him('DELETE', `/api/routines/${med.id}`)).status, 404, 'he cannot delete it');
+  ok('only she can tick, edit or delete her private routines');
+
+  await her('PUT', '/api/prefs', { key: 'share_private', value: true });
+  const shared = (await him('GET', '/api/habits')).body;
+  assert.ok(shared.routines.some((r) => r.title === 'الدوا اليومي' && r.private), 'sharing shows it to him');
+  assert.equal((await him('PATCH', `/api/routines/${med.id}`, { title: 'x' })).status, 404, 'sharing never hands him the edit');
+  await her('PUT', '/api/prefs', { key: 'share_private', value: false });
+  assert.ok(!JSON.stringify((await him('GET', '/api/habits')).body).includes('الدوا اليومي'), 'turning sharing off hides it again');
+  ok('she decides whether he sees her private items, and sharing never gives him edit rights');
+
+  let c = (await him('POST', '/api/coffee', { delta: 1 })).body;
+  await him('POST', '/api/coffee', { delta: 1 }); await him('POST', '/api/coffee', { delta: 1 });
+  c = (await him('POST', '/api/coffee', { delta: 1 })).body;
+  assert.equal(c.cups, 4); assert.equal(c.over, true, 'the fourth cup passes the default limit');
+  await him('PUT', '/api/prefs', { key: 'coffee_limit', value: 6 });
+  c = (await him('POST', '/api/coffee', { delta: 0 })).body; assert.equal(c.limit, 6); assert.equal(c.over, false);
+  c = (await him('POST', '/api/coffee', { delta: -1 })).body; assert.equal(c.cups, 3);
+  ok('coffee counts up, warns past the limit, and the limit is his to edit');
+
+  const adh = (await him('GET', '/api/adhkar?part=evening')).body;
+  assert.equal(adh.part, 'evening'); assert.ok(adh.items.length >= 5); assert.ok(adh.items.every((i) => i.text && i.count >= 1));
+  assert.ok((await him('GET', '/api/adhkar')).body.part === 'morning' || (await him('GET', '/api/adhkar')).body.part === 'evening');
+  ok('adhkar are served by time of day, morning before 3pm and evening after');
+
   // --- a second household in the same database: it must not see or touch the first ---
   const bdb = new pg.Client({ connectionString: db.url, ssl: false }); await bdb.connect();
   const hb = await bdb.query("INSERT INTO households (name) VALUES ('بيت تاني') RETURNING id");

@@ -271,7 +271,9 @@ route('GET', '/api/today', {}, async ({ user }) => {
   const hid = user.household_id; const month = thisMonth(); await ensureMonth(hid, month, user.id);
   const accs = user.role === 'owner' ? await all('SELECT * FROM accounts WHERE user_id=$1', user.id) : [];
   const last = await one('SELECT * FROM messages WHERE household_id=$1 ORDER BY id DESC LIMIT 1', hid);
-  const out = { month, name: user.name, role: user.role, household: await needsSummary(hid, month),
+  await ensureSeed(user);
+  const habits = await habitData(user, cairo());
+  const out = { month, name: user.name, role: user.role, habits, household: await needsSummary(hid, month),
     open_needs: (await one('SELECT count(*)::int c FROM needs WHERE household_id=$1 AND month=$2 AND NOT bought', hid, month)).c,
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null };
@@ -282,6 +284,184 @@ route('GET', '/api/today', {}, async ({ user }) => {
       salary: fromP(num(sal.s)), spent: fromP(num(sp.s)), accounts: accs.length };
   }
   return out;
+});
+
+// ---------- phase 2: appointments, wird and memorisation, adhkar, coffee, her private screen ----------
+const DAY_KEYS = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'];
+const DAY_AR = { sat: 'السبت', sun: 'الأحد', mon: 'الاتنين', tue: 'الثلاثاء', wed: 'الأربعاء', thu: 'الخميس', fri: 'الجمعة', daily: 'كل يوم' };
+const dayKey = (d = new Date()) => new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(d).slice(0, 3).toLowerCase();
+const clock = (v) => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v || '')); if (!m) throw bad('الوقت لازم يكون زي 08:00'); return `${m[1]}:${m[2]}`; };
+const dayList = (v) => {
+  const arr = (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+  if (arr.includes('daily') || arr.length === 7) return ['daily'];
+  const ok = arr.filter((d) => DAY_KEYS.includes(d));
+  if (!ok.length) throw bad('اختار يوم واحد على الأقل');
+  return [...new Set(ok)];
+};
+const onDay = (days, day) => days.includes('daily') || days.includes(day);
+const pref = async (uid, key, def = null) => { const r = await one('SELECT value FROM prefs WHERE user_id=$1 AND key=$2', uid, key); return r ? r.value : def; };
+const setPref = (uid, key, value) => q('INSERT INTO prefs (user_id,key,value) VALUES ($1,$2,$3) ON CONFLICT (user_id,key) DO UPDATE SET value=excluded.value', uid, key, String(value));
+
+const ADHKAR = {
+  morning: [
+    { title: 'آية الكرسي', text: 'اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ، لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ، لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ، مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ، يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ، وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ، وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ، وَلَا يَئُودُهُ حِفْظُهُمَا، وَهُوَ الْعَلِيُّ الْعَظِيمُ', count: 1 },
+    { title: 'أصبحنا', text: 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا شَرِيكَ لَهُ', count: 1 },
+    { title: 'اللهم بك أصبحنا', text: 'اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ', count: 1 },
+    { title: 'بسم الله الذي لا يضر', text: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ، وَهُوَ السَّمِيعُ الْعَلِيمُ', count: 3 },
+    { title: 'رضيت بالله', text: 'رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا', count: 3 },
+    { title: 'سبحان الله وبحمده', text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', count: 100 },
+    { title: 'الاستغفار', text: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', count: 100 },
+  ],
+  evening: [
+    { title: 'آية الكرسي', text: 'اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ، لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ، لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ، مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ، يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ، وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ، وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ، وَلَا يَئُودُهُ حِفْظُهُمَا، وَهُوَ الْعَلِيُّ الْعَظِيمُ', count: 1 },
+    { title: 'أمسينا', text: 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا شَرِيكَ لَهُ', count: 1 },
+    { title: 'اللهم بك أمسينا', text: 'اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ', count: 1 },
+    { title: 'أعوذ بكلمات الله', text: 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ', count: 3 },
+    { title: 'بسم الله الذي لا يضر', text: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ، وَهُوَ السَّمِيعُ الْعَلِيمُ', count: 3 },
+    { title: 'سبحان الله وبحمده', text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', count: 100 },
+    { title: 'الاستغفار', text: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', count: 100 },
+  ],
+};
+// morning runs from 4am to 3pm, evening from 3pm to 4am, in Cairo time
+const adhkarPart = () => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', hour12: false }).format(new Date())); return h >= 4 && h < 15 ? 'morning' : 'evening'; };
+
+// the household starts with what he told us; every row can be edited or deleted afterwards.
+// Household items are seeded once; personal items once per person, so a wife who joins later still gets hers.
+async function ensureSeed(user) {
+  await q("INSERT INTO prefs (user_id,key,value) VALUES ($1,'coffee_limit','4') ON CONFLICT DO NOTHING", user.id);
+  if (await pref(user.id, 'seeded_phase2')) return;
+  await tx(async (t) => {
+    await t.q('SELECT pg_advisory_xact_lock(hashtext($1))', 'seed:' + user.household_id);
+    const hid = user.household_id;
+    const all7 = '{sat,sun,mon,tue,wed,thu,fri}';
+    const hasHouse = await t.one('SELECT 1 x FROM schedules WHERE household_id=$1 LIMIT 1', hid);
+    if (!hasHouse) {
+      await t.q(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place) VALUES ($1,NULL,'nursery','حضانة عبدالله',$2::text[],'08:00','13:30','الحضانة')`, hid, all7);
+      await t.q(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place) VALUES ($1,NULL,'training','تمرين أحمد','{wed,sat}'::text[],'18:30','20:00','النادي')`, hid);
+    }
+    const hasMine = await t.one('SELECT 1 x FROM routines WHERE user_id=$1 LIMIT 1', user.id);
+    if (!hasMine && user.role === 'owner') {
+      await t.q(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time) VALUES ($1,$2,'wird','الورد','','{sat}'::text[],'19:00')`, hid, user.id);
+      await t.q(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time) VALUES ($1,$2,'quran','متابعة حفظ الولاد','','{sat}'::text[],'19:30')`, hid, user.id);
+    }
+    if (!hasMine && user.role !== 'owner') {
+      await t.q(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time) VALUES ($1,$2,'wird','الورد','','{sat}'::text[],'08:00')`, hid, user.id);
+      await t.q(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,private) VALUES ($1,$2,'quran','حفظك','','{sat}'::text[],'09:00',true)`, hid, user.id);
+      await t.q(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,private) VALUES ($1,$2,'medication','الدوا اليومي','','{daily}'::text[],'21:00',true)`, hid, user.id);
+    }
+    await t.q("INSERT INTO prefs (user_id,key,value) VALUES ($1,'seeded_phase2','1') ON CONFLICT DO NOTHING", user.id);
+  });
+}
+
+const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null });
+const routineOut = (r, day) => ({ id: r.id, user_id: r.user_id, who: r.who, kind: r.kind, title: r.title, detail: r.detail, days: r.days, at: r.at, private: !!r.private, done: !!r.done, today: onDay(r.days, day) });
+
+async function habitData(user, day) {
+  const hid = user.household_id; const dk = dayKey();
+  const schedules = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who
+    FROM schedules s LEFT JOIN users u ON u.id=s.user_id WHERE s.household_id=$1 AND s.active ORDER BY s.start_time, s.id`, hid);
+  const rows = await all(`SELECT r.*, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
+      (SELECT l.done FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$2) AS done
+    FROM routines r JOIN users u ON u.id=r.user_id WHERE r.household_id=$1 AND r.active ORDER BY r.user_id, r.at_time NULLS LAST, r.id`, hid, day);
+  const sharing = {};
+  const routines = [];
+  for (const r of rows) {
+    if (r.private && r.user_id !== user.id) {
+      if (sharing[r.user_id] === undefined) sharing[r.user_id] = (await pref(r.user_id, 'share_private')) === '1';
+      if (!sharing[r.user_id]) continue;
+    }
+    routines.push(routineOut(r, dk));
+  }
+  const coffee = await one('SELECT cups FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
+  const limit = Number(await pref(user.id, 'coffee_limit', '4'));
+  return {
+    day, day_key: dk, day_name: DAY_AR[dk] || dk,
+    schedules: schedules.filter((x) => onDay(x.days, dk)).map(scheduleOut),
+    all_schedules: schedules.map(scheduleOut),
+    routines, coffee: { cups: coffee ? coffee.cups : 0, limit },
+    adhkar: adhkarPart(), share_private: (await pref(user.id, 'share_private')) === '1',
+    people: await userMap(hid), days: DAY_AR,
+  };
+}
+
+route('GET', '/api/habits', {}, async ({ user, query }) => {
+  await ensureSeed(user);
+  return habitData(user, okDate(query.day) ? query.day : cairo());
+});
+
+route('POST', '/api/schedules', {}, async ({ user, body }) => {
+  const kind = ['training', 'nursery', 'other'].includes(body.kind) ? body.kind : 'other';
+  const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place) VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8) RETURNING id`,
+    user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), dayList(body.days), clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80));
+  return { id: r.id };
+});
+route('PATCH', '/api/schedules/:id', {}, async ({ user, params, body }) => {
+  const s = await one('SELECT * FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id); if (!s) throw new HttpError(404, 'مش موجود');
+  if (body.title) await q('UPDATE schedules SET title=$1 WHERE id=$2', str(body.title, 120), s.id);
+  if (body.start) await q('UPDATE schedules SET start_time=$1 WHERE id=$2', clock(body.start), s.id);
+  if ('end' in body) await q('UPDATE schedules SET end_time=$1 WHERE id=$2', body.end ? clock(body.end) : null, s.id);
+  if (body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', dayList(body.days), s.id);
+  if ('place' in body) await q('UPDATE schedules SET place=$1 WHERE id=$2', String(body.place || '').slice(0, 80), s.id);
+  return { ok: true };
+});
+route('DELETE', '/api/schedules/:id', {}, async ({ user, params }) => {
+  const s = await one('SELECT id FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id); if (!s) throw new HttpError(404, 'مش موجود');
+  await q('UPDATE schedules SET active=false WHERE id=$1', s.id); return { ok: true };
+});
+
+route('POST', '/api/routines', {}, async ({ user, body }) => {
+  const kind = ['wird', 'quran', 'medication', 'other'].includes(body.kind) ? body.kind : 'other';
+  const r = await one(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,private) VALUES ($1,$2,$3,$4,$5,$6::text[],$7,$8) RETURNING id`,
+    user.household_id, user.id, kind, str(body.title, 120), String(body.detail || '').slice(0, 200), dayList(body.days), body.at ? clock(body.at) : null, body.private === true);
+  return { id: r.id };
+});
+route('PATCH', '/api/routines/:id', {}, async ({ user, params, body }) => {
+  const r = await one('SELECT * FROM routines WHERE id=$1 AND household_id=$2 AND user_id=$3', Number(params.id), user.household_id, user.id);
+  if (!r) throw new HttpError(404, 'مش موجود'); // only the owner may change a routine, shared or not
+  if (body.title) await q('UPDATE routines SET title=$1 WHERE id=$2', str(body.title, 120), r.id);
+  if ('detail' in body) await q('UPDATE routines SET detail=$1 WHERE id=$2', String(body.detail || '').slice(0, 200), r.id);
+  if (body.days) await q('UPDATE routines SET days=$1::text[] WHERE id=$2', dayList(body.days), r.id);
+  if ('at' in body) await q('UPDATE routines SET at_time=$1 WHERE id=$2', body.at ? clock(body.at) : null, r.id);
+  if ('private' in body) await q('UPDATE routines SET private=$1 WHERE id=$2', body.private === true, r.id);
+  return { ok: true };
+});
+route('DELETE', '/api/routines/:id', {}, async ({ user, params }) => {
+  const r = await one('SELECT id FROM routines WHERE id=$1 AND household_id=$2 AND user_id=$3', Number(params.id), user.household_id, user.id); if (!r) throw new HttpError(404, 'مش موجود');
+  await q('UPDATE routines SET active=false WHERE id=$1', r.id); return { ok: true };
+});
+route('POST', '/api/routines/:id/tick', {}, async ({ user, params, body }) => {
+  const r = await one('SELECT id FROM routines WHERE id=$1 AND household_id=$2 AND user_id=$3', Number(params.id), user.household_id, user.id); if (!r) throw new HttpError(404, 'مش موجود');
+  const day = okDate(body.day) ? body.day : cairo(); const done = body.done !== false;
+  if (done) await q('INSERT INTO routine_logs (routine_id,day,done) VALUES ($1,$2,true) ON CONFLICT (routine_id,day) DO UPDATE SET done=true, at=now()', r.id, day);
+  else await q('DELETE FROM routine_logs WHERE routine_id=$1 AND day=$2', r.id, day);
+  return { ok: true, done };
+});
+
+route('POST', '/api/coffee', {}, async ({ user, body }) => {
+  const day = okDate(body.day) ? body.day : cairo();
+  const delta = body.delta === undefined ? null : Math.trunc(Number(body.delta));
+  const cur = await one('SELECT cups FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
+  const before = cur ? cur.cups : 0;
+  const cups = Math.max(0, Math.min(30, delta === null ? Number(body.cups || 0) : before + delta));
+  await q('INSERT INTO coffee (user_id,day,cups) VALUES ($1,$2,$3) ON CONFLICT (user_id,day) DO UPDATE SET cups=excluded.cups', user.id, day, cups);
+  const limit = Number(await pref(user.id, 'coffee_limit', '4'));
+  return { day, cups, limit, over: cups >= limit };
+});
+route('PUT', '/api/prefs', {}, async ({ user, body }) => {
+  const key = String(body.key || '');
+  if (key === 'coffee_limit') { const n = Number(body.value); if (!Number.isInteger(n) || n < 1 || n > 20) throw bad('الحد لازم يكون من ١ لـ ٢٠'); await setPref(user.id, key, n); return { key, value: n }; }
+  if (key === 'share_private') { const v = body.value === true || body.value === '1' || body.value === 'true'; await setPref(user.id, key, v ? '1' : '0'); return { key, value: v }; }
+  throw bad('مفتاح مش معروف');
+});
+
+route('GET', '/api/adhkar', {}, ({ query }) => { const part = query.part === 'morning' || query.part === 'evening' ? query.part : adhkarPart(); return { part, items: ADHKAR[part] }; });
+
+// her private screen: only her own private routines, and only she can flip the sharing switch
+route('GET', '/api/private', {}, async ({ user }) => {
+  const rows = await all(`SELECT r.*, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
+      (SELECT l.done FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$2) AS done
+    FROM routines r JOIN users u ON u.id=r.user_id WHERE r.user_id=$1 AND r.private AND r.active ORDER BY r.at_time NULLS LAST, r.id`, user.id, cairo());
+  return { routines: rows.map((r) => routineOut(r, dayKey())), share_private: (await pref(user.id, 'share_private')) === '1' };
 });
 
 // --- private backup: the whole household in one file (owner only) ---

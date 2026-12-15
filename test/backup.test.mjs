@@ -31,7 +31,7 @@ try {
   await her('PATCH', `/api/needs/${milk}`, { bought: true, actual: '95' });
   await him('POST', '/api/messages', { body: 'جبتي اللبن؟', need_id: milk });
   await her('POST', '/api/messages', { body: 'لسه' });
-  const before = { money: (await him('GET', `/api/money?month=${month}`)).body, needs: (await her('GET', '/api/needs')).body, chat: (await her('GET', '/api/messages')).body.messages };
+  const before = { money: (await him('GET', `/api/money?month=${month}`)).body, needs: (await her('GET', '/api/needs')).body, chat: (await her('GET', '/api/messages')).body.messages, habits: (await him('GET', '/api/habits')).body };
 
   // 2. export through the authenticated endpoint
   const exp = await him('GET', '/api/export');
@@ -62,10 +62,11 @@ try {
   const him2 = client(b2), her2 = client(b2);
   assert.equal((await him2('POST', '/api/login', { email: 'him@x.com', password: 'password1' })).status, 200);
   assert.equal((await her2('POST', '/api/login', { email: 'her@x.com', password: 'password2' })).status, 200);
-  const after = { money: (await him2('GET', `/api/money?month=${month}`)).body, needs: (await her2('GET', '/api/needs')).body, chat: (await her2('GET', '/api/messages')).body.messages };
+  const after = { money: (await him2('GET', `/api/money?month=${month}`)).body, needs: (await her2('GET', '/api/needs')).body, chat: (await her2('GET', '/api/messages')).body.messages, habits: (await him2('GET', '/api/habits')).body };
   assert.deepEqual(after.money, before.money);
   assert.deepEqual(after.needs, before.needs);
   assert.deepEqual(after.chat, before.chat);
+  assert.deepEqual(after.habits, before.habits);
   assert.equal((await him2('POST', '/api/needs', { title: 'بعد الاسترجاع', est: '10' })).status, 200);
   assert.ok((await her2('GET', '/api/needs')).body.needs.some((x) => x.title === 'بعد الاسترجاع'));
   ok('restored database: both logins work, money, needs and chat are identical, and new rows still get fresh ids');

@@ -53,7 +53,7 @@ try {
   assert.ok((await text(him)).includes('5,300'), 'remaining 5300'); console.log('ok nursery bought, remaining updated');
 
   // wife
-  await nav(him, '#/today'); await click(him, '#inv'); const inv = await him.$eval('#invbox .big', (e) => e.textContent.trim()); await shot(him, '07b-invite', false); console.log('ok invite code made from the UI');
+  await nav(him, '#/today'); await him.evaluate(() => document.getElementById('inv').scrollIntoView({ block: 'center' })); await click(him, '#inv'); const inv = await him.$eval('#invbox .big', (e) => e.textContent.trim()); await shot(him, '07b-invite', false); console.log('ok invite code made from the UI');
   const her = await phone('dark'); await her.goto(base, { waitUntil: 'networkidle0' });
   assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'a phone in dark mode gets the dark theme');
   await click(her, '#sw'); await fill(her, '[name=invite]', inv); await fill(her, '[name=name]', 'بسنت'); await fill(her, '[name=email]', 'her@example.com'); await fill(her, '[name=password]', 'password-456');
@@ -93,6 +93,26 @@ try {
   await him.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
   console.log('ok prefers-reduced-motion turns the animation off');
 
+  // phase 2: habits, coffee, adhkar, her private screen
+  await nav(him, '#/habits'); await sleep(400);
+  const ht = await text(him);
+  assert.ok(ht.includes('حضانة عبدالله') && ht.includes('القهوة') && ht.includes('الورد'), 'habits screen shows the seeded schedule, coffee and routines');
+  await clickText(him, '[data-coffee]', '+'); await sleep(400);
+  assert.ok((await text(him)).includes('1'), 'coffee counted');
+  await shot(him, '15-habits-him');
+  await nav(him, '#/adhkar'); await sleep(500); await shot(him, '16-adhkar-him');
+  await him.evaluate(() => document.querySelector('[data-tap="0"]').click()); await sleep(300);
+  assert.ok((await text(him)).includes('1 / 1'), 'the first dhikr counts to its target');
+  await nav(her, '#/habits'); await sleep(500); await shot(her, '17-habits-her-dark');
+  await nav(her, '#/private'); await sleep(500); await shot(her, '18-private-dark');
+  assert.ok((await text(her)).includes('الدوا اليومي'), 'her private screen lists her medication');
+  assert.ok(!(await text(him)).includes('الدوا اليومي'), 'his habits screen never shows it');
+  await click(her, '#sh'); await sleep(500);
+  await nav(him, '#/habits'); await sleep(500);
+  assert.ok((await text(him)).includes('الدوا اليومي'), 'after she shares, he can see it');
+  await click(her, '#sh'); await sleep(400);
+  console.log('ok phase 2 screens: habits, coffee, adhkar, her private screen and sharing');
+
   // dark theme by hand, on his phone, and it must stick across a reload
   await click(him, '#theme'); await sleep(450);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the switch turns the theme dark');
@@ -110,6 +130,6 @@ try {
   await him.evaluate(() => navigator.serviceWorker.ready); await sleep(500);
   const mf = await him.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).display); assert.equal(mf, 'standalone');
   await him.setOfflineMode(true); await him.reload({ waitUntil: 'domcontentloaded' }); await sleep(1200);
-  const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('الاحتياجات'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
+  const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('القايمة'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
   console.log('ok installable manifest, service worker, app opens offline');
 } catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally { await browser.close(); srv.kill(); await db.drop(); }
