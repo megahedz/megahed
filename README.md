@@ -93,5 +93,13 @@ sudo docker compose ps
 
 أيقونة الإشعار الصغيرة (badge) لازم تكون أبيض على شفاف: `public/badge-96.png`. أندرويد بيرسم الشكل من قناة الشفافية بس، فأي أيقونة ملوّنة بتطلع مربع أبيض جنب الإشعار.
 
+## نكلاود والملفات
+الملفات (أوراق المدرسة، الفواتير، الضمانات) بتتخزن في نكلاود على السيرفر، والبرنامج بيبقى الواجهة: شاشة «الملفات» من العادات، وكل احتياج في القايمة ليه «ورق» بتاعه.
+- الستاك كامل في `deploy/nextcloud`، وأمر واحد في `deploy/nextcloud/README.md` بيبنيه على أول بورت فاضي (8081 وطالع) وبيوصّل البرنامج بيه.
+- البرنامج بيكلم نكلاود من السيرفر بس (WebDAV بتوكن تطبيق مش باسورد الأدمن)، والمتصفح مش شايف أي باسورد.
+- «خاص بيا» في شاشة الملفات بنفس قاعدة شاشة «الخاص»: محدش يشوفها غير صاحبها، ولو فتح المشاركة بتظهر بس ومحدش يقدر يمسحها.
+- النسخة الاحتياطية بتاعة البرنامج (`/api/export`) فيها فهرس الملفات، مش الملفات نفسها. ملفات نكلاود ليها نسخة لوحدها: `deploy/nextcloud/backup.sh`.
+- إعدادات الاتصال في `.env`: `NEXTCLOUD_URL` و`NEXTCLOUD_USER` و`NEXTCLOUD_APP_PASSWORD` و`NEXTCLOUD_DIR`. لو فاضية، الشاشة بتقول «مش متوصل» وباقي البرنامج زي ما هو.
+
 ## Not in phase 1
 Notifications, schedules, adhkar, wird, coffee counter, her private screen, Nextcloud/server, offline writes (offline the app opens and shows the last data it saw, but adding things needs a connection).

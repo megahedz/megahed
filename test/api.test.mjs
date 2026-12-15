@@ -3,14 +3,16 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import pg from 'pg';
-import { scratchDb, startServer, client } from './lib.mjs';
+import { scratchDb, startServer, client, fakeNextcloud } from './lib.mjs';
 import { sslFor, isInternal, isLoopback } from '../lib/ssl.js';
 import { prayerDay } from '../lib/solar.js';
+import { ncConfigured } from '../lib/nextcloud.js';
 
 const db = await scratchDb();
 const port = 3100 + Math.floor(Math.random() * 500);
 const PUBLIC = 'https://megahed.tail6c6fc1.ts.net:8443';
-const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC });
+const nc = await fakeNextcloud();
+const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass });
 const him = client(base), her = client(base), anon = client(base);
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const hash = (pw) => { const s = crypto.randomBytes(16); return `${s.toString('hex')}:${crypto.scryptSync(pw, s, 64).toString('hex')}`; };
@@ -227,6 +229,43 @@ try {
   assert.equal(todayHabits.adhkar_total, (await him('GET', '/api/adhkar')).body.items.length, 'the Today card ticks off the whole set');
   ok('adhkar: the full set with the source counts and evening wording, and the solar reminder times');
 
+  // without the three NEXTCLOUD_* values the app still starts and the screen says so, it just has no files
+  assert.equal(ncConfigured(), false, 'an unset NEXTCLOUD_URL means not connected, never a crash');
+
+  // files: the papers live in Nextcloud, the app is the front door, and her private rule carries over
+  const bytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
+  const upload = (cl, q, data = bytes, mime = 'image/png') => fetch(base + '/api/files?' + new URLSearchParams(q), { method: 'POST', headers: { 'Content-Type': mime, cookie: cl.cookie() }, body: data });
+  await her('PUT', '/api/prefs', { key: 'share_private', value: false });
+  const up1 = await upload(him, { title: 'فاتورة النجار', category: 'receipt', name: 'receipt.png' });
+  assert.equal(up1.status, 200); const f1 = (await up1.json()).id;
+  const up2 = await upload(her, { title: 'ورقة الحضانة', category: 'school', private: '1', name: 'nursery.png' });
+  assert.equal(up2.status, 200); const f2 = (await up2.json()).id;
+  assert.ok(nc.files.size >= 2, 'the bytes really went to Nextcloud, not to the app');
+  const hisFiles = (await him('GET', '/api/files')).body;
+  assert.equal(hisFiles.ready, true); assert.equal(hisFiles.max_mb, 25);
+  assert.ok(hisFiles.items.some((f) => f.id === f1), 'his paper is listed for him');
+  assert.ok(!hisFiles.items.some((f) => f.id === f2), 'her private paper is invisible to him, exactly like her private screen');
+  assert.equal((await him('GET', `/api/files/${f2}/open`)).status, 404, 'and it does not open for him either');
+  const open1 = await fetch(base + `/api/files/${f1}/open`, { headers: { cookie: him.cookie() } });
+  assert.equal(open1.status, 200); assert.equal(open1.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await open1.arrayBuffer()).length, bytes.length, 'the bytes come back unchanged');
+  await her('PUT', '/api/prefs', { key: 'share_private', value: true });
+  assert.ok((await him('GET', '/api/files')).body.items.some((f) => f.id === f2), 'her switch is what shows it to him');
+  assert.equal((await him('DELETE', `/api/files/${f2}`)).status, 403, 'sharing still never gives him edit rights');
+  await her('PUT', '/api/prefs', { key: 'share_private', value: false });
+  const receipts = (await him('GET', '/api/files?category=receipt')).body;
+  assert.ok(receipts.items.every((f) => f.category === 'receipt') && receipts.items.some((f) => f.id === f1));
+  const needId = (await him('GET', '/api/needs')).body.needs[0].id;
+  const up3 = await upload(him, { title: 'ضمان التلاجة', category: 'warranty', need: String(needId) });
+  assert.equal(up3.status, 200); const f3 = (await up3.json()).id;
+  assert.equal((await him('GET', '/api/needs')).body.needs.find((n) => n.id === needId).files, 1, 'the need carries its paper');
+  assert.equal((await him('GET', `/api/files?need=${needId}`)).body.items.length, 1);
+  const before = nc.files.size;
+  assert.equal((await him('DELETE', `/api/files/${f1}`)).status, 200);
+  assert.equal(nc.files.size, before - 1, 'deleting removes the bytes from Nextcloud too');
+  assert.equal((await her('DELETE', `/api/files/${f3}`)).status, 403, 'his paper is not hers to delete');
+  ok('files: upload, open, category and need filters, her private rule and sharing, delete on both sides');
+
   // static + pwa
   const sw = await (await fetch(base + '/sw.js')).text(); assert.ok(!sw.includes('__VERSION__')); ok('service worker gets a version stamp');
   assert.equal((await fetch(base + '/manifest.webmanifest')).status, 200);
@@ -246,4 +285,4 @@ try {
   ok('the notification badge is a monochrome roof on transparent, and the large icon stays the app icon');
   assert.equal((await fetch(base + '/../server.js')).status === 200 && (await (await fetch(base + '/..%2fserver.js')).text()).includes('createServer'), false); ok('files outside public/ are not served');
   console.log(`\nall ${n} checks passed`);
-} catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await db.drop(); }
+} catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await db.drop(); }

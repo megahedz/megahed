@@ -335,6 +335,14 @@ nav.tabs a svg,nav.tabs a span{position:relative}
 .seg{display:flex;gap:6px;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:4px;margin:10px 0}
 .seg button{flex:1;border:0;background:none;border-radius:11px;padding:9px 6px;font-weight:700;color:var(--ink2);cursor:pointer;transition:background .18s var(--ease),color .18s var(--ease)}
 .seg button.on{background:var(--glass-strong);color:var(--accent-deep);box-shadow:var(--sh1)}
+/* the files categories: five short words, so they scroll sideways instead of squeezing */
+.seg.chips{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.seg.chips::-webkit-scrollbar{display:none}
+.seg.chips button{flex:0 0 auto;padding:9px 12px;font-size:13px;white-space:nowrap}
+/* a file picker that looks like the rest of the app instead of a browser default */
+.pick{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pick input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pick .picked{color:var(--ink2);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px}
 
 /* ---------- motion ---------- */
 @keyframes viewIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

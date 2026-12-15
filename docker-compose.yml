@@ -9,6 +9,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # so the app can reach Nextcloud on the host (deploy/nextcloud)
     ports:
       - "127.0.0.1:8080:3000"     # only this machine sees it; Tailscale Funnel is what publishes it
     depends_on:

@@ -8,6 +8,7 @@ import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
 import { prayerDay } from './lib/solar.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE } from './lib/adhkar.js';
+import { ncConfigured, ncBase, putFile, getFile, delFile } from './lib/nextcloud.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -204,6 +205,9 @@ route('GET', '/api/needs', {}, async ({ user, query }) => {
   const month = okMonth(query.month) ? query.month : thisMonth();
   const hid = user.household_id; await ensureMonth(hid, month, user.id);
   const rows = (await all(NEED_COLS + ' WHERE household_id=$1 AND month=$2 ORDER BY bought, id DESC', hid, month)).map(needOut);
+  const byNeed = {};
+  for (const f of await visibleFiles(user)) if (f.need_id) byNeed[f.need_id] = (byNeed[f.need_id] || 0) + 1;
+  for (const n of rows) n.files = byNeed[n.id] || 0;
   return { summary: await needsSummary(hid, month), needs: rows, people: await userMap(hid),
     recurring: (await all('SELECT id, title, amount, to_char(changed_at,\'YYYY-MM-DD\') AS changed_at FROM recurring WHERE household_id=$1 AND active ORDER BY id', hid)).map((r) => ({ id: r.id, title: r.title, amount: fromP(r.amount), changed_at: r.changed_at })) };
 });
@@ -451,6 +455,85 @@ route('GET', '/api/private', {}, async ({ user }) => {
   return { routines: rows.map((r) => routineOut(r, dayKey())), share_private: (await pref(user.id, 'share_private')) === '1' };
 });
 
+// ---------- files: the household's papers live in Nextcloud, this app is the front door ----------
+// Same rule as her private screen: someone else's private file is invisible unless they turned sharing on,
+// and nobody but the owner edits or deletes it.
+const FILE_CATS = ['school', 'receipt', 'warranty', 'other'];
+const FILE_MAX = 25 * 1024 * 1024;
+const FILE_COLS = `SELECT f.id, f.household_id, f.owner_id, f.private, f.category, f.title, f.path, f.mime, f.size, f.need_id,
+  u.name AS owner, to_char(f.created_at, 'YYYY-MM-DD') AS at FROM files f JOIN users u ON u.id = f.owner_id`;
+const fileRow = (f) => ({ id: f.id, title: f.title, category: f.category, private: !!f.private, owner_id: f.owner_id, owner: f.owner,
+  mime: f.mime, size: num(f.size), need_id: f.need_id, at: f.at });
+const sharedWith = async (ownerId) => (await pref(ownerId, 'share_private')) === '1';
+async function visibleFiles(user) {
+  const rows = await all(FILE_COLS + ' WHERE f.household_id=$1 ORDER BY f.created_at DESC, f.id DESC', user.household_id);
+  const sharing = {}; const out = [];
+  for (const f of rows) {
+    if (!f.private || f.owner_id === user.id) { out.push(f); continue; }
+    if (sharing[f.owner_id] === undefined) sharing[f.owner_id] = await sharedWith(f.owner_id);
+    if (sharing[f.owner_id]) out.push(f);
+  }
+  return out;
+}
+async function fileFor(user, id, { write = false } = {}) {
+  const f = await one(FILE_COLS + ' WHERE f.id=$1', Number(id));
+  if (!f || f.household_id !== user.household_id) throw new HttpError(404, 'الملف مش موجود');
+  const mine = f.owner_id === user.id;
+  if (write && !mine && !(user.role === 'owner' && !f.private)) throw new HttpError(403, 'ده ملف حد تاني');
+  if (!write && !mine && f.private && !(await sharedWith(f.owner_id))) throw new HttpError(404, 'الملف مش موجود');
+  return f;
+}
+
+route('GET', '/api/files', {}, async ({ user, query }) => {
+  const rows = await visibleFiles(user);
+  const needId = Number(query.need) || null;
+  const cat = FILE_CATS.includes(query.category) ? query.category : null;
+  const items = rows.filter((f) => (!needId || f.need_id === needId) && (!cat || f.category === cat)).map(fileRow);
+  const counts = { all: rows.length };
+  for (const c of FILE_CATS) counts[c] = rows.filter((f) => f.category === c).length;
+  const need = needId ? await one('SELECT id, title FROM needs WHERE id=$1 AND household_id=$2', needId, user.household_id) : null;
+  return { ready: ncConfigured(), items, counts, category: cat, need: need ? { id: need.id, title: need.title } : null, max_mb: FILE_MAX / 1048576 };
+});
+
+route('POST', '/api/files', { raw: true, maxBytes: FILE_MAX }, async ({ user, query, body, req }) => {
+  if (!ncConfigured()) throw new HttpError(503, 'نكلاود مش متوصل لسه');
+  const data = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
+  if (!data.length) throw bad('الملف فاضي');
+  const cat = FILE_CATS.includes(query.category) ? query.category : 'other';
+  const needId = Number(query.need) || null;
+  if (needId && !(await one('SELECT 1 x FROM needs WHERE id=$1 AND household_id=$2', needId, user.household_id))) throw new HttpError(404, 'الاحتياج مش موجود');
+  const title = String(query.title || '').trim().slice(0, 120) || 'ملف';
+  const mime = String(req.headers['content-type'] || 'application/octet-stream').slice(0, 120);
+  const safe = String(query.name || title).replace(/[\\/\u0000-\u001f]/g, '-').replace(/^\.+/, '').slice(-80) || 'file';
+  const rel = `household-${user.household_id}/${cat}/${Date.now()}-${safe}`;
+  try { await putFile(rel, data, mime); } catch (e) { console.error('nextcloud upload failed:', e.message); throw new HttpError(502, 'مش قادر أرفع على نكلاود'); }
+  try {
+    const r = await one(`INSERT INTO files (household_id,owner_id,private,category,title,path,mime,size,need_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      user.household_id, user.id, query.private === '1' || query.private === 'true', cat, title, rel, mime, data.length, needId);
+    return { id: r.id, size: data.length };
+  } catch (e) { await delFile(rel).catch(() => {}); throw e; } // never leave an orphan in Nextcloud
+});
+
+route('GET', '/api/files/:id/open', {}, async ({ user, params, res }) => {
+  const f = await fileFor(user, params.id);
+  const got = await getFile(f.path).catch((e) => { console.error('nextcloud read failed:', e.message); throw new HttpError(502, 'مش قادر أقرا الملف من نكلاود'); });
+  if (!got) throw new HttpError(404, 'الملف مش موجود في نكلاود');
+  res.writeHead(200, {
+    'Content-Type': f.mime || got.mime, 'Content-Length': got.data.length,
+    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.title)}`,
+    'Cache-Control': 'private, max-age=60', 'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(got.data);
+});
+
+route('DELETE', '/api/files/:id', {}, async ({ user, params }) => {
+  const f = await fileFor(user, params.id, { write: true });
+  await delFile(f.path).catch((e) => console.error('nextcloud delete failed:', e.message));
+  await q('DELETE FROM files WHERE id=$1', f.id);
+  return { ok: true };
+});
+
 // ---------- reminders: Web Push, so a reminder lands with the app closed ----------
 // Keys are generated once on this server and kept in app_settings, so nobody has to make them by hand.
 let VAPID = null;
@@ -572,15 +655,20 @@ const server = http.createServer(async (req, res) => {
     if (!url.pathname.startsWith('/api/')) { if (req.method === 'GET' && serveStatic(req, res, url.pathname)) return; res.writeHead(404); return res.end('not found'); }
     const r = routes.map((x) => ({ x, m: x.method === req.method ? x.re.exec(url.pathname) : null })).find((y) => y.m);
     if (!r) throw new HttpError(404, 'مش موجود');
-    if (req.method !== 'GET' && (req.headers['content-type'] || '').split(';')[0] !== 'application/json') throw bad('نوع الطلب غلط');
+    if (req.method !== 'GET' && !r.x.opts.raw && (req.headers['content-type'] || '').split(';')[0] !== 'application/json') throw bad('نوع الطلب غلط');
     if (req.method !== 'GET' && !originOk(req)) throw new HttpError(403, 'ممنوع');
     let body = {}; if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-      const chunks = []; let size = 0; for await (const c of req) { size += c.length; if (size > 50e3) throw bad('الطلب كبير'); chunks.push(c); }
-      try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}; } catch { throw bad('JSON غلط'); } }
+      const limit = r.x.opts.maxBytes || 50e3;
+      const chunks = []; let size = 0;
+      for await (const c of req) { size += c.length; if (size > limit) throw new HttpError(413, 'الملف كبير أوي'); chunks.push(c); }
+      const raw = Buffer.concat(chunks);
+      if (r.x.opts.raw) body = raw;
+      else { try { body = raw.length ? JSON.parse(raw.toString()) : {}; } catch { throw bad('JSON غلط'); } } }
     let user = null;
     if (r.x.opts.auth !== false) { const uid = readToken(cookie(req, 'mh')); user = uid ? await one('SELECT * FROM users WHERE id=$1', uid) : null; if (!user) throw new HttpError(401, 'سجّل دخول'); }
     if (r.x.opts.owner && user.role !== 'owner') throw new HttpError(403, 'ده مش متاح لحسابك');
     const out = await r.x.fn({ req, res, body, user, query: Object.fromEntries(url.searchParams), params: r.m.groups || {}, ip });
+    if (res.headersSent) return; // a route that streams a file has already answered
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(out));
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500; if (status === 500) console.error(e);

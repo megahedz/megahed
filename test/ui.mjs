@@ -2,12 +2,13 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
-import { scratchDb, startServer } from './lib.mjs';
+import { scratchDb, startServer, fakeNextcloud } from './lib.mjs';
 
 const SHOTS = process.env.SHOTS || '/downloads/mh-shots'; fs.mkdirSync(SHOTS, { recursive: true });
 const db = await scratchDb();
 const port = 3600 + Math.floor(Math.random() * 300);
-const { srv, base } = await startServer(db.url, port);
+const nc = await fakeNextcloud();
+const { srv, base } = await startServer(db.url, port, { NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass });
 const browsers = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let answer = '';
@@ -134,6 +135,22 @@ try {
   await click(her, '#sh'); await sleep(400);
   console.log('ok phase 2 screens: habits, coffee, adhkar, her private screen and sharing');
 
+  // files: the papers screen, a real upload through the browser, and the paperclip on a need
+  await nav(him, '#/needs'); await sleep(400);
+  assert.ok((await text(him)).includes('ورق'), 'a need carries its own papers, not a separate silo');
+  await nav(him, '#/files'); await sleep(600);
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
+  const tmpPng = `/tmp/mh-upload-${Date.now()}.png`; fs.writeFileSync(tmpPng, png);
+  const fileInput = await him.$('#ufile'); await fileInput.uploadFile(tmpPng);
+  await him.type('#uf [name=title]', 'شهادة ميلاد عبدالله');
+  await him.select('#uf [name=category]', 'school');
+  await click(him, '#uf button[type=submit]'); await sleep(2600);
+  const ft = await text(him);
+  assert.ok(ft.includes('شهادة ميلاد عبدالله'), 'the uploaded paper shows up in the list');
+  assert.ok(nc.files.size >= 1, 'and its bytes are in Nextcloud');
+  await shot(him, '22-files-him', false);
+  console.log('ok files: upload from the phone, the list, and the papers on a need');
+
   // dark theme by hand, on his phone, and it must stick across a reload
   await click(him, '#theme'); await sleep(450);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the switch turns the theme dark');
@@ -144,6 +161,7 @@ try {
   await nav(him, '#/needs'); await sleep(400); await shot(him, '12-needs-dark');
   await nav(him, '#/chat'); await sleep(500); await shot(him, '13-chat-dark', false);
   await nav(him, '#/adhkar'); await sleep(400); await shot(him, '21-adhkar-dark', false);
+  await nav(him, '#/files'); await sleep(500); await shot(him, '23-files-dark', false);
   console.log('ok dark theme by hand, sticks across a reload');
   await click(him, '#theme'); await click(him, '#theme'); await sleep(300); // back to auto
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'light');
@@ -154,4 +172,5 @@ try {
   await him.setOfflineMode(true); await him.reload({ waitUntil: 'domcontentloaded' }); await sleep(1200);
   const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('القايمة'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
   console.log('ok installable manifest, service worker, app opens offline');
-} catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally { for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }
+} catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally {
+  await nc.close(); for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }

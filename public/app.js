@@ -1,6 +1,6 @@
 // Megahed's Home - phase 1 client. Plain JS, no build step.
 const $app = document.getElementById('app');
-const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, pushOn: false };
+const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, filesNeed: null, filesCat: null, pushOn: false };
 
 // ---------- theme: follows the phone until a theme is picked by hand, then that choice sticks ----------
 const THEME_KEY = 'mh-theme';
@@ -147,7 +147,7 @@ async function needsView() {
     <button class="check ${n.bought ? 'on' : ''}" data-a="${n.bought ? 'unbuy' : 'buy'}" aria-label="${n.bought ? 'رجّعها مش متجابة' : 'اتجابت'}">${n.bought ? '✓' : ''}</button>
     <div class="body"><div class="t">${esc(n.title)} ${n.recurring ? '<span class="pill gold">متكرر</span>' : ''}${n.small ? '<span class="pill">صغير</span>' : ''}</div>
       <div class="m">${n.bought ? `${egp(n.actual)} · ${esc(d.people[n.bought_by] || '')}` : `${n.est != null ? 'تقديري ' + egp(n.est) : 'من غير تمن'} · ${esc(d.people[n.added_by] || '')}`}</div></div>
-    <div class="acts"><button class="link" data-a="chat" aria-label="نقاش">نقاش</button><button class="link" data-a="del" aria-label="مسح" style="color:var(--red)">مسح</button></div></div>`;
+    <div class="acts"><button class="link" data-a="files" aria-label="ورق">ورق${n.files ? ' ' + nf.format(n.files) : ''}</button><button class="link" data-a="chat" aria-label="نقاش">نقاش</button><button class="link" data-a="del" aria-label="مسح" style="color:var(--red)">مسح</button></div></div>`;
   shell('needs', `
   <div class="mnav"><button class="link" id="pm">‹ ${monthName(shiftMonth(month, -1))}</button><b>${monthName(month)}</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} ›</button></div>
   <section class="card"><div class="grid3"><div><div class="n">${egp(s.budget)}</div><div class="l">مصروف البيت</div></div><div><div class="n">${egp(s.spent)}</div><div class="l">اتصرف</div></div><div><div class="n" style="color:${over ? 'var(--red)' : 'var(--teal)'}">${egp(s.remaining)}</div><div class="l">الباقي</div></div></div>
@@ -172,6 +172,7 @@ async function needsView() {
     else if (a === 'unbuy') act(async () => { await api('PATCH', `/api/needs/${id}`, { bought: false }); render(); });
     else if (a === 'del') { if (confirm(`تمسح «${n.title}»؟`)) act(async () => { await api('DELETE', `/api/needs/${id}`); render(); }); }
     else if (a === 'chat') { state.chatAbout = { id: n.id, title: n.title }; go('#/chat'); }
+    else if (a === 'files') { state.filesNeed = n.id; state.filesCat = null; go('#/files'); }
   });
   $app.querySelectorAll('[data-rid] [data-a]').forEach((b) => b.onclick = () => {
     const id = b.closest('[data-rid]').dataset.rid; const r = d.recurring.find((x) => String(x.id) === id);
@@ -288,7 +289,7 @@ async function habitsView() {
   const ps = await pushState(); state.pushOn = ps.on;
   const dhikr = d.adhkar === 'morning' ? 'الصباح' : 'المساء';
   shell('habits', `
-  <div class="mnav"><b>العادات</b><a class="link" href="#/adhkar" style="font-size:14px">أذكار ${dhikr} ›</a></div>
+  <div class="mnav"><b>العادات</b><a class="link" href="#/files" style="font-size:14px">الملفات ›</a><a class="link" href="#/adhkar" style="font-size:14px">أذكار ${dhikr} ›</a></div>
   <section class="card" style="padding:14px 18px">
     <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : 'مقفولة. البرنامج بيفكّرك وإنت فاتحه بس.'}</div></div>
     ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
@@ -392,6 +393,61 @@ async function privateView() {
     render(); }); };
 }
 
+// ---------- files: the household's papers, listed here and kept in Nextcloud ----------
+const FILE_CAT_AR = { school: 'مدرسة', receipt: 'فواتير', warranty: 'ضمانات', other: 'تاني' };
+const fileSize = (n) => (n >= 1048576 ? `${nf.format(Math.round((n / 1048576) * 10) / 10)} ميجا` : n >= 1024 ? `${nf.format(Math.round(n / 1024))} ك` : `${nf.format(n)} بايت`);
+
+async function filesView() {
+  const q = new URLSearchParams();
+  if (state.filesNeed) q.set('need', String(state.filesNeed));
+  if (state.filesCat) q.set('category', state.filesCat);
+  const d = await api('GET', '/api/files' + (q.toString() ? `?${q}` : ''));
+  const cat = d.category || 'all';
+  const chips = [['all', 'الكل'], ...Object.entries(FILE_CAT_AR)];
+  shell('files', `
+  <div class="mnav"><a class="link" href="#/habits" style="font-size:14px">‹ العادات</a><b>الملفات</b><span style="width:52px"></span></div>
+  ${d.need ? `<div class="sub" style="text-align:center;margin:2px 0 10px">ورق «${esc(d.need.title)}» · <a class="link" id="allfiles">كل الملفات</a></div>` : ''}
+  <div class="seg chips">${chips.map(([k, l]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  ${d.ready ? `<section class="card"><h2>ارفع ملف</h2>
+    <form id="uf" class="f">
+      <div class="pick"><input type="file" id="ufile" required><label class="btn ghost sm" for="ufile">اختار ملف</label><span class="picked" id="ufname">مفيش ملف مختار</span></div>
+      <input name="title" placeholder="اسم الملف (اختياري)" maxlength="120">
+      <div class="f two"><select name="category">${Object.entries(FILE_CAT_AR).map(([k, l]) => `<option value="${k}" ${(cat === k ? 'selected' : '')}>${l}</option>`).join('')}</select>
+        <label class="switch"><span class="lbl">خاص بيا</span><input type="checkbox" name="private"></label></div>
+      <button class="btn" type="submit">ارفع</button>
+    </form>
+    <div class="sub" style="margin-top:10px">لحد ${nf.format(d.max_mb)} ميجا للملف. «خاص بيا» يعني مش باين لحد غيرك، وزي شاشة «الخاص» بالظبط.</div>
+  </section>` : `<section class="card"><h2>نكلاود لسه مش متوصل</h2>
+    <div class="sub">الملفات بتتخزن في نكلاود على السيرفر بتاعك. أول ما تشغّله، الشاشة دي هتشتغل لوحدها.</div>
+    <div class="sub" dir="ltr" style="margin-top:10px;font-family:ui-monospace,monospace;font-size:12px;word-break:break-all">cd /opt/megaheds-nextcloud && sudo docker compose up -d</div></section>`}
+  <section class="card"><h2>الملفات (${nf.format(d.items.length)})</h2>
+    ${d.items.length ? d.items.map((f) => `<div class="row" data-fid="${f.id}"><div><div class="t">${esc(f.title)} ${f.private ? '<span class="pill">خاص</span>' : ''}</div>
+      <div class="m">${FILE_CAT_AR[f.category] || ''} · ${fileSize(f.size)} · ${esc(f.owner)} · ${esc(f.at)}</div></div>
+      <div class="acts"><a class="link" href="/api/files/${f.id}/open" target="_blank" rel="noopener">افتح</a>${f.owner_id === state.me.id || (state.me.role === 'owner' && !f.private) ? `<button class="link" data-fa="del" style="color:var(--red)">مسح</button>` : ''}</div></div>`).join('') : '<div class="empty">مفيش ملفات هنا لسه</div>'}
+  </section>`);
+  $app.querySelectorAll('.seg [data-c]').forEach((b) => { b.onclick = () => { state.filesCat = b.dataset.c === 'all' ? null : b.dataset.c; render(); }; });
+  const allBtn = document.getElementById('allfiles'); if (allBtn) allBtn.onclick = () => { state.filesNeed = null; render(); };
+  const uf = document.getElementById('uf');
+  const ufile = document.getElementById('ufile');
+  if (ufile) ufile.onchange = () => { const n = document.getElementById('ufname'); if (n) n.textContent = ufile.files[0] ? ufile.files[0].name : 'مفيش ملف مختار'; };
+  if (uf) uf.onsubmit = (e) => {
+    e.preventDefault(); const f = new FormData(uf); const file = document.getElementById('ufile').files[0];
+    if (!file) return toast('اختار ملف الأول');
+    act(async () => {
+      const p = new URLSearchParams({ category: f.get('category') || 'other', title: String(f.get('title') || file.name).slice(0, 120), name: file.name, private: f.get('private') ? '1' : '0' });
+      if (state.filesNeed) p.set('need', String(state.filesNeed));
+      const r = await fetch('/api/files?' + p, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, credentials: 'same-origin' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'الرفع فشل');
+      toast('اترفع'); render();
+    });
+  };
+  $app.querySelectorAll('[data-fid] [data-fa="del"]').forEach((b) => b.onclick = () => {
+    const id = b.closest('[data-fid]').dataset.fid; const f = d.items.find((x) => String(x.id) === id);
+    if (confirm(`تمسح «${f.title}»؟`)) act(async () => { await api('DELETE', `/api/files/${id}`); render(); });
+  });
+}
+
 // ---------- account: your identity, her invite, the backup, signing out ----------
 async function accountView() {
   const me = await api('GET', '/api/me');
@@ -417,7 +473,7 @@ async function render() {
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
     if (name === 'money' && state.me.role !== 'owner') return go('#/today');
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: habitsView, adhkar: adhkarView, private: privateView, account: accountView }[name] || todayView)();
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: habitsView, adhkar: adhkarView, files: filesView, private: privateView, account: accountView }[name] || todayView)();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }
 window.addEventListener('hashchange', render);
