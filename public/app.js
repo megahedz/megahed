@@ -72,11 +72,10 @@ const ICON = {
 };
 function shell(active, inner, { wide } = {}) {
   const tabs = [['today', 'النهارده'], ...(state.me.role === 'owner' ? [['money', 'فلوسي']] : []), ['needs', 'القايمة'], ['habits', 'العادات'], ['chat', 'الشات']];
-  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who">${esc(state.me.name)}<button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button><button class="link" id="logout">خروج</button></span></header>
+  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who"><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
   <main>${inner}</main>
   <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>`;
   document.getElementById('theme').onclick = cycleTheme;
-  document.getElementById('logout').onclick = () => act(async () => { await api('POST', '/api/logout'); if (window.caches) await caches.delete('mh-data'); state.me = null; go('#/login'); });
 }
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 
@@ -102,32 +101,41 @@ async function authView(mode) {
   };
 }
 
-// ---------- today ----------
+// ---------- today: a summary of the day, never a form ----------
 async function todayView() {
-  const t = await api('GET', '/api/today'); const h = t.household; const mine = state.me.id;
+  const t = await api('GET', '/api/today'); const h = t.household; const hb = t.habits;
   const over = h.remaining != null && h.remaining < 0;
   const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
-  const m = t.money;
+  const todays = hb.routines.filter((r) => r.today);
+  let adhkarDone = false;
+  try {
+    const k = `mh-dhikr-${state.me.id}-${new Date().toISOString().slice(0, 10)}-${hb.adhkar}`;
+    const c = JSON.parse(localStorage.getItem(k) || '{}');
+    adhkarDone = Object.keys(c).length >= 6;
+  } catch { adhkarDone = false; }
   shell('today', `
-  <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${monthName(t.month)}</div>
+  <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${esc(hb.day_name)} ${monthName(t.month)}</div>
   <section class="card"><h2>الباقي من مصروف البيت</h2>
     ${h.budget == null ? `<div class="big">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
       : `<div class="big ${over ? 'neg' : 'pos'}">${egp(h.remaining)}</div><div class="sub">من ${egp(h.budget)} · اتصرف ${egp(h.spent)}</div><div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>`}
-    <div class="sub" style="margin-top:8px">${t.open_needs ? `${nf.format(t.open_needs)} احتياج لسه متجابش (تقديري ${egp(h.planned)})` : 'مفيش احتياجات مفتوحة'}</div>
-    <a class="btn alt sm" href="#/needs" style="display:inline-block;margin-top:8px;text-decoration:none">افتح القايمة</a></section>
-  ${m ? `<section class="card"><h2>فلوسي</h2><div class="grid3"><div><div class="n">${egp(m.balance_total)}</div><div class="l">رصيدك</div></div><div><div class="n">${egp(m.salary)}</div><div class="l">مرتب الشهر</div></div><div><div class="n">${egp(m.spent)}</div><div class="l">صرفت الشهر</div></div></div>
-    ${m.card_owed ? `<div class="sub" style="margin-top:8px">على الكريديت كارد ${egp(m.card_owed)}</div>` : ''}
-    ${m.accounts ? '' : '<div class="sub" style="margin-top:8px">ضيف أول حساب من «فلوسي».</div>'}</section>` : ''}
-  ${(() => { const hb = t.habits; const todayR = hb.routines.filter((r) => r.today); return `<section class="card"><h2>النهارده</h2>
-    ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div></div>`).join('') : '<div class="sub">مفيش مواعيد النهارده</div>'}
-    ${todayR.map((r) => routineRow(r)).join('')}
-    <div class="row"><span>القهوة</span><b>${nf.format(hb.coffee.cups)} / ${nf.format(hb.coffee.limit)}</b></div>
-    <div style="display:flex;gap:8px;margin-top:12px"><a class="btn alt sm" href="#/adhkar" style="text-decoration:none">أذكار ${hb.adhkar === 'morning' ? 'الصباح' : 'المساء'}</a><a class="btn ghost sm" href="#/habits" style="text-decoration:none">العادات</a></div></section>`; })()}
-  <section class="card"><h2>آخر اللي اتجاب</h2>${t.recent.length ? t.recent.map((n) => `<div class="row"><div><div class="t">${esc(n.title)}</div><div class="m">${esc(t.people[n.bought_by] || '')}</div></div><b>${egp(n.actual)}</b></div>`).join('') : '<div class="empty">لسه مفيش</div>'}</section>
-  <section class="card"><h2>الشات</h2>${t.last_message ? `<div class="m"><b>${esc(t.people[t.last_message.user_id] || '')}</b>: ${esc(t.last_message.body.slice(0, 120))}</div><a class="link" href="#/chat">افتح الشات</a>` : '<div class="empty">مفيش رسايل</div>'}</section>
-  ${state.me.role === 'owner' ? '<section class="card"><h2>دعوة المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm" id="inv" style="margin-top:8px">اعمل كود دعوة</button></section>' : ''}`);
+    <a class="link" href="#/needs" style="display:inline-block;margin-top:10px;padding-inline:0">القايمة ›</a>
+  </section>
+  <section class="card"><h2>مواعيد النهارده</h2>
+    ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
+  </section>
+  <section class="card"><h2>ورد وحفظ النهارده</h2>
+    ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش ورد النهارده</div>'}
+    <div class="need ${adhkarDone ? 'done' : ''}"><span class="check ${adhkarDone ? 'on' : ''}" style="display:grid">${adhkarDone ? '✓' : ''}</span>
+      <div class="body"><div class="t">أذكار ${hb.adhkar === 'morning' ? 'الصباح' : 'المساء'}</div><div class="m">اضغط تفتح وتعدّ</div></div>
+      <a class="link" href="#/adhkar" style="font-size:13px">افتح</a></div>
+  </section>
+  <section class="card"><h2>القهوة</h2>
+    <div class="grid3"><div><div class="n">${nf.format(hb.coffee.cups)}</div><div class="l">فنجان النهارده</div></div><div><div class="n">${nf.format(hb.coffee.limit)}</div><div class="l">حدك</div></div><div><div class="n">${nf.format(Math.max(0, hb.coffee.limit - hb.coffee.cups))}</div><div class="l">فاضل</div></div></div>
+    ${hb.coffee.cups >= hb.coffee.limit ? '<div class="sub" style="color:var(--red);margin-top:10px;font-weight:600">وصلت حدك النهارده. خفّف الباقي.</div>' : ''}
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" data-coffee="1" style="flex:1">+ فنجان</button><button class="btn ghost sm" data-coffee="-1" style="flex:1">− فنجان</button></div>
+  </section>`);
   bindTicks($app);
-  const iv = document.getElementById('inv'); if (iv) iv.onclick = () => act(async () => { const r = await api('POST', '/api/invite'); document.getElementById('invbox').innerHTML = `<div class="big" dir="ltr" style="font-size:26px;margin-top:8px">${esc(r.code)}</div>`; });
+  $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
 }
 
 // ---------- needs ----------
@@ -188,7 +196,7 @@ async function moneyView() {
   <section class="card"><h2>سجّل مصروف</h2>
     <form id="ef" class="f two"><input name="amount" inputmode="decimal" placeholder="المبلغ" required><select name="category">${Object.entries(CATS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><select name="account_id" style="grid-column:1/-1">${d.accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select><input name="note" placeholder="ملاحظة (اختياري)" style="grid-column:1/-1" maxlength="200"><input name="date" type="date" value="${today}" style="grid-column:1/-1"><button class="btn" type="submit" style="grid-column:1/-1">سجّل</button></form>
     <div style="margin-top:10px">${d.expenses.map((e) => `<div class="row"><div><div class="t">${egp(e.amount)} · ${CATS[e.category]}</div><div class="m">${esc(e.date)} · ${esc(accName(e.account_id))}${e.note ? ' · ' + esc(e.note) : ''}</div></div><button class="link" data-del="expenses/${e.id}" style="color:var(--red)">مسح</button></div>`).join('')}</div></section>` : ''}
-  <section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات والشات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm" href="/api/export" download style="display:inline-block;margin-top:8px;text-decoration:none">نزّل نسخة</a><div class="sub" style="margin-top:8px">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>`);
+`);
   document.getElementById('pm').onclick = () => { state.moneyMonth = shiftMonth(month, -1); render(); };
   document.getElementById('nm').onclick = () => { state.moneyMonth = shiftMonth(month, 1); render(); };
   const submit = (id, url, map) => { const f = document.getElementById(id); if (f) f.onsubmit = (e) => { e.preventDefault(); const x = Object.fromEntries(new FormData(f)); act(async () => { await api('POST', url, map(x)); toast('اتسجل'); render(); }); }; };
@@ -278,28 +286,14 @@ async function disablePush() {
 async function habitsView() {
   const d = await api('GET', '/api/habits');
   const ps = await pushState(); state.pushOn = ps.on;
-  const todays = d.routines.filter((r) => r.today);
   const dhikr = d.adhkar === 'morning' ? 'الصباح' : 'المساء';
-  const over = d.coffee.cups >= d.coffee.limit;
   shell('habits', `
-  <div class="mnav"><b>النهارده · ${esc(d.day_name)}</b><a class="link" href="#/adhkar" style="font-size:14px">أذكار ${dhikr} ›</a></div>
-  <section class="card"><h2>التنبيهات</h2>
-    <div class="sub">${ps.on ? 'شغالة على الجهاز ده: تذكير الورد والدوا والأذكار هيوصلك حتى لو البرنامج مقفول.' : 'لو فعّلتها، تذكير الورد والدوا والأذكار هيوصلك والبرنامج مقفول. من غيرها البرنامج بيفكّرك وإنت فاتحه بس.'}</div>
-    <div class="sub" style="margin-top:6px;color:var(--ink2)">${esc(ps.why)}</div>
-    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${ps.on ? '<button class="btn alt sm" id="pushtest">ابعت تجربة</button><button class="btn ghost sm" id="pushoff">اقفل على الجهاز ده</button>' : '<button class="btn alt sm" id="pushon">شغّل التنبيهات</button>'}</div>
+  <div class="mnav"><b>العادات</b><a class="link" href="#/adhkar" style="font-size:14px">أذكار ${dhikr} ›</a></div>
+  <section class="card" style="padding:14px 18px">
+    <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : 'مقفولة. البرنامج بيفكّرك وإنت فاتحه بس.'}</div></div>
+    ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
   </section>
-  <section class="card"><h2>مواعيد النهارده</h2>
-    ${d.schedules.length ? d.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}${x.who ? ' · ' + esc(x.who) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
-  </section>
-  <section class="card"><h2>ورد وحفظ النهارده</h2>
-    ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش ورد النهارده</div>'}
-  </section>
-  <section class="card"><h2>القهوة</h2>
-    <div class="grid3"><div><div class="n">${nf.format(d.coffee.cups)}</div><div class="l">فنجان النهارده</div></div><div><div class="n">${nf.format(d.coffee.limit)}</div><div class="l">حدك</div></div><div><div class="n">${nf.format(Math.max(0, d.coffee.limit - d.coffee.cups))}</div><div class="l">فاضل</div></div></div>
-    ${over ? '<div class="sub" style="color:var(--red);margin-top:10px;font-weight:600">وصلت حدك النهارده. خفّف الباقي.</div>' : ''}
-    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" data-coffee="1" style="flex:1">+ فنجان</button><button class="btn ghost sm" data-coffee="-1" style="flex:1">− فنجان</button></div>
-    <form id="lf" class="f two" style="grid-template-columns:1fr 1fr"><input name="limit" inputmode="numeric" value="${d.coffee.limit}" aria-label="حد القهوة"><button class="btn alt" type="submit">حد القهوة</button></form>
-  </section>
+  <div class="h3">المواعيد</div>
   <section class="card"><h2>المواعيد الأسبوعية</h2>
     ${d.all_schedules.map((x) => `<div class="row" data-sid="${x.id}"><div><div class="t">${esc(x.title)}</div><div class="m">${daysLabel(x.days)} · ${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><button class="link" data-del="${x.id}" style="color:var(--red);font-size:13px">مسح</button></div>`).join('') || '<div class="empty">مفيش مواعيد</div>'}
     <form id="sf" class="f">
@@ -310,7 +304,8 @@ async function habitsView() {
       <button class="btn alt" type="submit">ضيف موعد</button>
     </form>
   </section>
-  <section class="card"><h2>الورد والحفظ</h2>
+  <div class="h3">الورد والحفظ</div>
+  <section class="card"><h2>كل الورد</h2>
     ${d.routines.map((r) => routineRow(r, { withDays: true })).join('') || '<div class="empty">لسه مفيش</div>'}
     <form id="rf" class="f">
       <div class="f two"><select name="kind"><option value="wird">ورد</option><option value="quran">حفظ</option><option value="medication">دوا</option><option value="other">تاني</option></select><input name="at" type="time" value="19:00"></div>
@@ -321,13 +316,17 @@ async function habitsView() {
       <button class="btn alt" type="submit">ضيف</button>
     </form>
   </section>
+  <div class="h3">إعدادات</div>
+  <section class="card"><h2>القهوة</h2>
+    <div class="sub">حدك ${nf.format(d.coffee.limit)} فنجان في اليوم، والنهارده ${nf.format(d.coffee.cups)}.</div>
+    <form id="lf" class="f two" style="grid-template-columns:1fr 1fr"><input name="limit" inputmode="numeric" value="${d.coffee.limit}" aria-label="حد القهوة"><button class="btn alt" type="submit">حد القهوة</button></form>
+  </section>
   <section class="card"><h2>الخاص</h2><div class="sub">حاجتك اللي محدش شايفها غيرك، وإنت اللي تقرر تشاركها ولا لأ.</div><a class="btn alt sm" href="#/private" style="display:inline-block;margin-top:10px;text-decoration:none">افتح الخاص</a></section>`);
 
   bindTicks($app);
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
-  $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
   $app.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { if (confirm('تمسح الموعد ده؟')) act(async () => { await api('DELETE', `/api/schedules/${b.dataset.del}`); render(); }); }; });
   const lf = document.getElementById('lf');
   lf.onsubmit = (e) => { e.preventDefault(); act(async () => { await api('PUT', '/api/prefs', { key: 'coffee_limit', value: Number(new FormData(lf).get('limit')) }); toast('اتحفظ'); render(); }); };
@@ -391,6 +390,22 @@ async function privateView() {
     render(); }); };
 }
 
+// ---------- account: your identity, her invite, the backup, signing out ----------
+async function accountView() {
+  const me = await api('GET', '/api/me');
+  shell('account', `
+  <div class="mnav"><b>حسابك</b><span></span></div>
+  <section class="card"><h2>${esc(me.name)}</h2>
+    <div class="sub">${me.role === 'owner' ? 'صاحب البيت' : 'فرد في البيت'} · ${esc(me.members.map((m) => m.name).join(' · '))}</div>
+  </section>
+  ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm" id="inv" style="margin-top:10px">اعمل كود دعوة</button></section>` : ''}
+  ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm" href="/api/export" download style="display:inline-block;margin-top:10px;text-decoration:none">نزّل نسخة</a><div class="sub" style="margin-top:8px">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>` : ''}
+  <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button></section>`);
+  const iv = document.getElementById('inv');
+  if (iv) iv.onclick = () => act(async () => { const r = await api('POST', '/api/invite'); document.getElementById('invbox').innerHTML = `<div class="big" dir="ltr" style="font-size:26px;margin-top:8px">${esc(r.code)}</div>`; });
+  document.getElementById('logout').onclick = () => act(async () => { await api('POST', '/api/logout'); if (window.caches) await caches.delete('mh-data'); state.me = null; go('#/login'); });
+}
+
 // ---------- router ----------
 async function render() {
   clearInterval(state.poll);
@@ -400,7 +415,7 @@ async function render() {
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
     if (name === 'money' && state.me.role !== 'owner') return go('#/today');
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: habitsView, adhkar: adhkarView, private: privateView }[name] || todayView)();
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: habitsView, adhkar: adhkarView, private: privateView, account: accountView }[name] || todayView)();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }
 window.addEventListener('hashchange', render);

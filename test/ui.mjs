@@ -57,7 +57,7 @@ try {
   assert.ok((await text(him)).includes('5,300'), 'remaining 5300'); console.log('ok nursery bought, remaining updated');
 
   // wife
-  await nav(him, '#/today'); await him.evaluate(() => document.getElementById('inv').scrollIntoView({ block: 'center' })); await click(him, '#inv'); const inv = await him.$eval('#invbox .big', (e) => e.textContent.trim()); await shot(him, '07b-invite', false); console.log('ok invite code made from the UI');
+  await nav(him, '#/account'); await sleep(400); await click(him, '#inv'); const inv = await him.$eval('#invbox .big', (e) => e.textContent.trim()); await shot(him, '07b-invite', false); console.log('ok invite code made from the UI');
   const her = await phone('dark'); await her.goto(base, { waitUntil: 'networkidle0' });
   assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'a phone in dark mode gets the dark theme');
   await click(her, '#sw'); await fill(her, '[name=invite]', inv); await fill(her, '[name=name]', 'بسنت'); await fill(her, '[name=email]', 'her@example.com'); await fill(her, '[name=password]', 'password-456');
@@ -100,11 +100,19 @@ try {
   // phase 2: habits, coffee, adhkar, her private screen
   await nav(him, '#/habits'); await sleep(400);
   const ht = await text(him);
-  assert.ok(ht.includes('حضانة عبدالله') && ht.includes('القهوة') && ht.includes('الورد'), 'habits screen shows the seeded schedule, coffee and routines');
-  await clickText(him, '[data-coffee]', '+'); await sleep(400);
-  assert.ok((await text(him)).includes('1'), 'coffee counted');
+  assert.ok(ht.includes('حضانة عبدالله') && ht.includes('القهوة') && ht.includes('الورد'), 'habits screen shows the seeded schedule, coffee limit and routines');
+  assert.ok(ht.includes('التنبيهات'), 'the notifications row lives on habits');
   await shot(him, '15-habits-him');
+  await nav(him, '#/today'); await sleep(400);
+  const tt = await text(him);
+  assert.ok(tt.includes('الباقي من مصروف البيت') && tt.includes('مواعيد النهارده') && tt.includes('ورد وحفظ النهارده') && tt.includes('القهوة'), 'Today is the four things');
+  assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'Today carries no editors');
+  await clickText(him, '[data-coffee]', '+'); await sleep(400);
+  assert.ok((await text(him)).includes('1'), 'coffee counted from Today');
+  await shot(him, '20-today-him-v2');
+
   await him.browserContext().overridePermissions(base, ['notifications']);
+  await nav(him, '#/habits'); await sleep(500);
   await click(him, '#pushon'); await sleep(1200);
   assert.ok((await text(him)).includes('شغالة على الجهاز ده'), 'the notifications card turns on after allowing');
   await shot(him, '19-notifications', false);

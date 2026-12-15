@@ -346,3 +346,9 @@ nav.tabs a svg,nav.tabs a span{position:relative}
 .seg{display:flex;gap:6px;background:var(--field);border:1px solid var(--line);border-radius:13px;padding:4px;margin:10px 0}
 .seg button{flex:1;border:0;background:none;border-radius:10px;padding:9px 6px;font-weight:700;color:var(--ink2);cursor:pointer;transition:background .18s var(--ease),color .18s var(--ease)}
 .seg button.on{background:var(--card);color:var(--teal-deep);box-shadow:var(--sh1)}
+
+/* section headings inside a long screen */
+.h3{font-size:13px;font-weight:800;color:var(--ink2);letter-spacing:.04em;margin:22px 4px 2px}
+.h3:first-of-type{margin-top:14px}
+header.top .who-link{color:var(--teal-deep);text-decoration:none;font-weight:700;padding:6px 4px;border-radius:8px;transition:background .16s var(--ease)}
+header.top .who-link:hover{background:color-mix(in srgb,var(--teal) 8%,transparent)}
