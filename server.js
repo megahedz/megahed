@@ -18,8 +18,8 @@ const PUBLIC_ORIGIN = (process.env.PUBLIC_ORIGIN || '').trim().replace(/\/+$/, '
 
 // ---------- boot guards: a deployed instance must never run on a local, throwaway database ----------
 if (IS_PROD && SECRET.length < 32) { console.error('SESSION_SECRET (32+ random characters) is required in production'); process.exit(1); }
-if (IS_PROD && DB.local && process.env.ALLOW_LOCAL_DB !== '1') {
-  console.error(`Refusing to start: NODE_ENV=production but DATABASE_URL points at ${DB.host}, which is inside the instance and loses everything on restart. Point DATABASE_URL at a real Postgres (Neon, Render Postgres, ...).`);
+if (IS_PROD && DB.loopback && process.env.ALLOW_LOCAL_DB !== '1') {
+  console.error(`Refusing to start: NODE_ENV=production but DATABASE_URL points at ${DB.host}, which is inside this instance and loses everything on restart. Point DATABASE_URL at a real Postgres: a compose service such as db, or a hosted one (Neon, ...).`);
   process.exit(1);
 }
 const secret = SECRET || crypto.randomBytes(32).toString('hex'); // dev only: sessions reset on restart
@@ -336,7 +336,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 migrate()
-  .then(() => server.listen(PORT, () => console.log(`Megahed's Home on :${PORT} (assets ${VERSION}, postgres ${DB.host}/${DB.database})`)))
+  .then(() => server.listen(PORT, () => console.log(`Megahed's Home on :${PORT} (assets ${VERSION}, postgres ${DB.host}/${DB.database}, ${DB.tls ? 'TLS' : 'no TLS'})`)))
   .catch((e) => { console.error('cannot start: database not ready:', e.message); process.exit(1); });
 
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); });

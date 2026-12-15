@@ -17,14 +17,14 @@ The tables are created on boot, so an empty database is all it needs.
 ## Environment
 | Name | Needed | What |
 | --- | --- | --- |
-| DATABASE_URL | always | the Postgres connection string. There is no file database: without it the app refuses to start |
+| DATABASE_URL | always | the Postgres connection string. There is no file database: without it the app refuses to start. TLS follows the host: `db` or any single-label name is plain, a dotted host (Neon) gets TLS, and `?sslmode=disable` or `?sslmode=require` overrides both |
 | SESSION_SECRET | production | 32+ random characters, signs login cookies |
 | SETUP_CODE | first run | one time code to create the owner account |
 | PUBLIC_ORIGIN | behind a proxy | the public address, e.g. `https://megahed.tail6c6fc1.ts.net:8443`. The CSRF check accepts it when the proxy rewrites `Host` |
 | PORT | no | default 3000 |
 | ALLOW_LOCAL_DB | tests only | lets `NODE_ENV=production` talk to a localhost database |
 
-Guard: with `NODE_ENV=production` the app refuses to start when `DATABASE_URL` is missing or points at localhost/127.0.0.1, so a deploy can never quietly write to a database that disappears with the instance.
+Guard: with `NODE_ENV=production` the app refuses to start when `DATABASE_URL` is missing or points at localhost/127.0.0.1, so a deploy can never quietly write to a database that disappears with the instance. A compose service name such as `db` is a real database on its volume, so it is allowed.
 
 ## Backup and restore
 The whole household in one file: both accounts (with their password hashes), his accounts, salary and spending, the monthly household amount, recurring items, needs, and the chat.

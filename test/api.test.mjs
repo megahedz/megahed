@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import pg from 'pg';
 import { scratchDb, startServer, client } from './lib.mjs';
+import { sslFor, isInternal, isLoopback } from '../lib/ssl.js';
 
 const db = await scratchDb();
 const port = 3100 + Math.floor(Math.random() * 500);
@@ -14,6 +15,34 @@ let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const hash = (pw) => { const s = crypto.randomBytes(16); return `${s.toString('hex')}:${crypto.scryptSync(pw, s, 64).toString('hex')}`; };
 
 try {
+  // --- TLS decision: the bug that crash-looped the home server, where Postgres lives at the compose name db ---
+  assert.equal(sslFor('db', null), false, 'a compose service name must default to plain');
+  assert.equal(sslFor('postgres', null), false);
+  assert.equal(sslFor('localhost', null), false);
+  assert.equal(sslFor('127.0.0.1', null), false);
+  assert.equal(sslFor('ep-cool-1-1234.eu-central-1.aws.neon.tech', null).rejectUnauthorized, false, 'a dotted host is TLS');
+  assert.equal(sslFor('db', 'disable'), false, 'sslmode=disable wins on a service name');
+  assert.equal(sslFor('db', 'require').rejectUnauthorized, false, 'sslmode=require wins on a service name');
+  assert.equal(sslFor('x.neon.tech', 'verify-full').rejectUnauthorized, true);
+  assert.equal(isLoopback('db'), false, 'a service name is not loopback, so the production guard lets it through');
+  assert.equal(isInternal('db'), true); assert.equal(isInternal('x.neon.tech'), false);
+  ok('TLS follows an explicit sslmode, and a single-label host such as db defaults to plain');
+
+  // a plain connection string with sslmode=disable really connects without TLS, even on a hostname that looks remote
+  const u = new URL(db.url); u.hostname = 'localhost.'; // resolves to 127.0.0.1, but has a dot so it is not "internal"
+  const dotted = u.toString();
+  const plain = new pg.Client({ connectionString: dotted, ssl: sslFor(u.hostname, 'disable') });
+  await plain.connect();
+  const sess = (await plain.query('select ssl from pg_stat_ssl where pid = pg_backend_pid()')).rows[0];
+  const serverSsl = (await plain.query('show ssl')).rows[0].ssl === 'on';
+  await plain.end();
+  assert.equal(sess.ssl, false, 'sslmode=disable gives a plain session');
+  let tlsErr = null;
+  const withTls = new pg.Client({ connectionString: dotted, ssl: sslFor(u.hostname, null) });
+  try { await withTls.connect(); } catch (e) { tlsErr = e; } finally { try { await withTls.end(); } catch { /* never connected */ } }
+  if (!serverSsl) assert.match(String(tlsErr && tlsErr.message), /does not support SSL/, 'the default for that hostname is TLS, which is the failure he saw');
+  ok('sslmode=disable connects without TLS on a dotted hostname (pg_stat_ssl ssl=false)');
+
   assert.equal((await anon('GET', '/api/me')).status, 401); ok('anonymous is rejected');
   assert.equal((await anon('POST', '/api/setup', { code: 'wrong', email: 'a@b.c', name: 'x', password: 'password1' })).status, 403); ok('setup needs the setup code');
   assert.equal((await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@x.com', name: 'محمد', password: 'password1' })).status, 200); ok('first account is the owner');
