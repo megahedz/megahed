@@ -1,0 +1,80 @@
+// Drives the real app in headless Chrome as two phones (him, her). Needs puppeteer-core and Chrome. Writes screenshots to SHOTS.
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+import { scratchDb, startServer } from './lib.mjs';
+
+const SHOTS = process.env.SHOTS || '/downloads/mh-shots'; fs.mkdirSync(SHOTS, { recursive: true });
+const db = await scratchDb();
+const port = 3600 + Math.floor(Math.random() * 300);
+const { srv, base } = await startServer(db.url, port);
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let answer = '';
+async function phone() {
+  const ctx = await browser.createBrowserContext(); const p = await ctx.newPage();
+  await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  p.on('dialog', (d) => d.type() === 'prompt' ? d.accept(answer) : d.accept());
+  p.on('pageerror', (e) => { console.error('PAGE ERROR', e.message); process.exitCode = 1; });
+  return p;
+}
+const fill = async (p, sel, v) => { await p.click(sel, { clickCount: 3 }); await p.type(sel, v); };
+const shot = (p, name, full = true) => p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: full });
+const nav = async (p, h) => { await p.evaluate((x) => { location.hash = x; }, h); await sleep(500); };
+const text = (p) => p.evaluate(() => document.body.innerText);
+const click = async (p, sel) => { await p.click(sel); await sleep(450); };
+const clickText = async (p, sel, t) => { await p.evaluate((s, t) => [...document.querySelectorAll(s)].find((e) => e.textContent.includes(t)).click(), sel, t); await sleep(450); };
+
+try {
+  const him = await phone(); await him.goto(base, { waitUntil: 'networkidle0' });
+  await shot(him, '01-setup', false);
+  await fill(him, '[name=code]', 'setup-secret-1'); await fill(him, '[name=name]', 'محمد'); await fill(him, '[name=email]', 'him@example.com'); await fill(him, '[name=password]', 'password-123');
+  await click(him, 'button[type=submit]'); await sleep(500);
+  assert.ok((await text(him)).includes('الباقي من مصروف البيت')); console.log('ok setup -> today');
+
+  await nav(him, '#/money');
+  await fill(him, '#af [name=name]', 'البنك الأهلي'); await fill(him, '#af [name=balance]', '١٥٠٠'); await click(him, '#af button[type=submit]');
+  await fill(him, '#af [name=name]', 'كريديت CIB'); await him.select('#af [name=kind]', 'card'); await click(him, '#af button[type=submit]');
+  await fill(him, '#sf [name=amount]', '٢٠٠٠٠'); await click(him, '#sf button[type=submit]');
+  await fill(him, '#ef [name=amount]', '1200.5'); await him.select('#ef [name=category]', 'car'); await fill(him, '#ef [name=note]', 'بنزين وغسيل'); await click(him, '#ef button[type=submit]');
+  await fill(him, '#ef [name=amount]', '850'); await him.select('#ef [name=category]', 'card'); await him.select('#ef [name=account_id]', (await him.$$eval('#ef [name=account_id] option', (o) => o[1].value))); await click(him, '#ef button[type=submit]');
+  const mt = await text(him); assert.ok(mt.includes('20,299.5'), 'balance after salary and expense'); console.log('ok money flow');
+  await him.evaluate(() => window.scrollTo(0, 0)); await shot(him, '02-money');
+  const bak = await him.evaluate(() => fetch('/api/export').then((r) => r.json()).then((j) => `${j.app}:${j.users.length}:${j.accounts.length}`));
+  assert.equal(bak, 'megaheds-home:1:2'); console.log('ok backup button downloads the household file');
+
+  await nav(him, '#/needs');
+  await fill(him, '#bf [name=amount]', '٦٠٠٠'); await click(him, '#bf button[type=submit]');
+  await fill(him, '#rf [name=title]', 'حضانة عبدالله'); await fill(him, '#rf [name=amount]', '700'); await click(him, '#rf button[type=submit]');
+  await fill(him, '#nf [name=title]', 'لبن وبيض'); await fill(him, '#nf [name=est]', '120'); await click(him, '#nf button[type=submit]');
+  await fill(him, '#nf [name=title]', 'أنبوبة غاز'); await fill(him, '#nf [name=est]', '225'); await click(him, '#nf button[type=submit]');
+  answer = '700'; await clickText(him, '.need .t', 'حضانة'); await him.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('حضانة')).querySelector('[data-a=buy]').click()); await sleep(500);
+  assert.ok((await text(him)).includes('5,300'), 'remaining 5300'); console.log('ok nursery bought, remaining updated');
+
+  // wife
+  await nav(him, '#/today'); await click(him, '#inv'); const inv = await him.$eval('#invbox .big', (e) => e.textContent.trim()); await shot(him, '07b-invite', false); console.log('ok invite code made from the UI');
+  const her = await phone(); await her.goto(base, { waitUntil: 'networkidle0' });
+  await click(her, '#sw'); await fill(her, '[name=invite]', inv); await fill(her, '[name=name]', 'بسنت'); await fill(her, '[name=email]', 'her@example.com'); await fill(her, '[name=password]', 'password-456');
+  await shot(her, '03-register', false); await click(her, 'button[type=submit]'); await sleep(500);
+  assert.ok(!(await text(her)).includes('فلوسي'), 'no money tab for her'); console.log('ok wife has no money tab');
+  await her.goto(base + '/#/money'); await sleep(600); assert.ok(!(await text(her)).includes('البنك الأهلي')); console.log('ok wife opening #/money sees nothing of his');
+  await nav(her, '#/needs'); answer = '118';
+  await him.evaluate(() => {}); await her.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('لبن')).querySelector('[data-a=buy]').click()); await sleep(600);
+  await fill(her, '#nf [name=title]', 'خضار'); await fill(her, '#nf [name=est]', '200'); await click(her, '#nf button[type=submit]');
+  await her.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('أنبوبة')).querySelector('[data-a=chat]').click()); await sleep(600);
+  await fill(her, '[name=body]', 'الأنبوبة خلصت النهارده، ننزلها إمتى؟'); await click(her, '#cf button[type=submit]');
+  await nav(him, '#/chat'); await fill(him, '[name=body]', 'هنزلها بكرة بإذن الله'); await click(him, '#cf button[type=submit]'); await sleep(5600);
+  const ct = await text(her); assert.ok(ct.includes('بكرة بإذن الله') && ct.includes('عن: أنبوبة غاز'), 'her chat polled his message'); console.log('ok chat both ways, tagged to a need, polled live');
+  await shot(her, '04-chat-wife', false);
+  await nav(her, '#/needs'); await shot(her, '05-needs-wife');
+  await nav(her, '#/today'); await shot(her, '06-today-wife');
+  await nav(him, '#/today'); await sleep(300); await shot(him, '07-today-him');
+  await nav(him, '#/needs'); await shot(him, '08-needs-him');
+
+  // PWA: service worker + offline shell
+  await him.evaluate(() => navigator.serviceWorker.ready); await sleep(500);
+  const mf = await him.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).display); assert.equal(mf, 'standalone');
+  await him.setOfflineMode(true); await him.reload({ waitUntil: 'domcontentloaded' }); await sleep(1200);
+  const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('الاحتياجات'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
+  console.log('ok installable manifest, service worker, app opens offline');
+} catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally { await browser.close(); srv.kill(); await db.drop(); }

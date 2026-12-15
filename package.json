@@ -1,0 +1,22 @@
+{
+  "name": "megaheds-home",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "test": "node --no-warnings test/api.test.mjs && node --no-warnings test/backup.test.mjs",
+    "test:ui": "node --no-warnings test/ui.mjs",
+    "export": "node --no-warnings scripts/export.mjs",
+    "restore": "node --no-warnings scripts/restore.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1"
+  }
+}

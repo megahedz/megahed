@@ -1,0 +1,200 @@
+// Megahed's Home - phase 1 client. Plain JS, no build step.
+const $app = document.getElementById('app');
+const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {} };
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const norm = (v) => String(v ?? '').replace(/[٠-٩]/g, (d) => AR.indexOf(d)).replace(/[٫,]/g, '.').replace(/٬/g, '').trim();
+const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const egp = (n) => (n == null ? '—' : `${nf.format(n)} ج`);
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const monthName = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+const shiftMonth = (m, d) => { const [y, mo] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mo - 1 + d, 1)); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`; };
+const KINDS = { bank: 'بنك', cash: 'كاش', card: 'كريديت كارد' };
+const CATS = { house: 'البيت', car: 'العربية', card: 'الكريديت كارد', other: 'تاني' };
+const timeFmt = (iso) => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso));
+
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); }
+async function api(method, url, body) {
+  let r;
+  try { r = await fetch(url, { method, headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : (method !== 'GET' ? '{}' : undefined), credentials: 'same-origin' }); }
+  catch { throw new Error('مفيش نت دلوقتي'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && state.me) { state.me = null; go('#/login'); }
+  if (!r.ok) throw new Error(j.error || 'حصلت مشكلة');
+  return j;
+}
+const act = async (fn) => { try { await fn(); } catch (e) { toast(e.message); } };
+
+const ICON = {
+  today: '<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>',
+  money: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16" cy="14.5" r="1.2"/></svg>',
+  needs: '<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+};
+function shell(active, inner, { wide } = {}) {
+  const tabs = [['today', 'النهارده'], ...(state.me.role === 'owner' ? [['money', 'فلوسي']] : []), ['needs', 'الاحتياجات'], ['chat', 'الشات']];
+  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who">${esc(state.me.name)} · <button class="link" id="logout" style="padding:0;min-height:0">خروج</button></span></header>
+  <main>${inner}</main>
+  <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>`;
+  document.getElementById('logout').onclick = () => act(async () => { await api('POST', '/api/logout'); if (window.caches) await caches.delete('mh-data'); state.me = null; go('#/login'); });
+}
+const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
+
+// ---------- auth ----------
+async function authView(mode) {
+  const st = await api('GET', '/api/status');
+  const setup = st.needs_setup;
+  const m = setup ? 'setup' : mode === 'register' ? 'register' : 'login';
+  const title = { setup: 'إعداد أول مرة', register: 'حساب جديد', login: 'دخول' }[m];
+  $app.innerHTML = `<form class="auth" id="af" autocomplete="on"><h1>Megahed's Home</h1><div class="sub">${title}</div>
+    ${m === 'setup' ? '<input name="code" placeholder="كود الإعداد" autocomplete="off" required>' : ''}
+    ${m === 'register' ? '<input name="invite" placeholder="كود الدعوة" autocomplete="off" required>' : ''}
+    ${m !== 'login' ? '<input name="name" placeholder="اسمك" autocomplete="name" required>' : ''}
+    <input name="email" type="email" placeholder="الإيميل" autocomplete="email" dir="ltr" required>
+    <input name="password" type="password" placeholder="الباسورد (٨ حروف على الأقل)" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" dir="ltr" required>
+    <div class="err" id="err"></div><button class="btn" type="submit">${title}</button>
+    ${m === 'login' ? '<button type="button" class="link" id="sw">عندي كود دعوة</button>' : m === 'register' ? '<button type="button" class="link" id="sw">رجوع للدخول</button>' : ''}</form>`;
+  const sw = document.getElementById('sw'); if (sw) sw.onclick = () => authView(m === 'login' ? 'register' : 'login');
+  document.getElementById('af').onsubmit = async (e) => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    try { await api('POST', m === 'setup' ? '/api/setup' : m === 'register' ? '/api/register' : '/api/login', d); state.me = await api('GET', '/api/me'); go('#/today'); }
+    catch (er) { document.getElementById('err').textContent = er.message; }
+  };
+}
+
+// ---------- today ----------
+async function todayView() {
+  const t = await api('GET', '/api/today'); const h = t.household; const mine = state.me.id;
+  const over = h.remaining != null && h.remaining < 0;
+  const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
+  const m = t.money;
+  shell('today', `
+  <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${monthName(t.month)}</div>
+  <section class="card"><h2>الباقي من مصروف البيت</h2>
+    ${h.budget == null ? `<div class="big">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
+      : `<div class="big ${over ? 'neg' : 'pos'}">${egp(h.remaining)}</div><div class="sub">من ${egp(h.budget)} · اتصرف ${egp(h.spent)}</div><div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>`}
+    <div class="sub" style="margin-top:8px">${t.open_needs ? `${nf.format(t.open_needs)} احتياج لسه متجابش (تقديري ${egp(h.planned)})` : 'مفيش احتياجات مفتوحة'}</div>
+    <a class="btn alt sm" href="#/needs" style="display:inline-block;margin-top:8px;text-decoration:none">افتح القايمة</a></section>
+  ${m ? `<section class="card"><h2>فلوسي</h2><div class="grid3"><div><div class="n">${egp(m.balance_total)}</div><div class="l">رصيدك</div></div><div><div class="n">${egp(m.salary)}</div><div class="l">مرتب الشهر</div></div><div><div class="n">${egp(m.spent)}</div><div class="l">صرفت الشهر</div></div></div>
+    ${m.card_owed ? `<div class="sub" style="margin-top:8px">على الكريديت كارد ${egp(m.card_owed)}</div>` : ''}
+    ${m.accounts ? '' : '<div class="sub" style="margin-top:8px">ضيف أول حساب من «فلوسي».</div>'}</section>` : ''}
+  <section class="card"><h2>آخر اللي اتجاب</h2>${t.recent.length ? t.recent.map((n) => `<div class="row"><div><div class="t">${esc(n.title)}</div><div class="m">${esc(t.people[n.bought_by] || '')}</div></div><b>${egp(n.actual)}</b></div>`).join('') : '<div class="empty">لسه مفيش</div>'}</section>
+  <section class="card"><h2>الشات</h2>${t.last_message ? `<div class="m"><b>${esc(t.people[t.last_message.user_id] || '')}</b>: ${esc(t.last_message.body.slice(0, 120))}</div><a class="link" href="#/chat">افتح الشات</a>` : '<div class="empty">مفيش رسايل</div>'}</section>
+  ${state.me.role === 'owner' ? '<section class="card"><h2>دعوة المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm" id="inv" style="margin-top:8px">اعمل كود دعوة</button></section>' : ''}`);
+  const iv = document.getElementById('inv'); if (iv) iv.onclick = () => act(async () => { const r = await api('POST', '/api/invite'); document.getElementById('invbox').innerHTML = `<div class="big" dir="ltr" style="font-size:26px;margin-top:8px">${esc(r.code)}</div>`; });
+}
+
+// ---------- needs ----------
+async function needsView() {
+  const month = state.needsMonth || state.me.month; const d = await api('GET', `/api/needs?month=${month}`); const s = d.summary; const owner = state.me.role === 'owner';
+  const over = s.remaining != null && s.remaining < 0; const cur = month === state.me.month;
+  const open = d.needs.filter((n) => !n.bought), done = d.needs.filter((n) => n.bought);
+  const row = (n) => `<div class="need ${n.bought ? 'done' : ''}" data-id="${n.id}">
+    <button class="check ${n.bought ? 'on' : ''}" data-a="${n.bought ? 'unbuy' : 'buy'}" aria-label="${n.bought ? 'رجّعها مش متجابة' : 'اتجابت'}">${n.bought ? '✓' : ''}</button>
+    <div class="body"><div class="t">${esc(n.title)} ${n.recurring ? '<span class="pill gold">متكرر</span>' : ''}${n.small ? '<span class="pill">صغير</span>' : ''}</div>
+      <div class="m">${n.bought ? `${egp(n.actual)} · ${esc(d.people[n.bought_by] || '')}` : `${n.est != null ? 'تقديري ' + egp(n.est) : 'من غير تمن'} · ${esc(d.people[n.added_by] || '')}`}</div></div>
+    <div class="acts"><button class="link" data-a="chat" aria-label="نقاش">نقاش</button><button class="link" data-a="del" aria-label="مسح" style="color:var(--red)">مسح</button></div></div>`;
+  shell('needs', `
+  <div class="mnav"><button class="link" id="pm">‹ ${monthName(shiftMonth(month, -1))}</button><b>${monthName(month)}</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} ›</button></div>
+  <section class="card"><div class="grid3"><div><div class="n">${egp(s.budget)}</div><div class="l">مصروف البيت</div></div><div><div class="n">${egp(s.spent)}</div><div class="l">اتصرف</div></div><div><div class="n" style="color:${over ? 'var(--red)' : 'var(--teal)'}">${egp(s.remaining)}</div><div class="l">الباقي</div></div></div>
+    ${s.budget_date ? `<div class="sub" style="margin-top:8px">اتحوّل ${esc(s.budget_date)}</div>` : ''}
+    ${owner ? `<form id="bf" class="f two" style="grid-template-columns:2fr 1fr"><input name="amount" inputmode="decimal" placeholder="مصروف ${monthName(month)}" value="${s.budget ?? ''}" required><button class="btn alt" type="submit">حفظ</button></form>` : ''}</section>
+  <section class="card"><h2>ضيف احتياج</h2><form id="nf" class="f two" style="grid-template-columns:2fr 1fr"><input name="title" placeholder="إيه المطلوب؟" required maxlength="120"><input name="est" inputmode="decimal" placeholder="تمن تقريبي"><button class="btn" type="submit" style="grid-column:1/-1">إضافة</button></form>
+    ${cur ? '<button class="btn ghost sm" id="small" style="margin-top:10px">مصروف صغير سريع (١٠ ج)</button>' : ''}</section>
+  <section class="card"><h2>لسه (${nf.format(open.length)})</h2>${open.length ? open.map(row).join('') : '<div class="empty">مفيش حاجة مطلوبة</div>'}</section>
+  <section class="card"><h2>اتجاب (${nf.format(done.length)})</h2>${done.length ? done.map(row).join('') : '<div class="empty">لسه مفيش</div>'}</section>
+  <section class="card"><h2>المصروفات المتكررة</h2><div class="sub">بتنزل لوحدها في قايمة كل شهر بمبلغها الحالي. لو غيّرت المبلغ، الشهور اللي فاتت بتفضل زي ما كانت.</div>
+    ${d.recurring.map((r) => `<div class="row" data-rid="${r.id}"><div><div class="t">${esc(r.title)}</div><div class="m">آخر تعديل ${esc(r.changed_at)}</div></div><div><b>${egp(r.amount)}</b> <button class="link" data-a="redit">تعديل</button><button class="link" data-a="rdel" style="color:var(--red)">إيقاف</button></div></div>`).join('')}
+    <form id="rf" class="f two" style="grid-template-columns:2fr 1fr"><input name="title" placeholder="مثلاً: حضانة عبدالله" required maxlength="120"><input name="amount" inputmode="decimal" placeholder="المبلغ" required><button class="btn alt" type="submit" style="grid-column:1/-1">إضافة متكرر</button></form></section>`);
+  document.getElementById('pm').onclick = () => { state.needsMonth = shiftMonth(month, -1); render(); };
+  document.getElementById('nm').onclick = () => { state.needsMonth = shiftMonth(month, 1); render(); };
+  const bf = document.getElementById('bf'); if (bf) bf.onsubmit = (e) => { e.preventDefault(); act(async () => { await api('PUT', '/api/budget', { month, amount: norm(new FormData(bf).get('amount')) }); toast('اتحفظ'); render(); }); };
+  document.getElementById('nf').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); act(async () => { await api('POST', '/api/needs', { month, title: f.get('title'), est: norm(f.get('est')) }); render(); }); };
+  document.getElementById('rf').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); act(async () => { await api('POST', '/api/recurring', { title: f.get('title'), amount: norm(f.get('amount')) }); render(); }); };
+  const sm = document.getElementById('small'); if (sm) sm.onclick = () => { const v = prompt('المبلغ بالجنيه', '10'); if (v) act(async () => { await api('POST', '/api/small-spend', { amount: norm(v) }); toast('اتسجل'); render(); }); };
+  $app.querySelectorAll('.need [data-a]').forEach((b) => b.onclick = () => {
+    const id = b.closest('.need').dataset.id; const n = d.needs.find((x) => String(x.id) === id); const a = b.dataset.a;
+    if (a === 'buy') { const v = prompt(`اتجابت بكام؟ (${n.title})`, n.est ?? ''); if (v === null) return; act(async () => { await api('PATCH', `/api/needs/${id}`, { bought: true, actual: norm(v) }); render(); }); }
+    else if (a === 'unbuy') act(async () => { await api('PATCH', `/api/needs/${id}`, { bought: false }); render(); });
+    else if (a === 'del') { if (confirm(`تمسح «${n.title}»؟`)) act(async () => { await api('DELETE', `/api/needs/${id}`); render(); }); }
+    else if (a === 'chat') { state.chatAbout = { id: n.id, title: n.title }; go('#/chat'); }
+  });
+  $app.querySelectorAll('[data-rid] [data-a]').forEach((b) => b.onclick = () => {
+    const id = b.closest('[data-rid]').dataset.rid; const r = d.recurring.find((x) => String(x.id) === id);
+    if (b.dataset.a === 'redit') { const v = prompt(`المبلغ الجديد لـ ${r.title}`, r.amount); if (v) act(async () => { await api('PATCH', `/api/recurring/${id}`, { amount: norm(v) }); render(); }); }
+    else if (confirm(`توقف «${r.title}» من الشهر ده؟`)) act(async () => { await api('DELETE', `/api/recurring/${id}`); render(); });
+  });
+}
+
+// ---------- my money ----------
+async function moneyView() {
+  const month = state.moneyMonth || state.me.month; const d = await api('GET', `/api/money?month=${month}`);
+  const accName = (id) => (d.accounts.find((a) => a.id === id) || {}).name || '';
+  const today = new Date().toISOString().slice(0, 10);
+  shell('money', `
+  <div class="mnav"><button class="link" id="pm">‹ ${monthName(shiftMonth(month, -1))}</button><b>${monthName(month)}</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} ›</button></div>
+  <section class="card"><h2>الشهر ده</h2><div class="grid3"><div><div class="n">${egp(d.salary_total)}</div><div class="l">مرتب</div></div><div><div class="n">${egp(d.total_spent)}</div><div class="l">صرفت</div></div><div><div class="n">${egp(d.balance_total)}</div><div class="l">رصيدك الكلي</div></div></div>
+    <div style="margin-top:10px">${Object.entries(CATS).map(([k, l]) => `<div class="row"><span>${l}</span><b>${egp(d.by_category[k])}</b></div>`).join('')}</div></section>
+  <section class="card"><h2>حساباتي</h2>${d.accounts.length ? d.accounts.map((a) => `<div class="row" data-aid="${a.id}"><div><div class="t">${esc(a.name)}</div><div class="m">${KINDS[a.kind]}${a.kind === 'card' ? ' · المستحق' : ''}</div></div><div><b>${egp(a.balance)}</b> <button class="link" data-a="aedit">تعديل</button></div></div>`).join('') : '<div class="empty">لسه مفيش حسابات</div>'}
+    <form id="af" class="f two"><input name="name" placeholder="اسم الحساب" required maxlength="60"><select name="kind"><option value="bank">بنك</option><option value="cash">كاش</option><option value="card">كريديت كارد</option></select><input name="balance" inputmode="decimal" placeholder="الرصيد الحالي" style="grid-column:1/-1"><button class="btn alt" type="submit" style="grid-column:1/-1">إضافة حساب</button></form></section>
+  ${d.accounts.length ? `<section class="card"><h2>سجّل المرتب</h2>${d.salaries.map((s) => `<div class="row"><div><div class="t">${egp(s.amount)}</div><div class="m">${esc(s.date)} · ${esc(accName(s.account_id))}</div></div><button class="link" data-del="salary/${s.id}" style="color:var(--red)">مسح</button></div>`).join('')}
+    <form id="sf" class="f two"><input name="amount" inputmode="decimal" placeholder="المرتب" required><select name="account_id">${d.accounts.filter((a) => a.kind !== 'card').map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select><input name="date" type="date" value="${today}" style="grid-column:1/-1"><button class="btn alt" type="submit" style="grid-column:1/-1">سجّل المرتب</button></form></section>
+  <section class="card"><h2>سجّل مصروف</h2>
+    <form id="ef" class="f two"><input name="amount" inputmode="decimal" placeholder="المبلغ" required><select name="category">${Object.entries(CATS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><select name="account_id" style="grid-column:1/-1">${d.accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select><input name="note" placeholder="ملاحظة (اختياري)" style="grid-column:1/-1" maxlength="200"><input name="date" type="date" value="${today}" style="grid-column:1/-1"><button class="btn" type="submit" style="grid-column:1/-1">سجّل</button></form>
+    <div style="margin-top:10px">${d.expenses.map((e) => `<div class="row"><div><div class="t">${egp(e.amount)} · ${CATS[e.category]}</div><div class="m">${esc(e.date)} · ${esc(accName(e.account_id))}${e.note ? ' · ' + esc(e.note) : ''}</div></div><button class="link" data-del="expenses/${e.id}" style="color:var(--red)">مسح</button></div>`).join('')}</div></section>` : ''}
+  <section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات والشات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm" href="/api/export" download style="display:inline-block;margin-top:8px;text-decoration:none">نزّل نسخة</a><div class="sub" style="margin-top:8px">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>`);
+  document.getElementById('pm').onclick = () => { state.moneyMonth = shiftMonth(month, -1); render(); };
+  document.getElementById('nm').onclick = () => { state.moneyMonth = shiftMonth(month, 1); render(); };
+  const submit = (id, url, map) => { const f = document.getElementById(id); if (f) f.onsubmit = (e) => { e.preventDefault(); const x = Object.fromEntries(new FormData(f)); act(async () => { await api('POST', url, map(x)); toast('اتسجل'); render(); }); }; };
+  submit('af', '/api/accounts', (x) => ({ ...x, balance: norm(x.balance) || '0' }));
+  submit('sf', '/api/salary', (x) => ({ ...x, amount: norm(x.amount), month: (x.date || '').slice(0, 7) }));
+  submit('ef', '/api/expenses', (x) => ({ ...x, amount: norm(x.amount) }));
+  $app.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { if (confirm('تمسح الحركة دي؟ الرصيد هيرجع زي ما كان.')) act(async () => { await api('DELETE', `/api/${b.dataset.del}`); render(); }); });
+  $app.querySelectorAll('[data-aid] [data-a]').forEach((b) => b.onclick = () => { const id = b.closest('[data-aid]').dataset.aid; const v = prompt('الرصيد الجديد', d.accounts.find((a) => String(a.id) === id).balance); if (v !== null) act(async () => { await api('PATCH', `/api/accounts/${id}`, { balance: norm(v) }); render(); }); });
+}
+
+// ---------- chat ----------
+async function chatView() {
+  let last = 0;
+  const draw = (d, first) => {
+    const box = document.getElementById('msgs'); if (!box) return;
+    const near = first || box.scrollHeight - window.scrollY - window.innerHeight < 160;
+    box.insertAdjacentHTML('beforeend', d.messages.map((m) => `<div class="msg ${m.user_id === state.me.id ? 'me' : ''}">${m.user_id === state.me.id ? '' : `<div class="who">${esc(d.people[m.user_id] || '')}</div>`}${m.need_title ? `<span class="about">عن: ${esc(m.need_title)}</span>` : ''}${esc(m.body)}<time>${timeFmt(m.ts)}</time></div>`).join(''));
+    if (d.messages.length) last = d.messages[d.messages.length - 1].id;
+    if (near) window.scrollTo(0, document.body.scrollHeight);
+  };
+  shell('chat', `<div class="chat" id="msgs"></div>
+  <form class="composer" id="cf">${state.chatAbout ? `<div class="tag">عن: ${esc(state.chatAbout.title)} <button type="button" class="link" id="untag" style="padding:0 6px;min-height:0">شيل</button></div>` : ''}<input name="body" placeholder="اكتب رسالة" autocomplete="off" required maxlength="1000"><button class="btn" type="submit">إرسال</button></form>`);
+  const first = await api('GET', '/api/messages'); if (!first.messages.length) document.getElementById('msgs').innerHTML = '<div class="empty" id="none">ابدأ المحادثة</div>';
+  draw(first, true);
+  const ut = document.getElementById('untag'); if (ut) ut.onclick = () => { state.chatAbout = null; render(); };
+  document.getElementById('cf').onsubmit = (e) => { e.preventDefault(); const f = e.target; const body = f.body.value.trim(); if (!body) return;
+    act(async () => { await api('POST', '/api/messages', { body, need_id: state.chatAbout?.id }); f.body.value = ''; const n = document.getElementById('none'); if (n) n.remove(); draw(await api('GET', `/api/messages?after=${last}`), true); }); };
+  // no push in phase 1: new messages show up while the chat is open, or next time the app is opened
+  clearInterval(state.poll); state.poll = setInterval(() => { if (!location.hash.startsWith('#/chat')) return clearInterval(state.poll);
+    api('GET', `/api/messages?after=${last}`).then((d) => { if (d.messages.length) { const n = document.getElementById('none'); if (n) n.remove(); draw(d, false); } }).catch(() => {}); }, 5000);
+}
+
+// ---------- router ----------
+async function render() {
+  clearInterval(state.poll);
+  const h = location.hash || '#/today'; const name = h.replace('#/', '');
+  try {
+    if (!state.me) { try { state.me = await api('GET', '/api/me'); } catch { state.me = null; } }
+    if (!state.me) return authView('login');
+    if (name === 'login' || name === '') return go('#/today');
+    if (name === 'money' && state.me.role !== 'owner') return go('#/today');
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView }[name] || todayView)();
+  } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
+}
+window.addEventListener('hashchange', render);
+
+// ---------- install + self-update ----------
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('/sw.js').then((reg) => { setInterval(() => reg.update(), 30 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); }); }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || reloaded) return; reloaded = true; location.reload(); }); // new version took over: reload into it
+}
+render();

@@ -1,0 +1,41 @@
+# Megahed's Home on the home server: the app and its own Postgres.
+# Run from this folder:  sudo docker compose up -d --build
+services:
+  app:
+    build: .
+    image: megaheds-home:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:8080:3000"     # only this machine sees it; Tailscale Funnel is what publishes it
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: home
+      POSTGRES_DB: home
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env}"
+    volumes:
+      - db:/var/lib/postgresql/data     # the data lives here, not in the container
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U home -d home"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  db:
