@@ -1,6 +1,6 @@
 // Megahed's Home - phase 1 client. Plain JS, no build step.
 const $app = document.getElementById('app');
-const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {} };
+const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, pushOn: false };
 
 // ---------- theme: follows the phone until a theme is picked by hand, then that choice sticks ----------
 const THEME_KEY = 'mh-theme';
@@ -245,13 +245,49 @@ function bindTicks(root, after) {
   });
 }
 
+// ---------- reminders ----------
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const b = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map((c) => c.charCodeAt(0))); };
+async function pushState() {
+  if (!pushSupported()) return { on: false, why: 'المتصفح ده مش بيدعم الإشعارات.' };
+  if (Notification.permission === 'denied') return { on: false, why: 'الإشعارات مرفوضة من إعدادات الموبايل. افتح إعدادات الموقع وفعّلها.' };
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    return sub ? { on: true, why: 'هتوصلك حتى لو البرنامج مقفول.' } : { on: false, why: 'لسه متفعّلتش على الجهاز ده.' };
+  } catch { return { on: false, why: 'لسه متفعّلتش على الجهاز ده.' }; }
+}
+async function enablePush() {
+  if (!pushSupported()) throw new Error('المتصفح ده مش بيدعم الإشعارات');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('محتاج توافق على الإشعارات');
+  const { key } = await api('GET', '/api/push/key');
+  if (!key) throw new Error('الإشعارات مش متظبطة على السيرفر');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(key) }));
+  await api('POST', '/api/push/subscribe', { subscription: sub.toJSON() });
+  toast('التنبيهات اتفعّلت');
+}
+async function disablePush() {
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (sub) { await api('DELETE', '/api/push/subscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+  toast('اتقفلت على الجهاز ده');
+}
+
 async function habitsView() {
   const d = await api('GET', '/api/habits');
+  const ps = await pushState(); state.pushOn = ps.on;
   const todays = d.routines.filter((r) => r.today);
   const dhikr = d.adhkar === 'morning' ? 'الصباح' : 'المساء';
   const over = d.coffee.cups >= d.coffee.limit;
   shell('habits', `
   <div class="mnav"><b>النهارده · ${esc(d.day_name)}</b><a class="link" href="#/adhkar" style="font-size:14px">أذكار ${dhikr} ›</a></div>
+  <section class="card"><h2>التنبيهات</h2>
+    <div class="sub">${ps.on ? 'شغالة على الجهاز ده: تذكير الورد والدوا والأذكار هيوصلك حتى لو البرنامج مقفول.' : 'لو فعّلتها، تذكير الورد والدوا والأذكار هيوصلك والبرنامج مقفول. من غيرها البرنامج بيفكّرك وإنت فاتحه بس.'}</div>
+    <div class="sub" style="margin-top:6px;color:var(--ink2)">${esc(ps.why)}</div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${ps.on ? '<button class="btn alt sm" id="pushtest">ابعت تجربة</button><button class="btn ghost sm" id="pushoff">اقفل على الجهاز ده</button>' : '<button class="btn alt sm" id="pushon">شغّل التنبيهات</button>'}</div>
+  </section>
   <section class="card"><h2>مواعيد النهارده</h2>
     ${d.schedules.length ? d.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}${x.who ? ' · ' + esc(x.who) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
   </section>
@@ -288,6 +324,9 @@ async function habitsView() {
   <section class="card"><h2>الخاص</h2><div class="sub">حاجتك اللي محدش شايفها غيرك، وإنت اللي تقرر تشاركها ولا لأ.</div><a class="btn alt sm" href="#/private" style="display:inline-block;margin-top:10px;text-decoration:none">افتح الخاص</a></section>`);
 
   bindTicks($app);
+  const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
+  const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
+  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
   $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
   $app.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { if (confirm('تمسح الموعد ده؟')) act(async () => { await api('DELETE', `/api/schedules/${b.dataset.del}`); render(); }); }; });
   const lf = document.getElementById('lf');

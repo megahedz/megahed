@@ -148,6 +148,19 @@ try {
   assert.ok((await him('GET', '/api/adhkar')).body.part === 'morning' || (await him('GET', '/api/adhkar')).body.part === 'evening');
   ok('adhkar are served by time of day, morning before 3pm and evening after');
 
+  // --- reminders: keys and devices are per person ---
+  const pk = (await him('GET', '/api/push/key')).body;
+  assert.ok(pk.key && pk.key.length > 40, 'the server has a push key');
+  assert.equal(pk.devices, 0);
+  const fake = { endpoint: 'https://push.example.invalid/abc', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } };
+  assert.equal((await him('POST', '/api/push/subscribe', { subscription: fake })).body.devices, 1);
+  assert.equal((await her('GET', '/api/push/key')).body.devices, 0, 'devices are counted per person');
+  assert.equal((await her('POST', '/api/push/subscribe', { subscription: { ...fake, endpoint: 'https://push.example.invalid/def' } })).body.devices, 1);
+  assert.equal((await him('GET', '/api/push/key')).body.devices, 1, 'her device is not counted as his');
+  assert.equal((await him('DELETE', '/api/push/subscribe', { endpoint: fake.endpoint })).body.devices, 0);
+  assert.equal((await anon('GET', '/api/push/key')).status, 401);
+  ok('reminder devices are stored per person, counted per person and removable');
+
   // --- a second household in the same database: it must not see or touch the first ---
   const bdb = new pg.Client({ connectionString: db.url, ssl: false }); await bdb.connect();
   const hb = await bdb.query("INSERT INTO households (name) VALUES ('بيت تاني') RETURNING id");

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -464,6 +465,87 @@ route('GET', '/api/private', {}, async ({ user }) => {
   return { routines: rows.map((r) => routineOut(r, dayKey())), share_private: (await pref(user.id, 'share_private')) === '1' };
 });
 
+// ---------- reminders: Web Push, so a reminder lands with the app closed ----------
+// Keys are generated once on this server and kept in app_settings, so nobody has to make them by hand.
+let VAPID = null;
+async function setupPush() {
+  const pub = await one("SELECT value FROM app_settings WHERE key='vapid_public'");
+  const priv = await one("SELECT value FROM app_settings WHERE key='vapid_private'");
+  if (pub && priv) VAPID = { publicKey: pub.value, privateKey: priv.value };
+  else {
+    const keys = webpush.generateVAPIDKeys();
+    await q("INSERT INTO app_settings (key,value) VALUES ('vapid_public',$1) ON CONFLICT (key) DO NOTHING", keys.publicKey);
+    await q("INSERT INTO app_settings (key,value) VALUES ('vapid_private',$1) ON CONFLICT (key) DO NOTHING", keys.privateKey);
+    const p2 = await one("SELECT value FROM app_settings WHERE key='vapid_public'");
+    const k2 = await one("SELECT value FROM app_settings WHERE key='vapid_private'");
+    VAPID = { publicKey: p2.value, privateKey: k2.value };
+  }
+  webpush.setVapidDetails('mailto:home@localhost', VAPID.publicKey, VAPID.privateKey);
+}
+
+const hhmm = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+
+async function pushTo(userId, payload) {
+  const subs = await all('SELECT endpoint, keys FROM push_subs WHERE user_id=$1', userId);
+  let sent = 0;
+  for (const s of subs) {
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload)); sent++; }
+    catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) await q('DELETE FROM push_subs WHERE endpoint=$1', s.endpoint);
+      else console.error('push failed', e.statusCode || e.message);
+    }
+  }
+  return sent;
+}
+
+// one pass a minute: anything due today, not done, not already reminded today
+async function reminderPass() {
+  if (!VAPID) return 0;
+  const day = cairo(); const dk = dayKey(); const now = hhmm();
+  const users = await all('SELECT DISTINCT u.id FROM users u JOIN push_subs p ON p.user_id=u.id');
+  let sent = 0;
+  for (const u of users) {
+    const due = await all(`SELECT r.id, r.title, r.kind, to_char(r.at_time,'HH24:MI') AS at FROM routines r
+      WHERE r.user_id=$1 AND r.active AND r.at_time IS NOT NULL AND to_char(r.at_time,'HH24:MI') <= $2
+        AND ('daily' = ANY(r.days) OR $3 = ANY(r.days))
+        AND NOT EXISTS (SELECT 1 FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$4)
+        AND NOT EXISTS (SELECT 1 FROM push_log g WHERE g.user_id=$1 AND g.key='routine:'||r.id AND g.day=$4)`, u.id, now, dk, day);
+    for (const r of due) {
+      const n = await pushTo(u.id, { title: 'Megahed\'s Home', body: `${r.title} · ${r.at}`, url: '/#/habits' });
+      await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'routine:' + r.id, day);
+      sent += n;
+    }
+    const parts = [['morning', '06:00', '12:00', 'أذكار الصباح'], ['evening', '18:00', '23:00', 'أذكار المساء']];
+    for (const [part, from, to, label] of parts) {
+      if (now < from || now >= to) continue;
+      const done = await one("SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3", u.id, 'adhkar:' + part, day);
+      if (done) continue;
+      const n = await pushTo(u.id, { title: 'Megahed\'s Home', body: `${label} · اضغط تفتح`, url: '/#/adhkar' });
+      await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'adhkar:' + part, day);
+      sent += n;
+    }
+  }
+  return sent;
+}
+
+route('GET', '/api/push/key', {}, async ({ user }) => ({
+  key: VAPID ? VAPID.publicKey : null,
+  devices: (await one('SELECT count(*)::int c FROM push_subs WHERE user_id=$1', user.id)).c,
+}));
+route('POST', '/api/push/subscribe', {}, async ({ user, body }) => {
+  const sub = body.subscription || {};
+  if (!sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) throw bad('الاشتراك مش مكتمل');
+  await q(`INSERT INTO push_subs (endpoint,user_id,keys) VALUES ($1,$2,$3::jsonb)
+           ON CONFLICT (endpoint) DO UPDATE SET user_id=excluded.user_id, keys=excluded.keys`, String(sub.endpoint).slice(0, 500), user.id, JSON.stringify({ p256dh: sub.keys.p256dh, auth: sub.keys.auth }));
+  return { ok: true, devices: (await one('SELECT count(*)::int c FROM push_subs WHERE user_id=$1', user.id)).c };
+});
+route('DELETE', '/api/push/subscribe', {}, async ({ user, body }) => {
+  await q('DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2', String(body.endpoint || ''), user.id);
+  return { ok: true, devices: (await one('SELECT count(*)::int c FROM push_subs WHERE user_id=$1', user.id)).c };
+});
+// a test hook and a manual nudge, owner only
+route('POST', '/api/push/test', { owner: true }, async ({ user }) => ({ sent: await pushTo(user.id, { title: "Megahed's Home", body: 'التنبيهات شغالة', url: '/#/habits' }) }));
+
 // --- private backup: the whole household in one file (owner only) ---
 route('GET', '/api/export', { owner: true }, async ({ user, res }) => {
   const data = await exportHousehold(user.household_id);
@@ -500,7 +582,7 @@ const server = http.createServer(async (req, res) => {
     if (!r) throw new HttpError(404, 'مش موجود');
     if (req.method !== 'GET' && (req.headers['content-type'] || '').split(';')[0] !== 'application/json') throw bad('نوع الطلب غلط');
     if (req.method !== 'GET' && !originOk(req)) throw new HttpError(403, 'ممنوع');
-    let body = {}; if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+    let body = {}; if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       const chunks = []; let size = 0; for await (const c of req) { size += c.length; if (size > 50e3) throw bad('الطلب كبير'); chunks.push(c); }
       try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}; } catch { throw bad('JSON غلط'); } }
     let user = null;
@@ -516,7 +598,15 @@ const server = http.createServer(async (req, res) => {
 });
 
 migrate()
-  .then(() => server.listen(PORT, () => console.log(`Megahed's Home on :${PORT} (assets ${VERSION}, postgres ${DB.host}/${DB.database}, ${DB.tls ? 'TLS' : 'no TLS'})`)))
+  .then(() => setupPush())
+  .then(() => {
+    server.listen(PORT, () => console.log(`Megahed's Home on :${PORT} (assets ${VERSION}, postgres ${DB.host}/${DB.database}, ${DB.tls ? 'TLS' : 'no TLS'})`));
+    if (process.env.PUSH_INTERVAL_MINUTES !== '0') {
+      const every = Math.max(1, Number(process.env.PUSH_INTERVAL_MINUTES || 1)) * 60e3;
+      setTimeout(() => reminderPass().catch((e) => console.error('reminder pass failed:', e.message)), 8000).unref();
+      setInterval(() => reminderPass().catch((e) => console.error('reminder pass failed:', e.message)), every).unref();
+    }
+  })
   .catch((e) => { console.error('cannot start: database not ready:', e.message); process.exit(1); });
 
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); });

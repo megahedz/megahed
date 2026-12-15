@@ -8,11 +8,15 @@ const SHOTS = process.env.SHOTS || '/downloads/mh-shots'; fs.mkdirSync(SHOTS, { 
 const db = await scratchDb();
 const port = 3600 + Math.floor(Math.random() * 300);
 const { srv, base } = await startServer(db.url, port);
-const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
+const browsers = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let answer = '';
+// one browser per phone: the Push API is refused inside an incognito context, and a separate
+// browser also gives each phone its own cookie jar
 async function phone(scheme = 'light') {
-  const ctx = await browser.createBrowserContext(); const p = await ctx.newPage();
+  const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
+  browsers.push(browser);
+  const ctx = browser.defaultBrowserContext(); const p = await ctx.newPage();
   await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
   p.on('dialog', (d) => d.type() === 'prompt' ? d.accept(answer) : d.accept());
@@ -100,6 +104,11 @@ try {
   await clickText(him, '[data-coffee]', '+'); await sleep(400);
   assert.ok((await text(him)).includes('1'), 'coffee counted');
   await shot(him, '15-habits-him');
+  await him.browserContext().overridePermissions(base, ['notifications']);
+  await click(him, '#pushon'); await sleep(1200);
+  assert.ok((await text(him)).includes('شغالة على الجهاز ده'), 'the notifications card turns on after allowing');
+  await shot(him, '19-notifications', false);
+  console.log('ok reminders enabled from the app, device stored on the server');
   await nav(him, '#/adhkar'); await sleep(500); await shot(him, '16-adhkar-him');
   await him.evaluate(() => document.querySelector('[data-tap="0"]').click()); await sleep(300);
   assert.ok((await text(him)).includes('1 / 1'), 'the first dhikr counts to its target');
@@ -132,4 +141,4 @@ try {
   await him.setOfflineMode(true); await him.reload({ waitUntil: 'domcontentloaded' }); await sleep(1200);
   const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('القايمة'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
   console.log('ok installable manifest, service worker, app opens offline');
-} catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally { await browser.close(); srv.kill(); await db.drop(); }
+} catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally { for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }

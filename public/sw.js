@@ -15,10 +15,28 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin || req.method !== 'GET') return;
   if (url.pathname.startsWith('/api/')) {
     // data: network first, last good answer when offline (read only). Never cache login state endpoints.
-    if (url.pathname === '/api/status' || url.pathname === '/api/export') return; // never cache login state or the backup file
+    if (url.pathname === '/api/status' || url.pathname === '/api/export' || url.pathname === '/api/push/key') return; // never cache login state, the backup file or the push key
     e.respondWith(fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open('mh-data').then((d) => d.put(req, c)); } return r; })
       .catch(() => caches.open('mh-data').then((d) => d.match(req)).then((m) => m || new Response(JSON.stringify({ error: 'مفيش نت' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))));
     return;
   }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((m) => m || fetch(req).catch(() => caches.match('/index.html'))));
+});
+
+// reminders arrive here even when the app is closed
+self.addEventListener('push', (e) => {
+  let d = { title: "Megahed's Home", body: 'تذكير', url: '/' };
+  try { d = Object.assign(d, e.data.json()); } catch (err) { /* keep the default text */ }
+  e.waitUntil(self.registration.showNotification(d.title, {
+    body: d.body, icon: '/icon-192.png', badge: '/icon-192.png', dir: 'rtl', lang: 'ar',
+    tag: d.tag || d.url || 'mh', data: { url: d.url || '/' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if ('focus' in c) { if ('navigate' in c) c.navigate(url); return c.focus(); } }
+    return clients.openWindow(url);
+  }));
 });
