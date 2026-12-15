@@ -11,9 +11,10 @@ const { srv, base } = await startServer(db.url, port);
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let answer = '';
-async function phone() {
+async function phone(scheme = 'light') {
   const ctx = await browser.createBrowserContext(); const p = await ctx.newPage();
   await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
   p.on('dialog', (d) => d.type() === 'prompt' ? d.accept(answer) : d.accept());
   p.on('pageerror', (e) => { console.error('PAGE ERROR', e.message); process.exitCode = 1; });
   return p;
@@ -53,7 +54,8 @@ try {
 
   // wife
   await nav(him, '#/today'); await click(him, '#inv'); const inv = await him.$eval('#invbox .big', (e) => e.textContent.trim()); await shot(him, '07b-invite', false); console.log('ok invite code made from the UI');
-  const her = await phone(); await her.goto(base, { waitUntil: 'networkidle0' });
+  const her = await phone('dark'); await her.goto(base, { waitUntil: 'networkidle0' });
+  assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'a phone in dark mode gets the dark theme');
   await click(her, '#sw'); await fill(her, '[name=invite]', inv); await fill(her, '[name=name]', 'بسنت'); await fill(her, '[name=email]', 'her@example.com'); await fill(her, '[name=password]', 'password-456');
   await shot(her, '03-register', false); await click(her, 'button[type=submit]'); await sleep(500);
   assert.ok(!(await text(her)).includes('فلوسي'), 'no money tab for her'); console.log('ok wife has no money tab');
@@ -70,6 +72,39 @@ try {
   await nav(her, '#/today'); await shot(her, '06-today-wife');
   await nav(him, '#/today'); await sleep(300); await shot(him, '07-today-him');
   await nav(him, '#/needs'); await shot(him, '08-needs-him');
+
+  // a slow request must show the button working, not a dead tap
+  const cdp = await him.createCDPSession();
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 1200, downloadThroughput: -1, uploadThroughput: -1 });
+  await fill(him, '#nf [name=title]', 'مياه');
+  await him.click('#nf button[type=submit]'); await sleep(350);
+  const busy = await him.evaluate(() => !!document.querySelector('#nf button[type=submit].busy'));
+  assert.ok(busy, 'the submit button shows the busy state while the request runs');
+  await shot(him, '14-busy-button', false);
+  await sleep(1600);
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  assert.ok((await text(him)).includes('مياه'), 'the need was added after the slow request');
+  console.log('ok busy button state on a slow request');
+
+  // reduced motion must switch the animation off
+  await him.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  const dur = await him.evaluate(() => getComputedStyle(document.querySelector('main')).animationDuration);
+  assert.ok(parseFloat(dur) <= 0.001, `reduced motion animation duration was ${dur}`);
+  await him.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  console.log('ok prefers-reduced-motion turns the animation off');
+
+  // dark theme by hand, on his phone, and it must stick across a reload
+  await click(him, '#theme'); await sleep(450);
+  assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the switch turns the theme dark');
+  await him.reload({ waitUntil: 'networkidle0' }); await sleep(600);
+  assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the choice sticks after a reload');
+  await nav(him, '#/today'); await sleep(400); await shot(him, '10-today-him-dark');
+  await nav(him, '#/money'); await sleep(400); await shot(him, '11-money-dark');
+  await nav(him, '#/needs'); await sleep(400); await shot(him, '12-needs-dark');
+  await nav(him, '#/chat'); await sleep(500); await shot(him, '13-chat-dark', false);
+  console.log('ok dark theme by hand, sticks across a reload');
+  await click(him, '#theme'); await click(him, '#theme'); await sleep(300); // back to auto
+  assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'light');
 
   // PWA: service worker + offline shell
   await him.evaluate(() => navigator.serviceWorker.ready); await sleep(500);

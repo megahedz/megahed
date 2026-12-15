@@ -2,6 +2,35 @@
 const $app = document.getElementById('app');
 const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {} };
 
+// ---------- theme: follows the phone until a theme is picked by hand, then that choice sticks ----------
+const THEME_KEY = 'mh-theme';
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const THEME_ICON = {
+  auto: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>',
+  dark: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
+  light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>',
+};
+const THEME_LABEL = { auto: 'المظهر زي الموبايل', dark: 'المظهر غامق', light: 'المظهر فاتح' };
+const themePref = () => { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch { return 'auto'; } };
+function applyTheme() {
+  const pref = themePref();
+  const dark = pref === 'dark' || (pref === 'auto' && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#0f1514' : '#16706a');
+  const b = document.getElementById('theme');
+  if (b) { b.innerHTML = THEME_ICON[pref]; b.setAttribute('aria-label', THEME_LABEL[pref]); b.title = THEME_LABEL[pref]; }
+}
+darkQuery.addEventListener('change', () => { if (themePref() === 'auto') applyTheme(); });
+function cycleTheme() {
+  const pref = themePref();
+  const next = pref === 'auto' ? 'dark' : pref === 'dark' ? 'light' : 'auto';
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode: the theme just will not stick */ }
+  applyTheme();
+  toast(THEME_LABEL[next]);
+}
+applyTheme();
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = '٠١٢٣٤٥٦٧٨٩';
 const norm = (v) => String(v ?? '').replace(/[٠-٩]/g, (d) => AR.indexOf(d)).replace(/[٫,]/g, '.').replace(/٬/g, '').trim();
@@ -24,7 +53,15 @@ async function api(method, url, body) {
   if (!r.ok) throw new Error(j.error || 'حصلت مشكلة');
   return j;
 }
-const act = async (fn) => { try { await fn(); } catch (e) { toast(e.message); } };
+// a pressed button shows a spinner while its action runs, so a slow request never looks like a dead tap
+let lastPress = { el: null, at: 0 };
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('button'); if (b) lastPress = { el: b, at: Date.now() }; }, true);
+const act = async (fn) => {
+  const b = lastPress.el && Date.now() - lastPress.at < 4000 && lastPress.el.isConnected ? lastPress.el : null;
+  if (b) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
+  try { await fn(); } catch (e) { toast(e.message); }
+  finally { if (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
+};
 
 const ICON = {
   today: '<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>',
@@ -34,9 +71,10 @@ const ICON = {
 };
 function shell(active, inner, { wide } = {}) {
   const tabs = [['today', 'النهارده'], ...(state.me.role === 'owner' ? [['money', 'فلوسي']] : []), ['needs', 'الاحتياجات'], ['chat', 'الشات']];
-  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who">${esc(state.me.name)} · <button class="link" id="logout" style="padding:0;min-height:0">خروج</button></span></header>
+  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who">${esc(state.me.name)}<button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button><button class="link" id="logout">خروج</button></span></header>
   <main>${inner}</main>
   <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>`;
+  document.getElementById('theme').onclick = cycleTheme;
   document.getElementById('logout').onclick = () => act(async () => { await api('POST', '/api/logout'); if (window.caches) await caches.delete('mh-data'); state.me = null; go('#/login'); });
 }
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
@@ -47,12 +85,12 @@ async function authView(mode) {
   const setup = st.needs_setup;
   const m = setup ? 'setup' : mode === 'register' ? 'register' : 'login';
   const title = { setup: 'إعداد أول مرة', register: 'حساب جديد', login: 'دخول' }[m];
-  $app.innerHTML = `<form class="auth" id="af" autocomplete="on"><h1>Megahed's Home</h1><div class="sub">${title}</div>
+  $app.innerHTML = `<form class="auth" id="af" autocomplete="on"><img class="logo" src="/icon-192.png" alt=""><h1>Megahed's Home</h1><div class="sub">${title}</div>
     ${m === 'setup' ? '<input name="code" placeholder="كود الإعداد" autocomplete="off" required>' : ''}
     ${m === 'register' ? '<input name="invite" placeholder="كود الدعوة" autocomplete="off" required>' : ''}
     ${m !== 'login' ? '<input name="name" placeholder="اسمك" autocomplete="name" required>' : ''}
-    <input name="email" type="email" placeholder="الإيميل" autocomplete="email" dir="ltr" required>
-    <input name="password" type="password" placeholder="الباسورد (٨ حروف على الأقل)" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" dir="ltr" required>
+    <input name="email" type="email" placeholder="الإيميل" autocomplete="email" dir="auto" required>
+    <input name="password" type="password" placeholder="الباسورد (٨ حروف على الأقل)" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" dir="auto" required>
     <div class="err" id="err"></div><button class="btn" type="submit">${title}</button>
     ${m === 'login' ? '<button type="button" class="link" id="sw">عندي كود دعوة</button>' : m === 'register' ? '<button type="button" class="link" id="sw">رجوع للدخول</button>' : ''}</form>`;
   const sw = document.getElementById('sw'); if (sw) sw.onclick = () => authView(m === 'login' ? 'register' : 'login');
