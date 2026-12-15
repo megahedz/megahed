@@ -87,5 +87,9 @@ sudo docker compose logs -f app
 sudo docker compose ps
 ```
 
+## الأذكار ومواعيد التنبيه
+الأذكار كاملة من حصن المسلم (باب أذكار الصباح والمساء): https://www.hesnalmuslim.com/blog-27/
+النص منقول بالتشكيل والتكرار كما ورد، والصياغة المسائية زي ما المصدر نصّ عليها. التنبيه بيوصل قبل الشروق بنص ساعة (أذكار الصباح) وقبل المغرب بنص ساعة (أذكار المساء)، ومحسوبة كل يوم لإسكندرية من غير إنترنت (`lib/solar.js`)، ومعايرة بدقيقة على تقويم الهيئة المصرية العامة للمساحة.
+
 ## Not in phase 1
 Notifications, schedules, adhkar, wird, coffee counter, her private screen, Nextcloud/server, offline writes (offline the app opens and shows the last data it saw, but adding things needs a connection).

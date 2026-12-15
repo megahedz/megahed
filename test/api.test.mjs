@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import { scratchDb, startServer, client } from './lib.mjs';
 import { sslFor, isInternal, isLoopback } from '../lib/ssl.js';
+import { prayerDay } from '../lib/solar.js';
 
 const db = await scratchDb();
 const port = 3100 + Math.floor(Math.random() * 500);
@@ -144,9 +145,13 @@ try {
   ok('coffee counts up, warns past the limit, and the limit is his to edit');
 
   const adh = (await him('GET', '/api/adhkar?part=evening')).body;
-  assert.equal(adh.part, 'evening'); assert.ok(adh.items.length >= 5); assert.ok(adh.items.every((i) => i.text && i.count >= 1));
-  assert.ok((await him('GET', '/api/adhkar')).body.part === 'morning' || (await him('GET', '/api/adhkar')).body.part === 'evening');
-  ok('adhkar are served by time of day, morning before 3pm and evening after');
+  assert.equal(adh.part, 'evening'); assert.ok(adh.items.every((i) => i.text && i.count >= 1));
+  const auto = (await him('GET', '/api/adhkar')).body;
+  const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const nowCairo = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+  const between = mins(nowCairo) >= mins(auto.times.sunrise) && mins(nowCairo) < mins(auto.times.maghrib);
+  assert.equal(auto.part, between ? 'morning' : 'evening', 'the default set follows the sun, not a fixed hour');
+  ok('the default adhkar set follows the sun: morning between sunrise and maghrib, evening after');
 
   // --- reminders: keys and devices are per person ---
   const pk = (await him('GET', '/api/push/key')).body;
@@ -193,6 +198,34 @@ try {
   assert.equal((await post(PUBLIC)).status, 200, 'the public address is fine even when the proxy rewrites Host');
   assert.equal((await post('https://other.ts.net', { 'x-forwarded-host': 'other.ts.net' })).status, 200, 'the proxy forwarded host is honoured');
   ok('cross-site writes are refused (403) and the public address behind the funnel is accepted');
+
+  // adhkar: the whole حصن المسلم chapter with its own counts, and the day's solar times for Alexandria
+  assert.deepEqual(prayerDay('2026-12-16'), { sunrise: '06:52', maghrib: '16:59', morning: '06:22', evening: '16:29' }, 'a winter day in Alexandria');
+  assert.ok(prayerDay('2026-06-21').maghrib > '20:00', 'a summer maghrib is late, so nothing here is a fixed clock time');
+  const am = (await him('GET', '/api/adhkar?part=morning')).body;
+  const pm = (await him('GET', '/api/adhkar?part=evening')).body;
+  assert.equal(am.part, 'morning'); assert.equal(pm.part, 'evening');
+  assert.equal(am.items.length, 24, 'the morning set is the whole chapter'); assert.equal(pm.items.length, 22);
+  assert.ok(am.items[0].text.startsWith('أعوذ بالله من الشيطان الرجيم'), 'آية الكرسي comes first');
+  const byTitle = (set, t) => set.items.find((i) => i.title === t);
+  assert.equal(byTitle(am, 'سبحان الله وبحمده').count, 100);
+  assert.equal(byTitle(am, 'حسبي الله لا إله إلا هو').count, 7);
+  assert.equal(byTitle(am, 'أستغفر الله وأتوب إليه').count, 100);
+  assert.equal(byTitle(am, 'اللهم إني أصبحت أشهدك').count, 4);
+  assert.equal(byTitle(am, 'المعوذات (الإخلاص والفلق والناس)').count, 3);
+  assert.equal(byTitle(am, 'لا إله إلا الله وحده لا شريك له').note, 'مرة واحدة عند الكسل', 'the disputed count keeps the well-known one and says so');
+  assert.ok(byTitle(am, 'اللهم إني أصبحت أشهدك').text.includes('أَصْبَحْتُ'));
+  assert.ok(byTitle(pm, 'اللهم إني أصبحت أشهدك').text.includes('أَمْسَيْتُ'), 'the evening wording is the one the source gives');
+  assert.ok(byTitle(am, 'اللهم إني أسألك علما نافعا') && !byTitle(pm, 'اللهم إني أسألك علما نافعا'), 'a morning-only dhikr stays out of the evening');
+  assert.ok(byTitle(pm, 'أعوذ بكلمات الله التامات') && !byTitle(am, 'أعوذ بكلمات الله التامات'), 'an evening-only dhikr stays out of the morning');
+  const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  assert.match(am.times.sunrise, /^\d\d:\d\d$/); assert.match(am.times.maghrib, /^\d\d:\d\d$/);
+  assert.equal(toMin(am.times.sunrise) - toMin(am.times.morning), 30, 'the morning push is half an hour before sunrise');
+  assert.equal(toMin(am.times.maghrib) - toMin(am.times.evening), 30, 'the evening push is half an hour before maghrib');
+  assert.equal(am.source.url, 'https://www.hesnalmuslim.com/blog-27/');
+  const todayHabits = (await him('GET', '/api/today')).body.habits;
+  assert.equal(todayHabits.adhkar_total, (await him('GET', '/api/adhkar')).body.items.length, 'the Today card ticks off the whole set');
+  ok('adhkar: the full set with the source counts and evening wording, and the solar reminder times');
 
   // static + pwa
   const sw = await (await fetch(base + '/sw.js')).text(); assert.ok(!sw.includes('__VERSION__')); ok('service worker gets a version stamp');

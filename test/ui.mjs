@@ -119,7 +119,9 @@ try {
   assert.ok((await text(him)).includes('شغالة على الجهاز ده'), 'the notifications card turns on after allowing');
   await shot(him, '19-notifications', false);
   console.log('ok reminders enabled from the app, device stored on the server');
-  await nav(him, '#/adhkar'); await sleep(500); await shot(him, '16-adhkar-him');
+  await nav(him, '#/adhkar'); await sleep(3400); await shot(him, '16-adhkar-him', false); // let the notifications toast clear
+  await him.evaluate(() => window.scrollBy(0, 1500)); await sleep(300); await shot(him, '16b-adhkar-him-mid', false);
+  await him.evaluate(() => window.scrollTo(0, 0)); await sleep(250);
   await him.evaluate(() => document.querySelector('[data-tap="0"]').click()); await sleep(300);
   assert.ok((await text(him)).includes('1 / 1'), 'the first dhikr counts to its target');
   await nav(her, '#/habits'); await sleep(500); await shot(her, '17-habits-her-dark');
@@ -141,6 +143,7 @@ try {
   await nav(him, '#/money'); await sleep(400); await shot(him, '11-money-dark');
   await nav(him, '#/needs'); await sleep(400); await shot(him, '12-needs-dark');
   await nav(him, '#/chat'); await sleep(500); await shot(him, '13-chat-dark', false);
+  await nav(him, '#/adhkar'); await sleep(400); await shot(him, '21-adhkar-dark', false);
   console.log('ok dark theme by hand, sticks across a reload');
   await click(him, '#theme'); await click(him, '#theme'); await sleep(300); // back to auto
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'light');

@@ -111,7 +111,7 @@ async function todayView() {
   try {
     const k = `mh-dhikr-${state.me.id}-${new Date().toISOString().slice(0, 10)}-${hb.adhkar}`;
     const c = JSON.parse(localStorage.getItem(k) || '{}');
-    adhkarDone = Object.keys(c).length >= 6;
+    adhkarDone = Object.keys(c).length >= (hb.adhkar_total || 6);
   } catch { adhkarDone = false; }
   shell('today', `
   <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${esc(hb.day_name)} ${monthName(t.month)}</div>
@@ -348,10 +348,12 @@ async function adhkarView() {
   shell('adhkar', `
   <div class="mnav"><a class="link" href="#/habits" style="font-size:14px">‹ العادات</a><b>أذكار ${d.part === 'morning' ? 'الصباح' : 'المساء'}</b><span style="width:52px"></span></div>
   <div class="seg"><button data-p="morning" class="${d.part === 'morning' ? 'on' : ''}">الصباح</button><button data-p="evening" class="${d.part === 'evening' ? 'on' : ''}">المساء</button></div>
+  <div class="sub" style="text-align:center;margin:2px 0 14px">${d.part === 'morning' ? 'الشروق' : 'المغرب'} ${d.times[d.part === 'morning' ? 'sunrise' : 'maghrib']} · خلّصت ${d.items.filter((it, i) => (counts[i] || 0) >= it.count).length} من ${d.items.length}</div>
   ${d.items.map((it, i) => { const c = Math.min(it.count, counts[i] || 0); return `<section class="card dhikr ${c >= it.count ? 'done' : ''}" data-i="${i}">
     <h2>${esc(it.title)}</h2><div class="text">${esc(it.text)}</div>
+    ${it.note ? `<div class="sub">${esc(it.note)}</div>` : ''}
     <div class="meta"><span class="count">${nf.format(c)} / ${nf.format(it.count)}</span><button class="btn alt sm" data-tap="${i}">عدّ</button></div></section>`; }).join('')}
-  <div class="sub" style="text-align:center;margin:4px 0 22px">مجموعة مختصرة ومعروفة. عايز الأذكار كاملة؟ قولّي وأنا أضيفها.</div>`);
+  <div class="sub" style="text-align:center;margin:4px 0 22px">أذكار الصباح والمساء كاملة، بنفس الصياغة والتكرار من حصن المسلم.</div>`);
   $app.querySelectorAll('.seg [data-p]').forEach((b) => { b.onclick = () => { state.adhkarPart = b.dataset.p; render(); }; });
   $app.querySelectorAll('[data-tap]').forEach((b) => {
     b.onclick = () => {

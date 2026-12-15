@@ -6,6 +6,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
+import { prayerDay } from './lib/solar.js';
+import { ADHKAR, SOURCE as ADHKAR_SOURCE } from './lib/adhkar.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -303,28 +305,9 @@ const onDay = (days, day) => days.includes('daily') || days.includes(day);
 const pref = async (uid, key, def = null) => { const r = await one('SELECT value FROM prefs WHERE user_id=$1 AND key=$2', uid, key); return r ? r.value : def; };
 const setPref = (uid, key, value) => q('INSERT INTO prefs (user_id,key,value) VALUES ($1,$2,$3) ON CONFLICT (user_id,key) DO UPDATE SET value=excluded.value', uid, key, String(value));
 
-const ADHKAR = {
-  morning: [
-    { title: 'آية الكرسي', text: 'اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ، لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ، لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ، مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ، يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ، وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ، وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ، وَلَا يَئُودُهُ حِفْظُهُمَا، وَهُوَ الْعَلِيُّ الْعَظِيمُ', count: 1 },
-    { title: 'أصبحنا', text: 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا شَرِيكَ لَهُ', count: 1 },
-    { title: 'اللهم بك أصبحنا', text: 'اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ', count: 1 },
-    { title: 'بسم الله الذي لا يضر', text: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ، وَهُوَ السَّمِيعُ الْعَلِيمُ', count: 3 },
-    { title: 'رضيت بالله', text: 'رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا', count: 3 },
-    { title: 'سبحان الله وبحمده', text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', count: 100 },
-    { title: 'الاستغفار', text: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', count: 100 },
-  ],
-  evening: [
-    { title: 'آية الكرسي', text: 'اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ، لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ، لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ، مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ، يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ، وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ، وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ، وَلَا يَئُودُهُ حِفْظُهُمَا، وَهُوَ الْعَلِيُّ الْعَظِيمُ', count: 1 },
-    { title: 'أمسينا', text: 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا شَرِيكَ لَهُ', count: 1 },
-    { title: 'اللهم بك أمسينا', text: 'اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ', count: 1 },
-    { title: 'أعوذ بكلمات الله', text: 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ', count: 3 },
-    { title: 'بسم الله الذي لا يضر', text: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ، وَهُوَ السَّمِيعُ الْعَلِيمُ', count: 3 },
-    { title: 'سبحان الله وبحمده', text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', count: 100 },
-    { title: 'الاستغفار', text: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', count: 100 },
-  ],
-};
-// morning runs from 4am to 3pm, evening from 3pm to 4am, in Cairo time
-const adhkarPart = () => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', hour12: false }).format(new Date())); return h >= 4 && h < 15 ? 'morning' : 'evening'; };
+// the full set lives in lib/adhkar.js; which half of the day it is comes from the sun, not the clock
+const solarToday = () => prayerDay(cairo()) || { sunrise: '06:00', maghrib: '18:00', morning: '05:30', evening: '17:30' };
+const adhkarPart = () => { const t = solarToday(); const now = hhmm(); return now >= t.sunrise && now < t.maghrib ? 'morning' : 'evening'; };
 
 // the household starts with what he told us; every row can be edited or deleted afterwards.
 // Household items are seeded once; personal items once per person, so a wife who joins later still gets hers.
@@ -380,7 +363,7 @@ async function habitData(user, day) {
     schedules: schedules.filter((x) => onDay(x.days, dk)).map(scheduleOut),
     all_schedules: schedules.map(scheduleOut),
     routines, coffee: { cups: coffee ? coffee.cups : 0, limit },
-    adhkar: adhkarPart(), share_private: (await pref(user.id, 'share_private')) === '1',
+    adhkar: adhkarPart(), adhkar_total: ADHKAR[adhkarPart()].length, share_private: (await pref(user.id, 'share_private')) === '1',
     people: await userMap(hid), days: DAY_AR,
   };
 }
@@ -455,7 +438,10 @@ route('PUT', '/api/prefs', {}, async ({ user, body }) => {
   throw bad('مفتاح مش معروف');
 });
 
-route('GET', '/api/adhkar', {}, ({ query }) => { const part = query.part === 'morning' || query.part === 'evening' ? query.part : adhkarPart(); return { part, items: ADHKAR[part] }; });
+route('GET', '/api/adhkar', {}, ({ query }) => {
+  const part = query.part === 'morning' || query.part === 'evening' ? query.part : adhkarPart();
+  return { part, items: ADHKAR[part], times: solarToday(), source: ADHKAR_SOURCE };
+});
 
 // her private screen: only her own private routines, and only she can flip the sharing switch
 route('GET', '/api/private', {}, async ({ user }) => {
@@ -484,6 +470,7 @@ async function setupPush() {
 }
 
 const hhmm = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+const hhmmMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
 async function pushTo(userId, payload) {
   const subs = await all('SELECT endpoint, keys FROM push_subs WHERE user_id=$1', userId);
@@ -515,12 +502,17 @@ async function reminderPass() {
       await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'routine:' + r.id, day);
       sent += n;
     }
-    const parts = [['morning', '06:00', '12:00', 'أذكار الصباح'], ['evening', '18:00', '23:00', 'أذكار المساء']];
-    for (const [part, from, to, label] of parts) {
-      if (now < from || now >= to) continue;
+    // adhkar: half an hour before sunrise and half an hour before maghrib, worked out for Alexandria each day
+    const solar = solarToday(); const nowMin = hhmmMin(now);
+    for (const [part, at, title, body] of [
+      ['morning', solar.morning, 'أذكار الصباح', `الشروق ${solar.sunrise} · فاضل نص ساعة`],
+      ['evening', solar.evening, 'أذكار المساء', `المغرب ${solar.maghrib} · فاضل نص ساعة`],
+    ]) {
+      const target = hhmmMin(at);
+      if (nowMin < target || nowMin >= target + 240) continue; // four hours of grace: a restart still reminds him
       const done = await one("SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3", u.id, 'adhkar:' + part, day);
       if (done) continue;
-      const n = await pushTo(u.id, { title: 'Megahed\'s Home', body: `${label} · اضغط تفتح`, url: '/#/adhkar' });
+      const n = await pushTo(u.id, { title, body, url: '/#/adhkar' });
       await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'adhkar:' + part, day);
       sent += n;
     }
