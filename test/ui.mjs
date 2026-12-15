@@ -59,10 +59,12 @@ try {
   // wife
   await nav(him, '#/account'); await sleep(400); await click(him, '#inv'); const inv = await him.$eval('#invbox .big', (e) => e.textContent.trim()); await shot(him, '07b-invite', false); console.log('ok invite code made from the UI');
   const her = await phone('dark'); await her.goto(base, { waitUntil: 'networkidle0' });
-  assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'a phone in dark mode gets the dark theme');
+  assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'light', 'the app starts light even on a phone in dark mode');
   await click(her, '#sw'); await fill(her, '[name=invite]', inv); await fill(her, '[name=name]', 'بسنت'); await fill(her, '[name=email]', 'her@example.com'); await fill(her, '[name=password]', 'password-456');
   await shot(her, '03-register', false); await click(her, 'button[type=submit]'); await sleep(500);
   assert.ok(!(await text(her)).includes('فلوسي'), 'no money tab for her'); console.log('ok wife has no money tab');
+  await click(her, '#theme'); await sleep(400);
+  assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'she can switch her phone to dark by hand');
   await her.goto(base + '/#/money'); await sleep(600); assert.ok(!(await text(her)).includes('البنك الأهلي')); console.log('ok wife opening #/money sees nothing of his');
   await nav(her, '#/needs'); answer = '118';
   await him.evaluate(() => {}); await her.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('لبن')).querySelector('[data-a=buy]').click()); await sleep(600);

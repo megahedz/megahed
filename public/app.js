@@ -11,7 +11,7 @@ const THEME_ICON = {
   light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>',
 };
 const THEME_LABEL = { auto: 'المظهر زي الموبايل', dark: 'المظهر غامق', light: 'المظهر فاتح' };
-const themePref = () => { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch { return 'auto'; } };
+const themePref = () => { try { return localStorage.getItem(THEME_KEY) || 'light'; } catch { return 'light'; } };
 function applyTheme() {
   const pref = themePref();
   const dark = pref === 'dark' || (pref === 'auto' && darkQuery.matches);
@@ -24,7 +24,7 @@ function applyTheme() {
 darkQuery.addEventListener('change', () => { if (themePref() === 'auto') applyTheme(); });
 function cycleTheme() {
   const pref = themePref();
-  const next = pref === 'auto' ? 'dark' : pref === 'dark' ? 'light' : 'auto';
+  const next = pref === 'light' ? 'dark' : pref === 'dark' ? 'auto' : 'light';
   try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode: the theme just will not stick */ }
   applyTheme();
   toast(THEME_LABEL[next]);
