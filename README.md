@@ -64,8 +64,8 @@ printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgres://home:%s@db:5432/home\nSESS
 chmod 600 .env
 sudo docker compose up -d --build
 sudo docker compose ps
-curl -fsS http://127.0.0.1:8080/healthz; echo
-sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8080
+curl -fsS http://127.0.0.1:8090/healthz; echo
+sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8090
 sudo tailscale funnel status
 curl -fsS https://megahed.tail6c6fc1.ts.net:8443/healthz; echo
 grep SETUP_CODE .env

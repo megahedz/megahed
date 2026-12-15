@@ -12,7 +12,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"   # so the app can reach Nextcloud on the host (deploy/nextcloud)
     ports:
-      - "127.0.0.1:8080:3000"     # only this machine sees it; Tailscale Funnel is what publishes it
+      - "127.0.0.1:${APP_PORT:-8090}:3000"   # only this machine sees it; Tailscale Funnel is what publishes it
+      # 8090 by default because 8080 is qbittorrent on his server. APP_PORT in .env overrides it.
     depends_on:
       db:
         condition: service_healthy
