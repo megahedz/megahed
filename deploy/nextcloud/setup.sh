@@ -91,7 +91,7 @@ APP_PASS=""
 for _ in 1 2 3 4 5; do
   OUT=$(sudo docker compose --project-directory "$DEST" exec -T -e NC_PASS="$NC_PASS" -u www-data app \
     php occ user:auth-tokens:add --name="Megahed's Home" --password-from-env "$NC_USER" 2>&1 || true)
-  APP_PASS=$(printf '%s\n' "$OUT" | awk '/^app password:$/{getline; gsub(/\r/,"",$0); print; exit}')
+  APP_PASS=$(printf '%s\n' "$OUT" | tr -d '\r' | awk '/^app password:$/{getline; print; exit}')
   [ -n "$APP_PASS" ] && break
   sleep 15
 done
