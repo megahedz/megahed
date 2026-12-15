@@ -1,0 +1,91 @@
+# Megahed's Home (phase 1)
+
+Installable web app (PWA) for the household: two accounts, Today, his money, the shared needs list with the monthly remaining, and a chat.
+Node 22, one dependency (`pg`), Postgres. Arabic, right to left.
+
+## Run it locally
+Needs a Postgres. Any of these is fine: a local server, `docker run -e POSTGRES_PASSWORD=... -p 5432:5432 postgres`, or the compose file below.
+
+```
+export DATABASE_URL=postgres://postgres@127.0.0.1:5432/home
+SETUP_CODE=choose-a-code node --no-warnings server.js     # http://localhost:3000
+```
+
+First visit: the setup form asks for `SETUP_CODE`, and the first account becomes the owner. The owner makes an invite code (Today > «دعوة المدام») for his wife.
+The tables are created on boot, so an empty database is all it needs.
+
+## Environment
+| Name | Needed | What |
+| --- | --- | --- |
+| DATABASE_URL | always | the Postgres connection string. There is no file database: without it the app refuses to start |
+| SESSION_SECRET | production | 32+ random characters, signs login cookies |
+| SETUP_CODE | first run | one time code to create the owner account |
+| PUBLIC_ORIGIN | behind a proxy | the public address, e.g. `https://megahed.tail6c6fc1.ts.net:8443`. The CSRF check accepts it when the proxy rewrites `Host` |
+| PORT | no | default 3000 |
+| ALLOW_LOCAL_DB | tests only | lets `NODE_ENV=production` talk to a localhost database |
+
+Guard: with `NODE_ENV=production` the app refuses to start when `DATABASE_URL` is missing or points at localhost/127.0.0.1, so a deploy can never quietly write to a database that disappears with the instance.
+
+## Backup and restore
+The whole household in one file: both accounts (with their password hashes), his accounts, salary and spending, the monthly household amount, recurring items, needs, and the chat.
+
+- In the app: **فلوسي → نسخة احتياطية → نزّل نسخة** (owner only; `GET /api/export`, a JSON attachment).
+- On the server, inside the container:
+  ```
+  sudo docker compose exec -T app node scripts/export.mjs - > backup-$(date +%F).json
+  sudo docker compose exec -T app node scripts/restore.mjs - < backup-2026-12-15.json
+  ```
+  Restore runs in one transaction, so it either comes back whole or changes nothing. It refuses a database that already has data unless you add `--force`, which wipes it first.
+
+Keep the file private: it contains password hashes.
+
+## Tests
+```
+DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm test      # API + privacy + backup/restore
+npm run test:ui                                                        # two phones in headless Chrome
+```
+The tests create and drop their own throwaway databases on the server in `DATABASE_URL`, so that account needs `CREATEDB`.
+
+## Updates without an APK
+`sw.js` is stamped with a hash of the app files. A new image gives phones a new worker; the app fetches it when opened (and every 30 minutes while open), switches to it and reloads once.
+
+## Deploy on the home server (Docker + Tailscale Funnel)
+Two containers: the app and its own Postgres. The database lives in the named volume `db`, so it survives restarts and rebuilds. Nothing is published except through Tailscale Funnel.
+
+### First time, on the server: one paste, one question
+```
+sudo mkdir -p /opt/megaheds-home
+sudo chown "$USER":"$USER" /opt/megaheds-home
+cd /opt/megaheds-home
+read -rp "paste the repo URL from GitHub, then Enter: " REPO
+git clone "$REPO" .
+DBPASS=$(openssl rand -hex 16)
+printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgres://home:%s@db:5432/home\nSESSION_SECRET=%s\nSETUP_CODE=%s\nPUBLIC_ORIGIN=https://megahed.tail6c6fc1.ts.net:8443\n' "$DBPASS" "$DBPASS" "$(openssl rand -hex 32)" "$(openssl rand -hex 6)" > .env
+chmod 600 .env
+sudo docker compose up -d --build
+sudo docker compose ps
+curl -fsS http://127.0.0.1:8080/healthz; echo
+sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8080
+sudo tailscale funnel status
+curl -fsS https://megahed.tail6c6fc1.ts.net:8443/healthz; echo
+grep SETUP_CODE .env
+```
+The `.env` holds every secret and is generated on the machine, so nothing secret is typed or committed. `.env` is in `.gitignore`.
+
+### The public address
+`tailscale funnel --https=8443` publishes the app on its own port. The portfolio keeps 443 exactly as it is: the two entries are independent, and `tailscale funnel status` lists both. Do not run `tailscale funnel reset`, it would unpublish the portfolio too.
+
+### Update and redeploy (one line)
+```
+cd /opt/megaheds-home && git pull && sudo docker compose up -d --build
+```
+The browser code then updates itself; the image rebuild is what puts the new files on the server.
+
+### Looking at it
+```
+sudo docker compose logs -f app
+sudo docker compose ps
+```
+
+## Not in phase 1
+Notifications, schedules, adhkar, wird, coffee counter, her private screen, Nextcloud/server, offline writes (offline the app opens and shows the last data it saw, but adding things needs a connection).
