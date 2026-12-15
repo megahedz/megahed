@@ -110,6 +110,11 @@ for _ in 1 2 3 4 5; do
 done
 occ user:info "$NC_USER" >/dev/null 2>&1 || { echo "الحساب $NC_USER مش موجود. شوف الـ logs."; exit 1; }
 occ user:setting "$NC_USER" settings email "$NC_EMAIL" >/dev/null 2>&1 || true
+# the display name is what he sees in the browser and in the desktop client; the install names the
+# account after the login id, so it is set through the provisioning API (admin credentials)
+curl -fsS -u "$NC_USER:$NC_PASS" -H 'OCS-APIRequest: true' -X PUT \
+  "http://127.0.0.1:$NC_PORT/ocs/v2.php/cloud/users/$NC_USER" \
+  --data-urlencode key=displayname --data-urlencode value="$NC_NAME" >/dev/null 2>&1 || true
 if [ "$NC_USER" != admin ] && occ user:info admin >/dev/null 2>&1; then
   occ files:transfer-ownership admin "$NC_USER" >/dev/null 2>&1 || true
 fi
