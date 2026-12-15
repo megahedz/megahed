@@ -3,7 +3,10 @@
 # Safe to run while it is serving: the database is dumped in one transaction, the files are read only.
 set -eu
 cd "$(dirname "$0")"
-set -a; . ./.env; set +a
+# read the one value we need instead of sourcing the file: a display name with a space in .env
+# would otherwise run as a command
+MYSQL_ROOT_PASSWORD=$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' .env | tail -1 | sed -e 's/^"//' -e 's/"$//')
+[ -n "$MYSQL_ROOT_PASSWORD" ] || { echo "MYSQL_ROOT_PASSWORD مش موجود في .env"; exit 1; }
 STAMP=$(date +%Y%m%d-%H%M)
 OUT=${1:-/var/backups/megaheds-nextcloud}
 sudo mkdir -p "$OUT"
