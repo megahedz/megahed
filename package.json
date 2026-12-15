@@ -8,10 +8,11 @@
   },
   "scripts": {
     "start": "node --no-warnings server.js",
-    "test": "node --no-warnings test/api.test.mjs && node --no-warnings test/backup.test.mjs",
+    "test": "node --no-warnings test/api.test.mjs && node --no-warnings test/backup.test.mjs && node --no-warnings test/nccheck.test.mjs",
     "test:ui": "node --no-warnings test/ui.mjs",
     "export": "node --no-warnings scripts/export.mjs",
-    "restore": "node --no-warnings scripts/restore.mjs"
+    "restore": "node --no-warnings scripts/restore.mjs",
+    "nc-check": "node --no-warnings scripts/nc-check.mjs"
   },
   "dependencies": {
     "pg": "^8.13.0",
