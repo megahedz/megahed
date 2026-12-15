@@ -2,7 +2,7 @@
 // so every deploy that changes a file gives the phone a new worker and a fresh cache.
 const VERSION = '__VERSION__';
 const CACHE = 'mh-shell-' + VERSION;
-const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/badge-96.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -28,7 +28,9 @@ self.addEventListener('push', (e) => {
   let d = { title: "Megahed's Home", body: 'تذكير', url: '/' };
   try { d = Object.assign(d, e.data.json()); } catch (err) { /* keep the default text */ }
   e.waitUntil(self.registration.showNotification(d.title, {
-    body: d.body, icon: '/icon-192.png', badge: '/icon-192.png', dir: 'rtl', lang: 'ar',
+    // Android draws the small icon from badge's alpha only, so a colour icon there turns into a white square.
+    // badge-96.png is the roof on transparent; icon stays the full app icon for the large picture.
+    body: d.body, icon: '/icon-192.png', badge: '/badge-96.png', dir: 'rtl', lang: 'ar',
     tag: d.tag || d.url || 'mh', data: { url: d.url || '/' },
   }));
 });

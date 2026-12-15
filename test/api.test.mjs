@@ -230,6 +230,20 @@ try {
   // static + pwa
   const sw = await (await fetch(base + '/sw.js')).text(); assert.ok(!sw.includes('__VERSION__')); ok('service worker gets a version stamp');
   assert.equal((await fetch(base + '/manifest.webmanifest')).status, 200);
+  // Android draws the notification's small icon from the badge's alpha only: a colour icon there is a white square
+  const badgeRes = await fetch(base + '/badge-96.png');
+  assert.equal(badgeRes.status, 200); assert.equal(badgeRes.headers.get('content-type'), 'image/png');
+  const badge = Buffer.from(await badgeRes.arrayBuffer());
+  assert.equal(badge.slice(12, 16).toString(), 'IHDR');
+  assert.equal(badge.readUInt32BE(16), 96); assert.equal(badge.readUInt32BE(20), 96);
+  assert.equal(badge[25], 6, 'the badge is RGBA, so the roof sits on transparent');
+  const man = await (await fetch(base + '/manifest.webmanifest')).json();
+  const mono = man.icons.find((i) => i.purpose === 'monochrome');
+  assert.ok(mono && mono.src === '/badge-96.png' && mono.sizes === '96x96', 'the manifest declares the monochrome badge');
+  assert.ok(sw.includes("badge: '/badge-96.png'"), 'the push handler passes the monochrome badge');
+  assert.ok(sw.includes("icon: '/icon-192.png'"), 'the large icon stays the app icon');
+  assert.ok(sw.includes("'/badge-96.png'"), 'the badge is in the offline shell too');
+  ok('the notification badge is a monochrome roof on transparent, and the large icon stays the app icon');
   assert.equal((await fetch(base + '/../server.js')).status === 200 && (await (await fetch(base + '/..%2fserver.js')).text()).includes('createServer'), false); ok('files outside public/ are not served');
   console.log(`\nall ${n} checks passed`);
 } catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await db.drop(); }
