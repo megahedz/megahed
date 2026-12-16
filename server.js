@@ -553,32 +553,6 @@ route('POST', '/api/notes/:id/seen', {}, async ({ user, params }) => {
 // ---------- الاحتياجات: things to buy, apart from the monthly needs list ----------
 const wantOut = (w) => ({ id: w.id, title: w.title, est: fromP(w.est), status: w.status, paid_via: w.paid_via,
   paid_amount: fromP(w.paid_amount), months: w.months, at: w.at, who: w.who });
-// القائمة الجانبية: الشاشات اللي البرنامج عارفها، وأي زرار هو يضيفه بنفسه
-const MENU_SCREENS = ['today', 'habits', 'wants', 'money', 'media', 'adhkar', 'files', 'private', 'account', 'chat', 'needs'];
-route('GET', '/api/menu', {}, async ({ user }) => ({
-  links: await all('SELECT id, label, kind, target FROM menu_links WHERE user_id=$1 ORDER BY position, id', user.id),
-}));
-route('POST', '/api/menu', {}, async ({ user, body }) => {
-  const label = str(body.label, 40);
-  let kind = body.kind === 'screen' ? 'screen' : 'url';
-  let target;
-  if (kind === 'screen') {
-    target = String(body.target || '');
-    if (!MENU_SCREENS.includes(target)) throw bad('الشاشة دي مش موجودة');
-  } else {
-    target = String(body.target || '').trim();
-    if (!/^https?:\/\//i.test(target)) throw bad('اللينك لازم يبدأ بـ http أو https');
-    if (target.length > 500) throw bad('اللينك طويل أوي');
-  }
-  const r = await one(`INSERT INTO menu_links (household_id,user_id,label,kind,target,position)
-    VALUES ($1,$2,$3,$4,$5,(SELECT COALESCE(max(position),0)+1 FROM menu_links WHERE user_id=$2)) RETURNING id`,
-    user.household_id, user.id, label, kind, target);
-  return { id: r.id };
-});
-route('DELETE', '/api/menu/:id', {}, async ({ user, params }) => {
-  await q('DELETE FROM menu_links WHERE id=$1 AND user_id=$2', Number(params.id), user.id);
-  return { ok: true };
-});
 route('GET', '/api/wants', {}, async ({ user }) => {
   const rows = await all(`SELECT w.*, to_char(w.created_at,'YYYY-MM-DD') AS at, u.name AS who FROM wants w
     LEFT JOIN users u ON u.id=w.done_by WHERE w.household_id=$1 ORDER BY w.created_at DESC, w.id DESC`, user.household_id);

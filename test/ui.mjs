@@ -277,7 +277,7 @@ try {
 
 
 
-  // القائمة الجانبية: زجاج عايم، فيها شاشات البرنامج، وأزرار هو بيضيفها بنفسه
+  // القائمة الجانبية: زجاج عايم، فيها شاشات البرنامج بس
   await nav(him, '#/today'); await sleep(400);
   await click(him, '#menu'); await sleep(550);
   assert.ok(await him.evaluate(() => document.getElementById('drawer').classList.contains('open')), 'the drawer opens from the header button');
@@ -287,25 +287,9 @@ try {
   assert.ok((await him.evaluate(() => document.querySelectorAll('.drawer-panel .drow').length)) >= 9, 'it holds the app screens');
   await shot(him, '41-drawer-light', false);
 
-  await click(him, '#addlink'); await sleep(500);
-  await fill(him, 'input[name=label]', 'الجروب');
-  await him.select('select[name=target]', '__url'); await sleep(150);
-  await fill(him, 'input[name=url]', 'https://example.com/family');
-  await shot(him, '42-drawer-add', false);
-  await click(him, '#sheetform button[type=submit]'); await sleep(1100);
-  const mine = () => him.evaluate(() => (document.getElementById('mylinks') || {}).textContent || '');
-  assert.ok((await mine()).includes('الجروب'), 'the button he added shows in the drawer straight away');
-  await shot(him, '43-drawer-mine', false);
-  await him.reload({ waitUntil: 'networkidle0' }); await sleep(900);
-  await click(him, '#menu'); await sleep(700);
-  assert.ok((await mine()).includes('الجروب'), 'and after a reload it is still there, because it is saved on the server');
-  assert.ok((await him.evaluate(() => [...document.querySelectorAll('#mylinks a.dl')].some((a) => a.getAttribute('href') === 'https://example.com/family'))), 'it points where he said');
-  await shot(him, '44-drawer-after-reload', false);
-  await click(him, '#mylinks [data-del]'); await sleep(900);
-  assert.ok(!(await mine()).includes('الجروب'), 'and he can take it away again');
   await click(him, '#dclose'); await sleep(400);
   assert.ok(!(await him.evaluate(() => document.getElementById('drawer').classList.contains('open'))), 'the close button closes it');
-  console.log('ok the side drawer floats, holds the app screens, and his own buttons survive a reload');
+  console.log('ok the side drawer floats and holds the app screens only');
 
   // الشريط بيعوم بعيد عن الحرف، وزرار الشات لوحده فوقه، ومفيش حاجة من المحتوى مستخبية وراهم
   const geom = () => him.evaluate(() => {

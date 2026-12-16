@@ -102,9 +102,6 @@ function shell(active, inner, { wide } = {}) {
   <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-label="القائمة">
     <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفل">✕</button></div>
     <div class="dlist">${screens.map(([k, l]) => `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}">${ICON[k] || ICON.today}<span>${l}</span></a>`).join('')}</div>
-    <div class="dsec">أزرارك</div>
-    <div class="dlist" id="mylinks"></div>
-    <button class="btn alt dadd" id="addlink">+ زرار جديد</button>
   </div></div>`;
   document.getElementById('theme').onclick = cycleTheme;
   // the build id is not on screen, but a long press on the title tells us which build is running
@@ -147,7 +144,6 @@ function openDrawer() {
   state.drawer = true; d.hidden = false;
   requestAnimationFrame(() => d.classList.add('open'));
   document.documentElement.style.overflow = 'hidden';
-  loadMyLinks();
 }
 function closeDrawer() {
   const d = document.getElementById('drawer'); state.drawer = false;
@@ -161,44 +157,8 @@ function wireDrawer() {
   document.getElementById('dclose').onclick = closeDrawer;
   d.onclick = (e) => { if (e.target === d) closeDrawer(); };
   d.querySelectorAll('.drow').forEach((a) => { a.onclick = closeDrawer; });
-  document.getElementById('addlink').onclick = addLinkSheet;
-  if (state.drawer) openDrawer(); else loadMyLinks();
+  if (state.drawer) openDrawer();
 }
-// his own buttons: read fresh every time the drawer opens, so a change made on another phone shows up
-async function loadMyLinks() {
-  const box = document.getElementById('mylinks'); if (!box) return;
-  try {
-    const d = await api('GET', '/api/menu');
-    box.innerHTML = d.links.length ? d.links.map((l) => `<div class="drow mine">
-      <a class="dl" href="${l.kind === 'screen' ? '#/' + esc(l.target) : esc(l.target)}"${l.kind === 'url' ? ' target="_blank" rel="noopener"' : ''}>${l.kind === 'url' ? ICON.ext : (ICON[l.target] || ICON.today)}<span>${esc(l.label)}</span></a>
-      <button class="x" data-del="${l.id}" aria-label="شيل ${esc(l.label)}" title="شيل">✕</button></div>`).join('')
-      : '<div class="sub dnone">لسه مفيش أزرار من عندك</div>';
-    box.querySelectorAll('[data-del]').forEach((b) => {
-      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); act(async () => { await api('DELETE', '/api/menu/' + b.dataset.del); await loadMyLinks(); toast('اتشال'); }); };
-    });
-    box.querySelectorAll('a.dl').forEach((a) => { a.onclick = closeDrawer; });
-  } catch (e) { box.innerHTML = `<div class="sub dnone">${esc(e.message)}</div>`; }
-}
-function addLinkSheet() {
-  const screens = MENU_SCREENS.filter(([k]) => k !== 'money' || state.me.role === 'owner');
-  formSheet({
-    title: 'زرار جديد',
-    fields: [
-      { name: 'label', placeholder: 'اسم الزرار', required: true, max: 40 },
-      { name: 'target', options: [...screens, ['__url', 'لينك بره (تحت)']] },
-      { name: 'url', placeholder: 'https://…', wide: true, max: 500, note: 'اختار شاشة من البرنامج، أو سيبها على «لينك بره» واكتب اللينك تحت.' },
-    ],
-    submit: 'أضف',
-    onSubmit: async (v) => {
-      const url = String(v.url || '').trim();
-      const body = url ? { label: v.label, kind: 'url', target: url } : { label: v.label, kind: 'screen', target: v.target };
-      if (!url && v.target === '__url') throw new Error('اكتب اللينك أو اختار شاشة');
-      await api('POST', '/api/menu', body);
-      state.drawer = true;   // the render that follows brings the drawer back, with the new button in it
-    },
-  });
-}
-
 // ---------- auth ----------
 async function authView(mode) {
   const st = await api('GET', '/api/status');

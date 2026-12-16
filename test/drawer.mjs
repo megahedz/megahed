@@ -52,32 +52,8 @@ try {
   await shot(him, '41-drawer-light');
   console.log('ok the drawer floats, holds the app screens, and is glass');
 
-  // add his own button, end to end
-  await click(him, '#addlink'); await sleep(500);
-  await fill(him, '#sheetform [name=label]', 'الجروب');
-  await him.select('#sheetform [name=target]', '__url'); await sleep(150);
-  await fill(him, '#sheetform [name=url]', 'https://example.com/family');
-  await shot(him, '42-drawer-add');
-  await click(him, '#sheetform button[type=submit]'); await sleep(1100);
-  const mine = () => him.evaluate(() => (document.getElementById('mylinks') || {}).textContent || '');
-  assert.ok((await mine()).includes('الجروب'), 'the button he added shows straight away');
-  await shot(him, '43-drawer-mine');
-
-  // it is on the server, so a reload (or his other phone) still has it
-  await him.reload({ waitUntil: 'networkidle0' }); await sleep(800);
-  await click(him, '#menu'); await sleep(700);
-  assert.ok((await mine()).includes('الجروب'), 'after a reload it is still there');
-  assert.ok(await him.evaluate(() => [...document.querySelectorAll('#mylinks a.dl')].some((a) => a.getAttribute('href') === 'https://example.com/family')), 'and it points where he said');
-  await shot(him, '44-drawer-after-reload');
-
-  // and he can take it away
-  await click(him, '#mylinks [data-del]'); await sleep(900);
-  assert.ok(!(await mine()).includes('الجروب'), 'and he can remove it again');
-  await click(him, '#dclose'); await sleep(400);
-  assert.ok(!(await him.evaluate(() => document.getElementById('drawer').classList.contains('open'))), 'the close button closes it');
-  console.log('ok his own button is added, saved on the server, survives a reload, and can be removed');
-
   // dark
+  await click(him, '#dclose'); await sleep(400);   // the drawer covers the header, so close it first
   await click(him, '#theme'); await sleep(450);
   await click(him, '#menu'); await sleep(600); await shot(him, '45-drawer-dark');
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark');
