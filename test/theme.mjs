@@ -36,7 +36,15 @@ try {
   // the shell is told on first load, before anything is tapped
   const first = await page.evaluate(() => window.__themeCalls[0] || '');
   assert.equal(first, 'light', 'the shell hears the theme on the first load');
-  assert.equal(await pageColor(), '#f4f2fb', 'light page colour');
+  // الألوان اللي بيتأكد عليها هي اللي في style.css نفسه، مش نسخة قديمة مكتوبة هنا:
+  // البالته اتغيّرت لأزرق (وأزرق غامق)، والتست كان لسه بيقارن بالبنفسجي القديم
+  const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  const rootBlock = css.slice(css.indexOf(':root{'), css.indexOf(':root[data-theme=dark]'));
+  const darkBlock = css.slice(css.indexOf(':root[data-theme=dark]{'));
+  const paletteVar = (block, name) => '#' + block.match(new RegExp('--' + name + ':(#[0-9a-fA-F]{6})'))[1].slice(1).toLowerCase();
+  const LIGHT_PAGE = paletteVar(rootBlock, 'page'), LIGHT_TOP = paletteVar(rootBlock, 'page-top');
+  const DARK_PAGE = paletteVar(darkBlock, 'page'), DARK_TOP = paletteVar(darkBlock, 'page-top');
+  assert.equal(await pageColor(), LIGHT_PAGE, 'light page colour');
   fs.mkdirSync(shots, { recursive: true });
   await page.screenshot({ path: shots + '/theme-light.png' });
 
@@ -45,7 +53,7 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   const told = await page.evaluate(() => window.__themeCalls.at(-1));
   assert.equal(told, 'dark', 'the shell hears the toggle');
-  assert.equal(await pageColor(), '#0d0c13', 'dark page colour');
+  assert.equal(await pageColor(), DARK_PAGE, 'dark page colour');
   await new Promise((r) => setTimeout(r, 350));
   await page.screenshot({ path: shots + '/theme-dark.png' });
 
@@ -61,11 +69,13 @@ try {
   const hex = (name) => '#' + java.match(new RegExp(name + '\\s*=\\s*0xFF([0-9A-Fa-f]{6})'))[1].toLowerCase();
   assert.equal(hex('DARK_PAGE'), await pageColor(), 'the shell bottom band is the dark page colour');
   assert.equal(hex('DARK_TOP'), await topColor(), 'the shell top band is the dark page top colour');
+  assert.equal(DARK_PAGE, await pageColor(), 'and that is the colour style.css declares');
   await page.evaluate(() => { localStorage.setItem('mh-theme', 'light'); });
   await page.reload({ waitUntil: 'networkidle0' });
   await page.waitForSelector('#theme');
   assert.equal(hex('LIGHT_PAGE'), await pageColor(), 'the shell bottom band is the light page colour');
   assert.equal(hex('LIGHT_TOP'), await topColor(), 'the shell top band is the light page top colour');
+  assert.equal(LIGHT_PAGE, await pageColor(), 'and that is the colour style.css declares');
   assert.equal(await page.evaluate(() => window.__themeCalls.at(-1)), 'light', 'and is told so');
   console.log('ok the shell bands are the page colours in both themes (top ' + hex('LIGHT_TOP') + '/' + hex('DARK_TOP') + ', bottom ' + hex('LIGHT_PAGE') + '/' + hex('DARK_PAGE') + ')');
 } finally {
