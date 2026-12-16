@@ -77,8 +77,9 @@ public class MainActivity extends Activity {
 
         // which address answers is decided off the main thread, then the app is loaded
         final String start = tapped == null || tapped.isEmpty() ? "/" : tapped;
+        final String remembered = Prefs.of(this).getString("base", "");
         new Thread(() -> {
-            final String picked = Shell.pick();
+            final String picked = Shell.pick(remembered);
             runOnUiThread(() -> {
                 base = picked;
                 Prefs.of(this).edit().putString("base", picked).apply();

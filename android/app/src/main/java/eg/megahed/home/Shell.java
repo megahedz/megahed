@@ -42,8 +42,16 @@ final class Shell {
         }
     }
 
-    /** the origin to load right now: home when it answers, otherwise the Tailscale one. */
-    static String pick() {
-        return reachable(LAN, 1500) ? LAN : OUT;
+    /**
+     * The origin to load right now. The address that worked last time is tried first, because the
+     * session cookie belongs to that origin: switching to the other one for no good reason would
+     * show a login screen to someone who is already signed in.
+     */
+    static String pick(String remembered) {
+        if (remembered != null && !remembered.isEmpty() && reachable(remembered, 1500)) return remembered;
+        String other = LAN.equals(remembered) ? OUT : LAN;
+        if (reachable(other, 1500)) return other;
+        // neither answers: keep the one he was using, so the page is the right address when it comes back
+        return remembered == null || remembered.isEmpty() ? OUT : remembered;
     }
 }
