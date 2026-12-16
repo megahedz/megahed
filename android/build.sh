@@ -21,13 +21,24 @@ if [ -n "$missing" ]; then
   exit 1
 fi
 
+# كل بناء بياخد رقم الكوميت بتاعه، في اسم الملف وجوه التطبيق، عشان مفيش ملف قديم يتلخبط بالجديد
+SHA=$(git rev-parse --short HEAD 2>/dev/null || echo nogit)
+CODE=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+APK="megaheds-home-$SHA.apk"
+mkdir -p app/src/main/java/eg/megahed/home
+cat > app/src/main/java/eg/megahed/home/Build.java <<JAVA
+package eg.megahed.home;
+// written by build.sh: which build this is, so a screenshot says it out loud
+final class Build { static final String ID = "$SHA"; static final int CODE = $CODE; }
+JAVA
+
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
 echo "1/6 resources"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
   -R "$OUT/res.zip" --java "$OUT/gen" --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 1 --version-name 1.0 --auto-add-overlay
+  --version-code "$CODE" --version-name "$SHA" --auto-add-overlay
 
 echo "2/6 java"
 find app/src/main/java "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
@@ -56,6 +67,6 @@ fi
 
 echo "6/6 sign"
 "$BT/apksigner" sign --ks keys/mh.jks --ks-pass pass:megahome --key-pass pass:megahome \
-  --out "$OUT/megaheds-home.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --print-certs "$OUT/megaheds-home.apk" | head -4
-ls -l "$OUT/megaheds-home.apk"
+  --out "$OUT/$APK" "$OUT/aligned.apk"
+"$BT/apksigner" verify --print-certs "$OUT/$APK" | head -4
+ls -l "$OUT/$APK"

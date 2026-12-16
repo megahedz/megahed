@@ -107,6 +107,9 @@ function shell(active, inner, { wide } = {}) {
 }
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 
+// which shell build is running, when the app is opened by the Android app (it puts ?shell= in the url)
+const shellId = () => { try { return new URLSearchParams(location.search).get('shell') || ''; } catch (e) { return ''; } };
+
 // ---------- the Android shell: give it a device token once, so its service can fetch reminders ----------
 async function handTokenToShell() {
   if (!window.MHToken || !window.MHToken.set) return;   // a plain browser: nothing to hand over
@@ -190,7 +193,8 @@ async function authView(mode) {
     <input name="email" type="email" placeholder="الإيميل" autocomplete="email" dir="auto" required>
     <input name="password" type="password" placeholder="الباسورد (٨ حروف على الأقل)" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" dir="auto" required>
     <div class="err" id="err"></div><button class="btn" type="submit">${title}</button>
-    ${m === 'login' ? '<button type="button" class="link" id="sw">عندي كود دعوة</button>' : m === 'register' ? '<button type="button" class="link" id="sw">رجوع للدخول</button>' : ''}</form>`;
+    ${m === 'login' ? '<button type="button" class="link" id="sw">عندي كود دعوة</button>' : m === 'register' ? '<button type="button" class="link" id="sw">رجوع للدخول</button>' : ''}
+    ${shellId() ? `<div class="sub" style="text-align:center;opacity:.7;font-size:11px">shell ${esc(shellId())}</div>` : ''}</form>`;
   const sw = document.getElementById('sw'); if (sw) sw.onclick = () => authView(m === 'login' ? 'register' : 'login');
   document.getElementById('af').onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));

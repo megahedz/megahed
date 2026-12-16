@@ -16,6 +16,20 @@ final class Shell {
 
     private Shell() {}
 
+    /** the HTTP code the app answered with, or -1 when nothing answered; for the diagnostics screen */
+    static int code(String base, int timeoutMs) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/status").openConnection();
+            c.setConnectTimeout(timeoutMs); c.setReadTimeout(timeoutMs);
+            return c.getResponseCode();
+        } catch (Exception e) {
+            return -1;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** true when the home address answered with a real page, i.e. the phone is on the home network. */
     static boolean reachable(String base, int timeoutMs) {
         HttpURLConnection c = null;

@@ -8,6 +8,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -26,6 +28,10 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private WebView web;
     private TextView status;
+    private TextView build;          // which build this is, always on screen
+    private boolean loaded = false;
+    private String tried = "";
+    private final Handler ui = new Handler(Looper.getMainLooper());
     private String base = Shell.OUT;
     private static final int REQ_LOCATION = 11;
 
@@ -54,7 +60,9 @@ public class MainActivity extends Activity {
                 super.onPageFinished(v, url);
                 plantToken(base);
                 CookieManager.getInstance().flush();
+                loaded = true;
                 status.setVisibility(View.GONE);
+                web.setVisibility(View.VISIBLE);
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, android.webkit.WebResourceError err) {
                 if (req != null && req.isForMainFrame()) fail(req.getUrl() == null ? "" : req.getUrl().toString(), String.valueOf(err.getDescription()));
@@ -75,6 +83,16 @@ public class MainActivity extends Activity {
         status.setTextSize(13f);
         status.setPadding(28, 40, 28, 28);
         root.addView(status, new FrameLayout.LayoutParams(-1, -2));
+
+        // the build id stays on screen, so any screenshot says which version is running
+        build = new TextView(this);
+        build.setText("shell " + Build.ID);
+        build.setTextColor(Color.parseColor("#8a879b"));
+        build.setTextSize(10f);
+        build.setPadding(0, 0, 0, 10);
+        build.setGravity(android.view.Gravity.CENTER);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
+        root.addView(build, blp);
         setContentView(root);
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -92,7 +110,8 @@ public class MainActivity extends Activity {
             try { picked = Shell.pick(remembered); }
             catch (Throwable t) { picked = Shell.OUT; }   // never leave the phone on a white page because a probe failed
             final String p = picked;
-            runOnUiThread(() -> open(p + start));
+            final String sep = start.contains("?") ? "&" : "?";
+            runOnUiThread(() -> open(p + start + sep + "shell=" + Build.ID));
         }).start();
     }
 
@@ -122,10 +141,34 @@ public class MainActivity extends Activity {
         base = originOf(url);
         Prefs.of(this).edit().putString("base", base).apply();
         plantToken(base);
-        status.setText("بيفتح…");
+        tried = url;
+        loaded = false;
+        status.setText("بيفتح… " + Build.ID);
         status.setVisibility(View.VISIBLE);
+        // the watchdog: if the page never finishes, say what was tried and what came back
+        ui.postDelayed(() -> { if (!loaded && !isFinishing()) diagnose(); }, 9000);
         try { web.loadUrl(url); }
         catch (Throwable t) { fail(url, String.valueOf(t.getMessage())); }
+    }
+
+    /** everything we would otherwise have to ask him for, printed on the screen */
+    private void diagnose() {
+        new Thread(() -> {
+            int lan = Shell.code(Shell.LAN, 2000);
+            int out = Shell.code(Shell.OUT, 2500);
+            final String token = Prefs.of(this).getString("token", "");
+            runOnUiThread(() -> {
+                if (loaded || isFinishing()) return;
+                status.setVisibility(View.VISIBLE);
+                web.setVisibility(View.INVISIBLE);
+                status.setText("الصفحة مفتحتش\nshell " + Build.ID
+                    + "\nبجرب: " + tried
+                    + "\nعنوان الشبكة: " + (lan == -1 ? "مفيش رد" : "رد " + lan)
+                    + "\nتيلسكيل: " + (out == -1 ? "مفيش رد" : "رد " + out)
+                    + "\nالتوكن: " + (token.isEmpty() ? "مش موجود" : "موجود")
+                    + "\nالجلسة: " + (web.getUrl() == null ? "مفيش صفحة" : web.getUrl()));
+            });
+        }).start();
     }
 
     /** says out loud what went wrong, instead of leaving a white screen */
