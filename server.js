@@ -8,9 +8,11 @@ import { fileURLToPath } from 'node:url';
 import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
 import { prayerDay } from './lib/solar.js';
+import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js';
+import { RULES as TAX_RULES, occurrences as taxOccurrences, daysBetween, dueLine } from './lib/tax.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, taxPayload } from './lib/notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -35,6 +37,8 @@ const toP = (v) => { const n = Number(v); if (!Number.isFinite(n)) return null; 
 const fromP = (p) => (p == null ? null : num(p) / 100);
 const cairo = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const thisMonth = () => cairo().slice(0, 7);
+// تاريخ بإزاحة أيام، على أساس يوم ميلادي (من غير ساعات، فمفيش مشاكل توقيت صيفي)
+const shiftDate = (iso, days) => new Date(Date.parse(iso + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
 const okMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
 const okDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -298,11 +302,18 @@ route('GET', '/api/today', {}, async ({ user }) => {
   const last = await one('SELECT * FROM messages WHERE household_id=$1 ORDER BY id DESC LIMIT 1', hid);
   await ensureSeed(user);
   const habits = await habitData(user, cairo());
+  const now = hhmm();
+  const prayer = prayerOfDay(now, cairo());
+  const pprefs = await prayerPrefs(user.id);
   const out = { month, name: user.name, role: user.role, habits, household: await needsSummary(hid, month),
+    prayer: { ...prayer, remind: pprefs.remind, lead: pprefs.lead },
     open_needs: (await one('SELECT count(*)::int c FROM needs WHERE household_id=$1 AND month=$2 AND NOT bought', hid, month)).c,
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null };
   if (user.role === 'owner') {
+    const tax = await taxData(user, cairo());
+    const soon = tax.items.filter((i) => i.enabled && !i.done && i.days >= 0).slice(0, 3);
+    out.tax = { soon, overdue: tax.items.filter((i) => i.enabled && !i.done && i.days < 0 && i.days > -10).slice(0, 3) };
     const sal = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM salaries WHERE user_id=$1 AND month=$2', user.id, month);
     const sp = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM expenses WHERE user_id=$1 AND substr(date::text,1,7)=$2', user.id, month);
     out.money = { balance_total: fromP(accs.filter((a) => a.kind !== 'card').reduce((s, a) => s + num(a.balance), 0)), card_owed: fromP(accs.filter((a) => a.kind === 'card').reduce((s, a) => s + num(a.balance), 0)),
@@ -464,7 +475,58 @@ route('PUT', '/api/prefs', {}, async ({ user, body }) => {
   const key = String(body.key || '');
   if (key === 'coffee_limit') { const n = Number(body.value); if (!Number.isInteger(n) || n < 1 || n > 20) throw bad('الحد لازم يكون من ١ لـ ٢٠'); await setPref(user.id, key, n); return { key, value: n }; }
   if (key === 'share_private') { const v = body.value === true || body.value === '1' || body.value === 'true'; await setPref(user.id, key, v ? '1' : '0'); return { key, value: v }; }
+  if (key === 'prayer_remind') { const v = body.value === true || body.value === '1' || body.value === 'true'; await setPref(user.id, key, v ? '1' : '0'); return { key, value: v }; }
+  if (key === 'prayer_lead') { const n = Math.trunc(Number(body.value)); if (!Number.isFinite(n) || n < 0 || n > 30) throw bad('التنبيه قبل الصلاة بدقايق؟ من ٠ لـ ٣٠'); await setPref(user.id, key, n); return { key, value: n }; }
   throw bad('مفتاح مش معروف');
+});
+
+// ---------- مواقيت الصلاة: محسوبة هنا لإسكندرية، والتنبيه على كل صلاة اختياري ----------
+// المحساب من lib/prayer.js (طريقة الهيئة المصرية)، فمافيش أي طلب لموقع بره ولا حاجة لإنترنت.
+const prayerPrefs = async (uid) => ({ remind: (await pref(uid, 'prayer_remind', '0')) === '1', lead: Number(await pref(uid, 'prayer_lead', '0')) || 0 });
+
+route('GET', '/api/prayer', {}, async ({ user, query }) => {
+  const now = hhmm();
+  const day = prayerOfDay(now, okDate(query.day) ? query.day : cairo());
+  const p = await prayerPrefs(user.id);
+  return { ...day, remind: p.remind, lead: p.lead, method: 'الهيئة المصرية العامة للمساحة', city: 'إسكندرية' };
+});
+
+// ---------- الالتزامات الضريبية: قواعد lib/tax.js، وإعداداته هو لكل التزام ----------
+// شغله: ضريبة القيمة المضافة، المرتبات، الخصم والإضافة، والتسوية والإقرار السنوي. التواريخ
+// قانونية وعليها مصدرها، واللي بيتبدّل هو التنبيه قبلها بكام يوم، أو إقفال التزام مش عليه.
+async function taxData(user, today = cairo()) {
+  const prefs = new Map((await all('SELECT key, enabled, lead FROM tax_prefs WHERE user_id=$1', user.id)).map((r) => [r.key, r]));
+  const done = new Set((await all(`SELECT key, to_char(due,'YYYY-MM-DD') AS due FROM tax_done WHERE user_id=$1`, user.id)).map((d) => `${d.key}|${d.due}`));
+  const items = taxOccurrences(shiftDate(today, -21), shiftDate(today, 120)).map((o) => {
+    const p = prefs.get(o.key) || {};
+    const lead = p.lead ?? o.lead;
+    return { ...o, lead, enabled: p.enabled ?? true, days: daysBetween(today, o.due), due_line: dueLine(daysBetween(today, o.due)), done: done.has(`${o.key}|${o.due}`) };
+  });
+  const rules = TAX_RULES.map((r) => {
+    const p = prefs.get(r.key) || {};
+    return { key: r.key, title: r.title, short: r.short, every: r.every, basis: r.basis, sources: r.sources, lead: p.lead ?? r.lead, enabled: p.enabled ?? true };
+  });
+  return { today, items, rules };
+}
+route('GET', '/api/tax', { owner: true }, async ({ user }) => taxData(user));
+route('PATCH', '/api/tax/rules/:key', { owner: true }, async ({ user, params, body }) => {
+  if (!TAX_RULES.some((r) => r.key === params.key)) throw bad('التزام مش معروف');
+  const cur = await one('SELECT * FROM tax_prefs WHERE user_id=$1 AND key=$2', user.id, params.key);
+  const enabled = 'enabled' in body ? body.enabled === true : (cur ? cur.enabled : true);
+  let lead = 'lead' in body ? Math.trunc(Number(body.lead)) : (cur ? cur.lead : TAX_RULES.find((r) => r.key === params.key).lead);
+  if (!Number.isFinite(lead) || lead < 0 || lead > 90) throw bad('التنبيه قبلها بكام يوم؟ من ٠ لـ ٩٠');
+  await q(`INSERT INTO tax_prefs (user_id,key,enabled,lead) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (user_id,key) DO UPDATE SET enabled=excluded.enabled, lead=excluded.lead`, user.id, params.key, enabled, lead);
+  return { ok: true, enabled, lead };
+});
+// خلصت الالتزام ده لده الشهر: بيتقفل في القايمة ومايتكررش تنبيهه
+route('POST', '/api/tax/done', { owner: true }, async ({ user, body }) => {
+  const key = String(body.key || '');
+  if (!TAX_RULES.some((r) => r.key === key)) throw bad('التزام مش معروف');
+  const due = okDate(body.due) ? body.due : null; if (!due) throw bad('الميعاد مش مظبوط');
+  if (body.done === false) { await q('DELETE FROM tax_done WHERE user_id=$1 AND key=$2 AND due=$3', user.id, key, due); return { ok: true, done: false }; }
+  await q('INSERT INTO tax_done (user_id,key,due) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', user.id, key, due);
+  return { ok: true, done: true };
 });
 
 route('GET', '/api/adhkar', {}, ({ query }) => {
@@ -927,6 +989,7 @@ async function pushTo(userId, payload) {
 const ADHKAR_GRACE_MIN = 90;
 const ROUTINE_GRACE_MIN = 120;
 const APPT_GRACE_MIN = 90;
+const PRAYER_GRACE_MIN = 30;   // تنبيه صلاة متأخر نص ساعة لسه ينفع؛ بعده بقى مش صلاة الوقت ده
 
 // What is due for this user right now. One place, so Web Push and the Android shell can never
 // disagree about it: same key, same day, same grace. Delivery is the caller's business.
@@ -958,6 +1021,25 @@ async function dueFor(user, ctx = {}) {
     const target = hhmmMin(part === 'morning' ? solar.morning : solar.evening);
     if (nowMin < target || nowMin >= target + ADHKAR_GRACE_MIN) continue;
     items.push({ key: 'adhkar:' + part, day, ...adhkarPayload(part, adhkarLine(part, solar, nowMin)) });
+  }
+  // prayer: at the time (or a few minutes before, if he set that), only when he turned it on
+  const pr = await prayerPrefs(user.id);
+  if (pr.remind) {
+    const times = ctx.prayerTimes || prayerTimes(day);
+    for (const [key, name] of PRAYERS) {
+      const target = hhmmMin(times[key]) - pr.lead;
+      if (nowMin < target || nowMin >= target + PRAYER_GRACE_MIN) continue;
+      items.push({ key: 'prayer:' + key, day, ...prayerPayload(name, times[key]) });
+    }
+  }
+  // a tax deadline announces itself at his own lead time, and again on the day
+  if (user.role === 'owner') {
+    const tax = await taxData(user, day);
+    for (const it of tax.items) {
+      if (!it.enabled || it.done) continue;
+      if (it.days !== it.lead && it.days !== 0) continue;
+      items.push({ key: `tax:${it.key}:${it.due}`, day, ...taxPayload(it.title, it.due, it.days) });
+    }
   }
   return items;
 }

@@ -538,3 +538,36 @@ nav.tabs a.on svg.pi{fill:var(--accent)}
 .pstage.full{flex:1;display:grid;place-items:center;background:#000;min-height:0}
 .pstage.full video,.pstage.full img{width:100%;height:100%;max-height:none;object-fit:contain;border-radius:0;background:#000}
 html.pfull{overflow:hidden}
+
+/* ---------- مواقيت الصلاة ---------- */
+/* الخمس صلوات في سطر واحد بيتلف: على ٣٦٠ بتبقى سطرين، وعلى ٤٣٠ سطر، ومافيش تمرير أفقي */
+.ptimes{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px;font-size:13px;color:var(--ink2)}
+.ptimes span{white-space:nowrap}
+.ptimes b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.ptimes span.on{color:var(--accent)}
+.ptimes span.on b{color:var(--accent)}
+.pnext{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:2px}
+.pnext .who{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.pnext .at{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent)}
+
+/* ---------- الالتزامات الضريبية ---------- */
+.taxrow{padding:12px 0;border-top:1px solid var(--line2)}
+.taxrow:first-of-type{border-top:0;padding-top:2px}
+.taxrow .t{font-weight:600}
+.taxrow .m{font-size:13px;color:var(--ink2);margin-top:1px}
+.taxrow .due{font-size:14px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.taxrow .due.soon{color:var(--red)}
+.taxrow .due.near{color:var(--gold)}
+.taxrow .due.past{color:var(--red);opacity:.9}
+.taxsrc{font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.5}
+.taxsrc a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--accent-line)}
+.taxrow.gone .t{text-decoration:line-through;opacity:.6}
+.taxrow.gone .due{color:var(--ink2);font-weight:600}
+.leads{display:flex;align-items:center;gap:10px;margin-top:8px}
+.leads select{min-height:44px;padding:8px 12px;width:auto;flex:0 0 auto;min-width:132px}
+.leads .lbl{font-size:13px;color:var(--ink2);white-space:nowrap}
+/* مجموعة شهر في التقويم الضريبي */
+.mgroup{margin-top:14px}
+.mgroup:first-of-type{margin-top:0}
+.mgh{font-size:13px;font-weight:700;color:var(--ink2);padding-bottom:4px;border-bottom:1px solid var(--line)}
+.row.now .t,.row.now b{color:var(--accent)}

@@ -201,7 +201,9 @@ try {
   ok('cross-site writes are refused (403) and the public address behind the funnel is accepted');
 
   // adhkar: the whole حصن المسلم chapter with its own counts, and the day's solar times for Alexandria
-  assert.deepEqual(prayerDay('2026-12-16'), { sunrise: '06:52', maghrib: '16:59', morning: '06:22', evening: '16:29' }, 'a winter day in Alexandria');
+  // المغرب بقى من lib/prayer.js نفسه (١٧:٠١ بدل ١٦:٥٩): وقت بداية الصلاة بيتقرب لفوق دقيقة
+  // احتياطًا، والشروق بيتقرب لتحت، فالبرنامج مايقولش «دخل الوقت» قبل ما يدخل.
+  assert.deepEqual(prayerDay('2026-12-16'), { sunrise: '06:53', maghrib: '17:01', morning: '06:23', evening: '16:31' }, 'a winter day in Alexandria');
   assert.ok(prayerDay('2026-06-21').maghrib > '20:00', 'a summer maghrib is late, so nothing here is a fixed clock time');
   const am = (await him('GET', '/api/adhkar?part=morning')).body;
   const pm = (await him('GET', '/api/adhkar?part=evening')).body;
@@ -385,6 +387,70 @@ try {
     if (i.key.startsWith('routine:')) assert.ok(i.url === '/#/today', 'a routine opens الرئيسية');
   }
   ok('the reminders the Android shell asks for: token only, nothing stale, and each one opens its own screen');
+
+  // --- مواقيت الصلاة: الخمس صلوات، والصلاة الجاية، والتنبيه الاختياري ---
+  const pr = (await him('GET', '/api/prayer')).body;
+  assert.equal(pr.date, new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), 'مواقيت النهارده');
+  assert.deepEqual(pr.list.map((p) => p.key), ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
+  for (const p of pr.list) assert.match(p.at, /^\d\d:\d\d$/, 'وقت صلاة سليم: ' + p.at);
+  assert.ok(pr.times.sunrise && pr.times.maghrib, 'والشروق والمغرب معاهم');
+  assert.ok(['today', 'tomorrow'].includes(pr.next.day) && pr.next.in_minutes >= 0 && pr.next.in_minutes <= 1440, 'الصلاة الجاية معاها عدّاد معقول');
+  assert.equal(pr.remind, false, 'التنبيه مقفول من الأول: البرنامج مايبدأش يبعت خمس إشعارات في اليوم من نفسه');
+  await him('PUT', '/api/prefs', { key: 'prayer_remind', value: true });
+  await him('PUT', '/api/prefs', { key: 'prayer_lead', value: 10 });
+  const pr2 = (await him('GET', '/api/prayer')).body;
+  assert.equal(pr2.remind, true); assert.equal(pr2.lead, 10);
+  assert.equal((await him('PUT', '/api/prefs', { key: 'prayer_lead', value: 999 })).status, 400, 'دقايق التنبيه ليها حد');
+  await him('PUT', '/api/prefs', { key: 'prayer_remind', value: false });
+  ok('مواقيت الصلاة: خمس صلوات وشروق، الصلاة الجاية بعدّاد، وتنبيه اختياري بيحفظ اختياره');
+
+  // --- الالتزامات الضريبية: قواعد بمصادرها، إعدادات لكل واحدة، وإقفال اللي خلص ---
+  const tax = (await him('GET', '/api/tax')).body;
+  assert.ok(tax.items.length > 0, 'فيه استحقاقات في الشباك');
+  assert.ok(tax.rules.length === 6 && tax.rules.every((r) => r.sources.length && r.sources[0].url.startsWith('https://')), 'كل قاعدة وراها مصدر بلينك');
+  const vat = tax.items.find((i) => i.key === 'vat');
+  assert.ok(vat && /^\d{4}-\d{2}-\d{2}$/.test(vat.due) && typeof vat.days === 'number', 'القيمة المضافة ليها ميعاد وعدّاد');
+  assert.ok(vat.due_line.length > 2, 'ومعاها كلام مفهوم');
+  // الالتزامات دي شغله هو: حساب المدام مايشوفهاش
+  assert.equal((await her('GET', '/api/tax')).status, 403, 'الالتزامات الضريبية لصاحب الحساب بس');
+  assert.equal((await her('PATCH', '/api/tax/rules/vat', { lead: 3 })).status, 403);
+  assert.equal((await her('POST', '/api/tax/done', { key: 'vat', due: vat.due })).status, 403);
+  // التنبيه قبلها بكام يوم، وده اللي بيحكم امتى الإشعار يطلع
+  assert.deepEqual((await him('PATCH', '/api/tax/rules/vat', { lead: 9 })).body, { ok: true, enabled: true, lead: 9 });
+  assert.equal((await him('GET', '/api/tax')).body.items.find((i) => i.key === 'vat').lead, 9, 'الاختيار بيتحفظ');
+  assert.equal((await him('PATCH', '/api/tax/rules/vat', { lead: 400 })).status, 400, 'مدة تنبيه غريبة بترجع خطأ');
+  assert.equal((await him('PATCH', '/api/tax/rules/unknown', { lead: 3 })).status, 400, 'التزام مش معروف');
+  assert.equal((await him('PATCH', '/api/tax/rules/vat', { enabled: false })).body.enabled, false);
+  assert.equal((await him('PATCH', '/api/tax/rules/vat', { enabled: true })).body.enabled, true);
+  // خلصته: بيتقفل، ومابيتكررش، ويرجع تاني لو طلب
+  assert.equal((await him('POST', '/api/tax/done', { key: 'vat', due: vat.due })).body.done, true);
+  assert.equal((await him('GET', '/api/tax')).body.items.find((i) => i.key === 'vat' && i.due === vat.due).done, true, 'بيتقفل بعد ما تعلّمه');
+  assert.equal((await him('POST', '/api/tax/done', { key: 'vat', due: 'مش تاريخ' })).status, 400, 'ميعاد غلط بيترفض');
+  assert.equal((await him('POST', '/api/tax/done', { key: 'vat', due: vat.due, done: false })).body.done, false);
+  assert.equal((await him('GET', '/api/tax')).body.items.find((i) => i.key === 'vat' && i.due === vat.due).done, false, 'ويرجع لو رجّعته');
+  // الرئيسية بتحمل الاتنين، فمفيش طلب زيادة على الموبايل
+  const todayTax = (await him('GET', '/api/today')).body;
+  assert.ok(todayTax.prayer && todayTax.prayer.next, 'الرئيسية فيها الصلاة الجاية');
+  assert.ok(Array.isArray(todayTax.tax.soon) && Array.isArray(todayTax.tax.overdue), 'والرئيسية فيها أقرب الالتزامات');
+  assert.ok(!('tax' in (await her('GET', '/api/today')).body), 'ومدام مابتشوفش الالتزامات في الرئيسية');
+  // الإشعار بيطلع في اليوم اللي قبله بكام يوم بالظبط: نضبط المدة على عدّاد استحقاق حقيقي
+  // ونسأل نفس السؤال اللي الموبايل بيسأله، فالنتيجة متوقعة مهما كان تاريخ النهارده
+  const soonItem = (await him('GET', '/api/tax')).body.items.find((i) => !i.done && i.days >= 1 && i.days <= 30);
+  assert.ok(soonItem, 'فيه استحقاق جاي خلال شهر');
+  await him('PATCH', `/api/tax/rules/${soonItem.key}`, { lead: soonItem.days });
+  const taxDue = (await him('GET', '/api/reminders/due')).body.items;
+  const mine = taxDue.find((i) => i.key === `tax:${soonItem.key}:${soonItem.due}`);
+  assert.ok(mine, 'الإشعار الضريبي بيطلع في اليوم اللي قبله بالمدة اللي اختارها');
+  assert.equal(mine.url, '/#/tax', 'وبيفتح التقويم');
+  assert.ok(mine.body.includes(soonItem.due), 'وفيه الميعاد نفسه');
+  await him('POST', '/api/tax/done', { key: soonItem.key, due: soonItem.due });
+  assert.ok(!(await him('GET', '/api/reminders/due')).body.items.some((i) => i.key === `tax:${soonItem.key}:${soonItem.due}`), 'واللي اتقفل مابيبعتش تنبيه');
+  await him('POST', '/api/tax/done', { key: soonItem.key, due: soonItem.due, done: false });
+  await him('PATCH', `/api/tax/rules/${soonItem.key}`, { lead: 0 });
+  assert.ok(!(await him('GET', '/api/reminders/due')).body.items.some((i) => i.key === `tax:${soonItem.key}:${soonItem.due}`), 'ولما المدة تبقى صفر مابيطلعش غير يوم الميعاد');
+  ok('الإشعار الضريبي: بيطلع في اليوم اللي اختاره، ويفتح التقويم، واللي اتقفل ما بيبعتش');
+
+  ok('الالتزامات الضريبية: قواعد بمصادرها، تنبيه قبلها بكام يوم، وإقفال اللي خلص، وحساب المدام بره');
 
   console.log(`\nall ${n} checks passed`);
 } catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await dlna.close(); await db.drop(); }
