@@ -842,12 +842,8 @@ route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => {
 // ---------- files: the household's papers live in Nextcloud, this app is the front door ----------
 // Same rule as her private screen: someone else's private file is invisible unless they turned sharing on,
 // and nobody but the owner edits or deletes it.
-const FILE_CATS = ['school', 'receipt', 'warranty', 'other'];
-const FILE_MAX = 25 * 1024 * 1024;
 const FILE_COLS = `SELECT f.id, f.household_id, f.owner_id, f.private, f.category, f.title, f.path, f.mime, f.size, f.need_id,
   u.name AS owner, to_char(f.created_at, 'YYYY-MM-DD') AS at FROM files f JOIN users u ON u.id = f.owner_id`;
-const fileRow = (f) => ({ id: f.id, title: f.title, category: f.category, private: !!f.private, owner_id: f.owner_id, owner: f.owner,
-  mime: f.mime, size: num(f.size), need_id: f.need_id, at: f.at });
 const sharedWith = async (ownerId) => (await pref(ownerId, 'share_private')) === '1';
 async function visibleFiles(user) {
   const rows = await all(FILE_COLS + ' WHERE f.household_id=$1 ORDER BY f.created_at DESC, f.id DESC', user.household_id);
@@ -858,14 +854,6 @@ async function visibleFiles(user) {
     if (sharing[f.owner_id]) out.push(f);
   }
   return out;
-}
-async function fileFor(user, id, { write = false } = {}) {
-  const f = await one(FILE_COLS + ' WHERE f.id=$1', Number(id));
-  if (!f || f.household_id !== user.household_id) throw new HttpError(404, 'الملف مش موجود');
-  const mine = f.owner_id === user.id;
-  if (write && !mine && !(user.role === 'owner' && !f.private)) throw new HttpError(403, 'ده ملف حد تاني');
-  if (!write && !mine && f.private && !(await sharedWith(f.owner_id))) throw new HttpError(404, 'الملف مش موجود');
-  return f;
 }
 
 

@@ -1,7 +1,7 @@
 // Megahed's Home - phase 1 client. Plain JS, no build step.
 import { pi } from '/icons.js';   // Phosphor, self-hosted: no CDN, works with no internet
 const $app = document.getElementById('app');
-const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, filesNeed: null, filesCat: null, pushOn: false, drawer: false };
+const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, pushOn: false, drawer: false };
 
 // ---------- theme: follows the phone until a theme is picked by hand, then that choice sticks ----------
 const THEME_KEY = 'mh-theme';
@@ -698,85 +698,11 @@ async function adhkarView() {
   });
 }
 
-async function privateView() {
-  const d = await api('GET', '/api/private');
-  shell('private', `
-  <div class="mnav"><a class="link" href="#/today" style="font-size:14px">‹ الرئيسية</a><b>الخاص</b><span style="width:52px"></span></div>
-  <section class="card"><h2>المشاركة</h2>
-    <label class="switch"><span class="lbl">خلي المدام تشوف اللي هنا<span class="hint">مقفول: محدش يشوفه غيرك. مفتوح: تشوفه بس متقدرش تعدّله.</span></span><input type="checkbox" id="sh" ${d.share_private ? 'checked' : ''}></label>
-  </section>
-  <section class="card"><h2>حاجاتك</h2>
-    ${d.routines.length ? d.routines.map((r) => routineRow(r, { withDays: true })).join('') : '<div class="empty">لسه مفيش حاجة</div>'}
-    <form id="pf" class="f">
-      <div class="f two"><select name="kind"><option value="quran">حفظ</option><option value="medication">دوا</option><option value="wird">ورد</option><option value="other">تاني</option></select><input name="at" type="time" value="21:00"></div>
-      <input name="title" placeholder="اسم الحاجة" required maxlength="120">
-      <input name="detail" placeholder="تفاصيل (اختياري)" maxlength="200">
-      ${dayChips()}
-      <button class="btn alt" type="submit">ضيف في الخاص</button>
-    </form>
-  </section>`);
-  bindTicks($app);
-  document.getElementById('sh').onchange = (e) => act(async () => { await api('PUT', '/api/prefs', { key: 'share_private', value: e.target.checked }); toast(e.target.checked ? 'الظاهر للمدام اتفعّل' : 'بقى خاص بيك'); });
-  const pf = document.getElementById('pf'); wireDays(pf);
-  pf.onsubmit = (e) => { e.preventDefault(); const f = new FormData(pf); act(async () => {
-    await api('POST', '/api/routines', { kind: f.get('kind'), title: f.get('title'), detail: f.get('detail'), days: pickedDays(pf), at: f.get('at') || null, private: true });
-    render(); }); };
-}
 
 // ---------- files: the household's papers, listed here and kept in Nextcloud ----------
 const FILE_CAT_AR = { school: 'مدرسة', receipt: 'فواتير', warranty: 'ضمانات', other: 'تاني' };
 const fileSize = (n) => (n >= 1048576 ? `${nf.format(Math.round((n / 1048576) * 10) / 10)} ميجا` : n >= 1024 ? `${nf.format(Math.round(n / 1024))} ك` : `${nf.format(n)} بايت`);
 
-async function filesView() {
-  const q = new URLSearchParams();
-  if (state.filesNeed) q.set('need', String(state.filesNeed));
-  if (state.filesCat) q.set('category', state.filesCat);
-  const d = await api('GET', '/api/files' + (q.toString() ? `?${q}` : ''));
-  const cat = d.category || 'all';
-  const chips = [['all', 'الكل'], ...Object.entries(FILE_CAT_AR)];
-  shell('files', `
-  <div class="mnav"><a class="link" href="#/today" style="font-size:14px">‹ الرئيسية</a><b>الملفات</b><span style="width:52px"></span></div>
-  ${d.need ? `<div class="sub" style="text-align:center;margin:2px 0 10px">ورق «${esc(d.need.title)}» · <a class="link" id="allfiles">كل الملفات</a></div>` : ''}
-  <div class="seg chips">${chips.map(([k, l]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-  ${d.ready ? `<section class="card"><h2>ارفع ملف</h2>
-    <form id="uf" class="f">
-      <div class="pick"><input type="file" id="ufile" required><label class="btn ghost sm" for="ufile">اختار ملف</label><span class="picked" id="ufname">مفيش ملف مختار</span></div>
-      <input name="title" placeholder="اسم الملف (اختياري)" maxlength="120">
-      <div class="f two"><select name="category">${Object.entries(FILE_CAT_AR).map(([k, l]) => `<option value="${k}" ${(cat === k ? 'selected' : '')}>${l}</option>`).join('')}</select>
-        <label class="switch"><span class="lbl">خاص بيا</span><input type="checkbox" name="private"></label></div>
-      <button class="btn" type="submit">ارفع</button>
-    </form>
-    <div class="sub" style="margin-top:10px">لحد ${nf.format(d.max_mb)} ميجا للملف. «خاص بيا» يعني مش باين لحد غيرك، وزي شاشة «الخاص» بالظبط.</div>
-  </section>` : `<section class="card"><h2>نكلاود لسه مش متوصل</h2>
-    <div class="sub">الملفات بتتخزن في نكلاود على السيرفر بتاعك. أول ما تشغّله، الشاشة دي هتشتغل لوحدها.</div>
-    <div class="sub" dir="ltr" style="margin-top:10px;font-family:ui-monospace,monospace;font-size:12px;word-break:break-all">cd /opt/megaheds-nextcloud && sudo docker compose up -d</div></section>`}
-  <section class="card"><h2>الملفات (${nf.format(d.items.length)})</h2>
-    ${d.items.length ? d.items.map((f) => `<div class="row" data-fid="${f.id}"><div><div class="t">${esc(f.title)} ${f.private ? '<span class="pill">خاص</span>' : ''}</div>
-      <div class="m">${FILE_CAT_AR[f.category] || ''} · ${fileSize(f.size)} · ${esc(f.owner)} · ${esc(f.at)}</div></div>
-      <div class="acts"><a class="link" href="/api/files/${f.id}/open" target="_blank" rel="noopener">افتح</a>${f.owner_id === state.me.id || (state.me.role === 'owner' && !f.private) ? `<button class="link" data-fa="del" style="color:var(--red)">مسح</button>` : ''}</div></div>`).join('') : '<div class="empty">مفيش ملفات هنا لسه</div>'}
-  </section>`);
-  $app.querySelectorAll('.seg [data-c]').forEach((b) => { b.onclick = () => { state.filesCat = b.dataset.c === 'all' ? null : b.dataset.c; render(); }; });
-  const allBtn = document.getElementById('allfiles'); if (allBtn) allBtn.onclick = () => { state.filesNeed = null; render(); };
-  const uf = document.getElementById('uf');
-  const ufile = document.getElementById('ufile');
-  if (ufile) ufile.onchange = () => { const n = document.getElementById('ufname'); if (n) n.textContent = ufile.files[0] ? ufile.files[0].name : 'مفيش ملف مختار'; };
-  if (uf) uf.onsubmit = (e) => {
-    e.preventDefault(); const f = new FormData(uf); const file = document.getElementById('ufile').files[0];
-    if (!file) return toast('اختار ملف الأول');
-    act(async () => {
-      const p = new URLSearchParams({ category: f.get('category') || 'other', title: String(f.get('title') || file.name).slice(0, 120), name: file.name, private: f.get('private') ? '1' : '0' });
-      if (state.filesNeed) p.set('need', String(state.filesNeed));
-      const r = await fetch('/api/files?' + p, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, credentials: 'same-origin' });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'الرفع فشل');
-      toast('اترفع'); render();
-    });
-  };
-  $app.querySelectorAll('[data-fid] [data-fa="del"]').forEach((b) => b.onclick = () => {
-    const id = b.closest('[data-fid]').dataset.fid; const f = d.items.find((x) => String(x.id) === id);
-    if (confirm(`تمسح «${f.title}»؟`)) act(async () => { await api('DELETE', `/api/files/${id}`); render(); });
-  });
-}
 
 // ---------- account: your identity, her invite, the backup, signing out ----------
 async function accountView() {

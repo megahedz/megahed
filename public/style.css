@@ -41,7 +41,7 @@
   --tabs-gap:16px;
   --fab:62px;
   /* everything the floating bar and the floating chat button cover, so no list ends under them */
-  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + var(--fab) + 26px + env(safe-area-inset-bottom));
+  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + var(--fab) + 52px + env(safe-area-inset-bottom));
   --font:"Noto Sans Arabic","SF Arabic","Geeza Pro","Segoe UI",Tahoma,system-ui,sans-serif;
 }
 :root[data-theme=dark]{
@@ -132,6 +132,7 @@ header.top .who-link:hover{background:var(--accent-soft)}
 header.top .who .link{font-size:13px;padding:6px;min-height:0;font-weight:700;display:inline-flex;align-items:center;gap:4px;color:var(--ink2)}
 
 main{flex:1;padding:8px 16px var(--bottom-room);animation:viewIn .24s var(--ease) both}
+main>:last-child{margin-bottom:14px}
 
 /* ---------- glass cards ---------- */
 .card{
