@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -42,7 +43,17 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        web.setWebViewClient(new WebViewClient());
+        // the session lives in a cookie: keep it, and write it to disk so signing in survives the app
+        // being closed, not just backgrounded
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(web, false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) {
+                super.onPageFinished(v, url);
+                CookieManager.getInstance().flush();
+            }
+        });
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(), "MHLocation");
         web.addJavascriptInterface(new Token(), "MHToken");
@@ -81,6 +92,11 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         String url = intent == null ? null : intent.getStringExtra("url");
         if (url != null && !url.isEmpty() && web != null) web.loadUrl(base + url);
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
     }
 
     @Override public void onBackPressed() {

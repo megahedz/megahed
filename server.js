@@ -54,7 +54,14 @@ function readToken(tok) {
   if (Number(p[1]) < Date.now()) return null; return Number(p[0]);
 }
 function cookie(req, name) { const m = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(name + '=')); return m ? decodeURIComponent(m.slice(name.length + 1)) : ''; }
-const setSession = (res, uid) => res.setHeader('Set-Cookie', `mh=${makeToken(uid)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${90 * 86400}${SECURE ? '; Secure' : ''}`);
+// The session cookie has to be usable on the address the app is really served from. At home that
+// address is plain http on the LAN, and a cookie marked Secure there is thrown away by the browser:
+// the login succeeds on the server, then every request after it is anonymous and the form says
+// "سجّل دخول" as if the password were wrong. Secure only when the request truly came over https.
+const overHttps = (req) => Boolean(req.socket && req.socket.encrypted)
+  || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https';
+const setSession = (req, res, uid) => res.setHeader('Set-Cookie',
+  `mh=${makeToken(uid)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${90 * 86400}${overHttps(req) ? '; Secure' : ''}`);
 
 // same-origin check for writes: the Origin header must be this host, the configured public origin,
 // or the host a trusted proxy forwarded (a proxy that rewrites Host still sends X-Forwarded-Host)
@@ -104,7 +111,7 @@ const route = (method, pattern, opts, fn) => routes.push({ method, re: new RegEx
 
 route('GET', '/api/status', { auth: false }, async () => ({ needs_setup: (await one('SELECT count(*)::int AS c FROM users')).c === 0 }));
 
-route('POST', '/api/setup', { auth: false }, async ({ body, res, ip }) => {
+route('POST', '/api/setup', { auth: false }, async ({ req, body, res, ip }) => {
   if ((await one('SELECT count(*)::int AS c FROM users')).c > 0) throw new HttpError(403, 'التسجيل الأول اتعمل خلاص');
   throttle('setup:' + ip);
   const given = Buffer.from(String(body.code || '')); const want = Buffer.from(SETUP_CODE);
@@ -116,10 +123,10 @@ route('POST', '/api/setup', { auth: false }, async ({ body, res, ip }) => {
     const u = await t.one('INSERT INTO users (household_id,email,name,pass,role) VALUES ($1,$2,$3,$4,$5) RETURNING id', h.id, email, name, hashPass(pw), 'owner');
     return u.id;
   });
-  setSession(res, uid); return { ok: true };
+  setSession(req, res, uid); return { ok: true };
 });
 
-route('POST', '/api/register', { auth: false }, async ({ body, res, ip }) => {
+route('POST', '/api/register', { auth: false }, async ({ req, body, res, ip }) => {
   throttle('reg:' + ip);
   const inv = await one('SELECT * FROM invites WHERE code=$1 AND used_by IS NULL AND expires_at > now()', String(body.invite || '').trim().toUpperCase());
   if (!inv) { noteFail('reg:' + ip); throw new HttpError(403, 'كود الدعوة غلط أو اتستخدم أو انتهى'); }
@@ -131,14 +138,14 @@ route('POST', '/api/register', { auth: false }, async ({ body, res, ip }) => {
     await t.q('UPDATE invites SET used_by=$1 WHERE code=$2', u.id, inv.code);
     return u.id;
   });
-  setSession(res, uid); return { ok: true };
+  setSession(req, res, uid); return { ok: true };
 });
 
-route('POST', '/api/login', { auth: false }, async ({ body, res, ip }) => {
+route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
   const email = String(body.email || '').trim().toLowerCase(); const key = `login:${ip}:${email}`; throttle(key);
   const u = await one('SELECT * FROM users WHERE email=$1', email);
   if (!u || !checkPass(String(body.password || ''), u.pass)) { noteFail(key); throw new HttpError(401, 'الإيميل أو الباسورد غلط'); }
-  setSession(res, u.id); return { ok: true };
+  setSession(req, res, u.id); return { ok: true };
 });
 route('POST', '/api/logout', { auth: false }, ({ res }) => { res.setHeader('Set-Cookie', 'mh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return { ok: true }; });
 route('GET', '/api/me', {}, async ({ user }) => ({ id: user.id, name: user.name, role: user.role, members: await all('SELECT id,name,role FROM users WHERE household_id=$1', user.household_id), month: thisMonth() }));
