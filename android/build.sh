@@ -26,10 +26,11 @@ SHA=$(git rev-parse --short HEAD 2>/dev/null || echo nogit)
 CODE=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 APK="megaheds-home-$SHA.apk"
 mkdir -p app/src/main/java/eg/megahed/home
-cat > app/src/main/java/eg/megahed/home/Build.java <<JAVA
+cat > app/src/main/java/eg/megahed/home/BuildInfo.java <<JAVA
 package eg.megahed.home;
 // written by build.sh: which build this is, so a screenshot says it out loud
-final class Build { static final String ID = "$SHA"; static final int CODE = $CODE; }
+// (not called Build: that name belongs to android.os.Build, whose ID is the phone, not us)
+final class BuildInfo { static final String ID = "$SHA"; static final int CODE = $CODE; }
 JAVA
 
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
@@ -42,7 +43,16 @@ echo "1/6 resources"
 
 echo "2/6 java"
 find app/src/main/java "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
-javac -source 11 -target 11 -encoding UTF-8 -classpath "$PLATFORM" -d "$OUT/classes" @"$OUT/sources.txt" 2>&1 | grep -v 'bootstrap class path' || true
+if ! javac -source 11 -target 11 -encoding UTF-8 -classpath "$PLATFORM" -d "$OUT/classes" @"$OUT/sources.txt" > "$OUT/javac.log" 2>&1; then
+  cat "$OUT/javac.log"
+  echo "الكومبايل فشل — مفيش APK"
+  exit 1
+fi
+grep -v 'bootstrap class path' "$OUT/javac.log" || true
+# كل كلاس لازم يكون اتبني، وإلا يبقى فيه ملف اتسقط في السكات
+for c in MainActivity ReminderService LocationService Shell Crash Prefs BootReceiver BuildInfo; do
+  [ -f "$OUT/classes/eg/megahed/home/$c.class" ] || { echo "ناقص كلاس: $c"; exit 1; }
+done
 
 echo "3/6 dex"
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"

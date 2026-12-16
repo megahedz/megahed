@@ -11,6 +11,7 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.content.pm.ServiceInfo;
 import android.os.IBinder;
 
 /**
@@ -37,7 +38,13 @@ public class LocationService extends Service implements LocationListener {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
         }
-        startForeground(NOTIFICATION_ID, notification());
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            else startForeground(NOTIFICATION_ID, notification());
+        } catch (Throwable t) {
+            stopSelf();
+            return;
+        }
         lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         try {
             if (lm != null && lm.isProviderEnabled(LocationManager.GPS_PROVIDER))

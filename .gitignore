@@ -6,4 +6,4 @@ data/
 .env
 android/build/
 android/keys/
-android/app/src/main/java/eg/megahed/home/Build.java
+android/app/src/main/java/eg/megahed/home/BuildInfo.java

@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
+import android.content.pm.ServiceInfo;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -45,7 +46,15 @@ public class ReminderService extends Service {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
         }
-        startForeground(FOREGROUND_ID, quiet());
+        // Android 14 refuses a foreground service that does not name its type, and a throw here
+        // would take the whole app down the moment the page hands over its token
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(FOREGROUND_ID, quiet(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(FOREGROUND_ID, quiet());
+        } catch (Throwable t) {
+            stopSelf();                       // no reminders rather than a dead app
+            return;
+        }
         handler = new Handler(Looper.getMainLooper());
         handler.post(tick);
     }

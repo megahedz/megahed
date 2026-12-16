@@ -43,10 +43,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Crash.install(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#f4f2fb"));
 
-        web = new WebView(this);
+        web = new WebView(this);   // the only view that must exist before anything else
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -107,7 +108,7 @@ public class MainActivity extends Activity {
 
         // the build id stays on screen, so any screenshot says which version is running
         build = new TextView(this);
-        build.setText("shell " + Build.ID);
+        build.setText("shell " + BuildInfo.ID);
         build.setTextColor(Color.parseColor("#8a879b"));
         build.setTextSize(10f);
         build.setPadding(0, 0, 0, 10);
@@ -121,7 +122,14 @@ public class MainActivity extends Activity {
         log.setTextSize(10f);
         log.setPadding(14, 34, 14, 14);
         log.setBackgroundColor(Color.parseColor("#f2f2f8"));
-        log.setText("shell " + Build.ID + "  (دوس هنا تخفيه)\n");
+        log.setText("shell " + BuildInfo.ID + "  (دوس هنا تخفيه)\n");
+        // what the last run said, and why it died if it died, before anything from this run
+        String crash = Prefs.of(this).getString("crash", "");
+        String previous = Prefs.of(this).getString("log", "");
+        if (!crash.isEmpty()) {
+            log.append("=== وقع آخر مرة ===\n" + crash + "\n=== آخر اللوج ===\n");
+            Prefs.of(this).edit().remove("crash").apply();
+        } else if (!previous.isEmpty()) log.append("=== آخر مرة ===\n" + previous + "\n=== المرة دي ===\n");
         ScrollView scroller = new ScrollView(this);
         scroller.setBackgroundColor(Color.parseColor("#f2f2f8"));
         scroller.addView(log, new FrameLayout.LayoutParams(-1, -2));
@@ -158,14 +166,15 @@ public class MainActivity extends Activity {
             final String token = Prefs.of(this).getString("token", "");
             say("token: " + (token.isEmpty() ? "none" : "present") + " | remembered: " + (remembered.isEmpty() ? "none" : remembered));
             runOnUiThread(() -> {
-                if (token.isEmpty()) { open(p + start + sep + "shell=" + Build.ID); return; }
+                if (token.isEmpty()) { open(p + start + sep + "shell=" + BuildInfo.ID); return; }
                 // hand the phone's own credential to the server; it sets the session and sends us to the app
                 base = originOf(p);
                 tried = p + "/auth/device";
                 status.setVisibility(View.VISIBLE);
                 ui.postDelayed(() -> { if (!loaded && !isFinishing()) diagnose(); }, 9000);
                 say("post token -> " + tried);
-                web.postUrl(p + "/auth/device", ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                try { web.postUrl(p + "/auth/device", ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                catch (Throwable t) { say("postUrl threw: " + t); open(p + start + sep + "shell=" + BuildInfo.ID); }
             });
         }).start();
     }
@@ -189,7 +198,7 @@ public class MainActivity extends Activity {
         Prefs.of(this).edit().putString("base", base).apply();
         tried = url;
         loaded = false;
-        status.setText("بيفتح… " + Build.ID);
+        status.setText("بيفتح… " + BuildInfo.ID);
         status.setVisibility(View.VISIBLE);
         // the watchdog: if the page never finishes, say what was tried and what came back
         ui.postDelayed(() -> { if (!loaded && !isFinishing()) diagnose(); }, 9000);
@@ -207,7 +216,7 @@ public class MainActivity extends Activity {
                 if (loaded || isFinishing()) return;
                 status.setVisibility(View.VISIBLE);
                 web.setVisibility(View.INVISIBLE);
-                status.setText("الصفحة مفتحتش\nshell " + Build.ID
+                status.setText("الصفحة مفتحتش\nshell " + BuildInfo.ID
                     + "\nبجرب: " + tried
                     + "\nعنوان الشبكة: " + (lan == -1 ? "مفيش رد" : "رد " + lan)
                     + "\nتيلسكيل: " + (out == -1 ? "مفيش رد" : "رد " + out)
@@ -221,7 +230,9 @@ public class MainActivity extends Activity {
         if (Looper.myLooper() != Looper.getMainLooper()) { ui.post(() -> say(line)); return; }   // views are main-thread only
         if (log == null) return;
         log.append(line + "\n");
-        if (log.getText().length() > 4000) log.setText(log.getText().subSequence(log.getText().length() - 3000, log.getText().length()));
+        String all = log.getText().toString();
+        if (all.length() > 6000) all = all.substring(all.length() - 5000);
+        Prefs.of(this).edit().putString("log", all).apply();
     }
 
     /** says out loud what went wrong, instead of leaving a white screen */
@@ -249,8 +260,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 SharedPreferences p = Prefs.of(MainActivity.this);
                 p.edit().putString("token", t).putString("base", base).apply();
-                Intent s = new Intent(MainActivity.this, ReminderService.class);
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
+                try {
+                    Intent s = new Intent(MainActivity.this, ReminderService.class);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
+                } catch (Throwable err) { say("reminder service refused: " + err); }
             });
         }
     }
@@ -269,8 +282,10 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
                     return;
                 }
-                Intent i = new Intent(MainActivity.this, LocationService.class);
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                try {
+                    Intent i = new Intent(MainActivity.this, LocationService.class);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                } catch (Throwable t) { say("location service refused: " + t); }
             });
         }
 

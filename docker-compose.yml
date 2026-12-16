@@ -42,5 +42,15 @@ services:
       retries: 12
       start_period: 10s
 
+  # سيرفر ملفات الـ APK: على الشبكة المحلية بس، مش على تيلسكيل ومش على 443
+  apk:
+    image: python:3-alpine
+    restart: unless-stopped
+    command: python3 -m http.server 80 --directory /apk
+    ports:
+      - "${APK_BIND:-192.168.100.8}:${APK_PORT:-8091}:80"
+    volumes:
+      - ./android/build:/apk:ro
+
 volumes:
   db:
