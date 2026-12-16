@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Megahed\'s Home</string>
+  <string name="loc_channel">مشاركة الموقع</string>
+  <string name="loc_title">مشاركة الموقع شغالة</string>
+  <string name="loc_text">موقعك بيتبعت للبيت طول ما المشاركة شغالة</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https everywhere, except the one plain-http address of his own server on the home network -->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false" />
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">192.168.100.8</domain>
+  </domain-config>
+</network-security-config>
