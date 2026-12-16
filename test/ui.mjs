@@ -275,6 +275,39 @@ try {
   await shot(him, '37-deeplink-cold');
   console.log('ok the same link works when the app was not open at all');
 
+
+  // الشريط بيعوم بعيد عن الحرف، وزرار الشات لوحده فوقه، ومفيش حاجة من المحتوى مستخبية وراهم
+  const geom = () => him.evaluate(() => {
+    const n = document.querySelector('nav.tabs').getBoundingClientRect();
+    const f = document.querySelector('.fab'); const fr = f && f.getBoundingClientRect();
+    return { navTop: n.top, navBottom: n.bottom, vh: window.innerHeight, tabs: document.querySelectorAll('nav.tabs a').length,
+      fabs: document.querySelectorAll('.fab').length, fab: fr && { top: fr.top, bottom: fr.bottom, left: fr.left, right: fr.right } };
+  });
+  const atBottom = () => him.evaluate(() => {
+    window.scrollTo(0, document.body.scrollHeight);
+    const n = document.querySelector('nav.tabs').getBoundingClientRect();
+    const f = document.querySelector('.fab'); const fr = f && f.getBoundingClientRect();
+    const kids = [...document.querySelectorAll('main > *')]; const last = kids[kids.length - 1].getBoundingClientRect();
+    return { lastBottom: last.bottom, navTop: n.top, fabTop: fr ? fr.top : 1e9,
+      covered: last.bottom > n.top - 4 || (fr ? last.bottom > fr.top + 4 : false) };
+  });
+  await nav(him, '#/today'); await sleep(450);
+  let g = await geom();
+  assert.ok(g.navBottom <= g.vh - 8, 'the bar floats clear of the bottom edge');
+  assert.equal(g.fabs, 1, 'the chat is a floating button of its own');
+  assert.ok(g.fab.bottom <= g.navTop - 4, 'the chat button sits above the bar, not on it');
+  for (const tab of ['today', 'habits', 'wants', 'media', 'money']) {
+    await nav(him, '#/' + tab); await sleep(550);
+    const b = await atBottom();
+    assert.ok(!b.covered, `${tab}: nothing at the end of the page hides behind the bar or the chat button`);
+    await shot(him, `39-bottom-${tab}`, false);
+  }
+  await nav(him, '#/chat'); await sleep(500);
+  g = await geom();
+  assert.equal(g.fabs, 0, 'on the chat itself the floating button steps aside');
+  await shot(him, '40-chat-float', false);
+  console.log('ok the bar floats, the chat button floats above it, and no page ends under them');
+
   // dark theme by hand, on his phone, and it must stick across a reload
   await click(him, '#theme'); await sleep(450);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the switch turns the theme dark');
@@ -291,6 +324,11 @@ try {
   await nav(him, '#/money'); await sleep(600); await shot(him, '27-month-dark');
   await click(him, '#editsal'); await sleep(400); await shot(him, '30-sheet-month-dark', false); await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(400);
   await nav(him, '#/media'); await sleep(700); await shot(him, '32-media-dark');
+  for (const tab of ['today', 'habits']) {
+    await nav(him, '#/' + tab); await sleep(550);
+    const b = await atBottom(); assert.ok(!b.covered, `dark ${tab}: nothing hides behind the floating bar`);
+    await shot(him, `39b-bottom-${tab}-dark`, false);
+  }
   await nav(him, '#/money'); await sleep(400);
   await tap('/#/adhkar?part=morning'); await sleep(500); await shot(him, '38-tap-adhkar-dark');
   console.log('ok dark theme by hand, sticks across a reload');

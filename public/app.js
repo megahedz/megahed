@@ -73,12 +73,14 @@ const ICON = {
   media: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>',
 };
 function shell(active, inner, { wide } = {}) {
-  // الرئيسية sits in the middle of the bar; the chat moved to the header, because six equal slots
-  // can never have a true middle one
+  // الرئيسية sits in the middle of the bar, and the bar keeps five slots for both of them, because a
+  // lifted middle tab only looks right with two either side. The chat is its own floating button.
   const tabs = [['media', 'الميديا'], ['habits', 'المواعيد'], ['today', 'الرئيسية'], ['wants', 'الاحتياجات'],
-    ...(state.me.role === 'owner' ? [['money', 'شهري']] : [['chat', 'الشات']])];
-  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who"><a href="#/chat" class="who-link chatlink" aria-label="الشات" title="الشات">${ICON.chat}</a><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
-  <main>${inner}</main>
+    ...(state.me.role === 'owner' ? [['money', 'شهري']] : [['files', 'الملفات']])];
+  // on the chat itself the button would sit on top of the composer, so it steps aside there
+  const fab = active === 'chat' ? '' : `<a href="#/chat" class="fab" aria-label="الشات" title="الشات">${ICON.chat}</a>`;
+  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who"><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
+  <main>${inner}</main>${fab}
   <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}${k === 'today' ? ' mid' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>`;
   document.getElementById('theme').onclick = cycleTheme;
 }

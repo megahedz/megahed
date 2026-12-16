@@ -4,10 +4,15 @@
   --page-top:#fbfaff;
   --glow-1:rgba(124,108,245,.20);
   --glow-2:rgba(96,165,250,.14);
-  --glass:rgba(255,255,255,.66);
-  --glass-strong:rgba(255,255,255,.82);
-  --glass-line:rgba(255,255,255,.75);
-  --card:rgba(255,255,255,.72);
+  --glass:rgba(255,255,255,.55);
+  --glass-strong:rgba(255,255,255,.70);
+  --glass-line:rgba(255,255,255,.62);
+  --card:rgba(255,255,255,.58);
+  --sheen:linear-gradient(168deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.12) 46%,rgba(255,255,255,.26) 100%);
+  --edge:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -1px 0 rgba(255,255,255,.28),0 1px 1px rgba(30,25,60,.03),0 16px 34px -22px rgba(30,25,60,.42),0 3px 10px -8px rgba(30,25,60,.22);
+  --orb-1:rgba(124,108,245,.50);
+  --orb-2:rgba(96,165,250,.40);
+  --orb-3:rgba(236,132,214,.28);
   --field:rgba(255,255,255,.9);
   --ink:#17161f;
   --ink2:#6b6880;
@@ -32,6 +37,10 @@
   --sh2:0 10px 24px -14px rgba(76,60,200,.55),0 2px 6px -3px rgba(76,60,200,.3);
   --ease:cubic-bezier(.2,.7,.2,1);
   --tabs:64px;
+  --tabs-gap:14px;
+  --fab:54px;
+  /* everything the floating bar and the floating chat button cover, so no list ends under them */
+  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + var(--fab) + 26px + env(safe-area-inset-bottom));
   --font:"Noto Sans Arabic","SF Arabic","Geeza Pro","Segoe UI",Tahoma,system-ui,sans-serif;
 }
 :root[data-theme=dark]{
@@ -40,10 +49,15 @@
   --page-top:#15131f;
   --glow-1:rgba(124,108,245,.22);
   --glow-2:rgba(56,189,248,.10);
-  --glass:rgba(30,28,42,.62);
-  --glass-strong:rgba(30,28,42,.82);
-  --glass-line:rgba(255,255,255,.08);
-  --card:rgba(31,29,44,.66);
+  --glass:rgba(34,31,48,.58);
+  --glass-strong:rgba(30,28,42,.76);
+  --glass-line:rgba(255,255,255,.10);
+  --card:rgba(33,31,47,.60);
+  --sheen:linear-gradient(168deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.015) 46%,rgba(255,255,255,.05) 100%);
+  --edge:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.28),0 1px 1px rgba(0,0,0,.3),0 18px 40px -24px rgba(0,0,0,.9),0 3px 10px -8px rgba(0,0,0,.6);
+  --orb-1:rgba(124,108,245,.34);
+  --orb-2:rgba(56,189,248,.20);
+  --orb-3:rgba(236,132,214,.16);
   --field:rgba(255,255,255,.05);
   --ink:#f0eef8;
   --ink2:#a09cb5;
@@ -80,6 +94,14 @@ body{
   text-rendering:optimizeLegibility;
   min-height:100vh;
 }
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(52% 34% at 16% 6%,var(--orb-1) 0%,transparent 74%),
+    radial-gradient(46% 30% at 88% 2%,var(--orb-2) 0%,transparent 72%),
+    radial-gradient(58% 38% at 78% 88%,var(--orb-3) 0%,transparent 76%),
+    radial-gradient(48% 32% at 6% 74%,var(--orb-2) 0%,transparent 78%);
+}
 button,input,select,textarea{font:inherit;color:inherit}
 #app{max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
 
@@ -89,8 +111,9 @@ header.top{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:12px 18px 10px;padding-top:max(12px,env(safe-area-inset-top));
   background:var(--glass-strong);
-  backdrop-filter:blur(22px) saturate(1.6);-webkit-backdrop-filter:blur(22px) saturate(1.6);
+  backdrop-filter:blur(26px) saturate(1.9);-webkit-backdrop-filter:blur(26px) saturate(1.9);
   border-bottom:1px solid var(--glass-line);
+  box-shadow:inset 0 -1px 0 rgba(255,255,255,.18),0 10px 30px -26px rgba(30,25,60,.5);
 }
 header.top h1{
   font-size:17px;margin:0;color:var(--ink);font-weight:800;letter-spacing:-.01em;
@@ -106,15 +129,16 @@ header.top .who-link{color:var(--ink);text-decoration:none;font-weight:700;paddi
 header.top .who-link:hover{background:var(--accent-soft)}
 header.top .who .link{font-size:13px;padding:6px;min-height:0;font-weight:700;display:inline-flex;align-items:center;gap:4px;color:var(--ink2)}
 
-main{flex:1;padding:8px 16px calc(var(--tabs) + 40px);animation:viewIn .24s var(--ease) both}
+main{flex:1;padding:8px 16px var(--bottom-room);animation:viewIn .24s var(--ease) both}
 
 /* ---------- glass cards ---------- */
 .card{
   background:var(--card);
+  background-image:var(--sheen);
   border:1px solid var(--glass-line);
   border-radius:var(--r);
-  padding:18px;margin:14px 0;box-shadow:var(--sh1);
-  backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+  padding:18px;margin:14px 0;box-shadow:var(--edge);
+  backdrop-filter:blur(22px) saturate(1.75);-webkit-backdrop-filter:blur(22px) saturate(1.75);
   animation:cardIn .32s var(--ease) both;
 }
 main>.card:nth-child(1){animation-delay:.02s}
@@ -236,15 +260,16 @@ input:focus,select:focus,textarea:focus{
 
 /* ---------- tabs ---------- */
 nav.tabs{
-  position:fixed;bottom:0;inset-inline:0;max-width:560px;margin:0 auto;z-index:30;height:var(--tabs);
+  position:fixed;bottom:calc(var(--tabs-gap) + env(safe-area-inset-bottom));
+  inset-inline:14px;max-width:532px;margin:0 auto;z-index:30;height:var(--tabs);
   background:var(--glass-strong);
-  backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);
-  border-top:1px solid var(--glass-line);display:flex;
-  padding-bottom:env(safe-area-inset-bottom);
-  box-shadow:0 -10px 30px -24px rgba(30,25,60,.6);
+  background-image:var(--sheen);
+  backdrop-filter:blur(28px) saturate(1.9);-webkit-backdrop-filter:blur(28px) saturate(1.9);
+  border:1px solid var(--glass-line);border-radius:24px;display:flex;
+  padding:0 6px;box-shadow:var(--edge);
 }
 nav.tabs a{
-  position:relative;flex:1;text-align:center;padding:9px 2px 8px;font-size:12px;color:var(--ink2);
+  position:relative;flex:1;text-align:center;padding:9px 2px 9px;font-size:12px;color:var(--ink2);
   text-decoration:none;min-height:56px;display:flex;flex-direction:column;align-items:center;gap:3px;
   transition:color .18s var(--ease);font-weight:600;
 }
@@ -261,8 +286,24 @@ nav.tabs a.on::before{opacity:1;transform:scale(1)}
 nav.tabs a.on svg{transform:translateY(-1px)}
 nav.tabs a svg,nav.tabs a span{position:relative}
 
+/* ---------- the floating chat button ---------- */
+.fab{
+  position:fixed;z-index:32;bottom:calc(var(--tabs) + var(--tabs-gap) + 18px + env(safe-area-inset-bottom));
+  inset-inline-end:18px;width:var(--fab);height:var(--fab);border-radius:50%;
+  display:grid;place-items:center;text-decoration:none;
+  background:linear-gradient(160deg,var(--accent-2),var(--accent));color:var(--on-accent);
+  border:1px solid color-mix(in srgb,var(--on-accent) 26%,transparent);
+  box-shadow:0 16px 30px -14px rgba(76,60,200,.9),0 4px 10px -4px rgba(20,16,40,.4),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:transform .16s var(--ease),box-shadow .2s var(--ease),filter .18s var(--ease);
+  animation:fabIn .34s var(--ease) both;
+}
+.fab svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fab:hover{filter:brightness(1.06)}
+.fab:active{transform:scale(.94)}
+@keyframes fabIn{from{opacity:0;transform:translateY(10px) scale(.9)}to{opacity:1;transform:none}}
+
 /* ---------- chat ---------- */
-.chat{display:flex;flex-direction:column;gap:8px;padding:8px 0 calc(var(--tabs) + 88px)}
+.chat{display:flex;flex-direction:column;gap:8px;padding:8px 0 calc(var(--tabs) + var(--tabs-gap) + 108px + env(safe-area-inset-bottom))}
 .msg{
   max-width:82%;padding:10px 14px;border-radius:18px;background:var(--card);border:1px solid var(--glass-line);
   align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:var(--sh1);
@@ -274,11 +315,13 @@ nav.tabs a svg,nav.tabs a span{position:relative}
 .msg .about{font-size:12px;color:var(--gold);display:block;margin-bottom:2px}
 .msg time{display:block;font-size:11px;color:var(--ink2);opacity:.8;margin-top:3px}
 .composer{
-  position:fixed;bottom:var(--tabs);inset-inline:0;max-width:560px;margin:0 auto;z-index:25;
-  background:var(--glass-strong);
-  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
-  padding:10px 12px calc(10px + env(safe-area-inset-bottom));
-  display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--glass-line);flex-wrap:wrap;
+  position:fixed;bottom:calc(var(--tabs) + var(--tabs-gap) + env(safe-area-inset-bottom));
+  inset-inline:14px;max-width:532px;margin:0 auto;z-index:25;
+  background:var(--glass-strong);background-image:var(--sheen);
+  backdrop-filter:blur(26px) saturate(1.8);-webkit-backdrop-filter:blur(26px) saturate(1.8);
+  padding:10px 12px;border:1px solid var(--glass-line);border-radius:22px;
+  box-shadow:var(--edge);
+  display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;
 }
 .composer .tag{width:100%;font-size:13px;color:var(--gold);font-weight:600}
 .composer input{flex:1;min-height:46px}
@@ -296,7 +339,7 @@ nav.tabs a svg,nav.tabs a span{position:relative}
 
 /* ---------- toast ---------- */
 #toast{
-  position:fixed;bottom:calc(var(--tabs) + 22px);inset-inline:0;margin:auto;width:max-content;max-width:90%;
+  position:fixed;bottom:calc(var(--tabs) + var(--tabs-gap) + var(--fab) + 30px + env(safe-area-inset-bottom));inset-inline:0;margin:auto;width:max-content;max-width:90%;
   background:var(--toast-bg);color:var(--toast-ink);padding:10px 18px;border-radius:99px;font-size:14px;font-weight:600;
   opacity:0;transform:translateY(8px);transition:opacity .22s var(--ease),transform .22s var(--ease);
   pointer-events:none;z-index:40;box-shadow:0 14px 34px -16px rgba(20,16,40,.7);
@@ -372,8 +415,8 @@ nav.tabs a.mid::before{display:none}
 nav.tabs a.mid svg{
   width:26px;height:26px;padding:11px;box-sizing:content-box;border-radius:50%;
   background:linear-gradient(160deg,var(--accent-2),var(--accent));color:var(--on-accent);
-  border:3px solid var(--page);
-  box-shadow:0 10px 22px -10px rgba(76,60,200,.85),0 2px 6px -2px rgba(76,60,200,.45);
+  border:3px solid var(--page-top);
+  box-shadow:0 12px 24px -10px rgba(76,60,200,.8),0 3px 8px -3px rgba(20,16,40,.35),inset 0 1px 0 rgba(255,255,255,.35);
 }
 nav.tabs a.mid span{font-weight:800;margin-top:1px}
 
@@ -382,7 +425,6 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .quick a{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:var(--r-sm);background:var(--field);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:13px;font-weight:600}
 .quick .qi{display:block;line-height:0}
 .quick .qi svg{width:22px;height:22px;stroke:var(--accent-deep);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.chatlink svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
 
 /* ---------- المواعيد ---------- */
 .appt{padding:10px 0;border-top:1px solid var(--line2)}
