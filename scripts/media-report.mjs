@@ -40,3 +40,20 @@ for (const r of rows) {
   console.log(r.path.padEnd(46), String(r.files).padStart(7), size(r.bytes).padStart(10), '  ' + r.newest);
 }
 console.log('\nالإجمالي:', rows.reduce((n, r) => n + (r.files || 0), 0), 'ملف —');
+
+// where the media actually lives on this machine: MiniDLNA's own config, and the mounts of every
+// container that exists (stopped ones too), so a stack that was removed still shows its old paths
+import { execSync } from 'node:child_process';
+const sh = (cmd) => { try { return execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+console.log('\n== مسارات الميديا في إعداد الميني دلنا ==');
+const conf = sh('grep -h "^media_dir" /etc/minidlna.conf /etc/minidlna/minidlna.conf 2>/dev/null');
+console.log(conf.trim() || '(مفيش ملف إعداد مقروء بـ media_dir)');
+console.log('\n== كونتينرات موجودة (حتى الواقفة) ومساحاتها ==');
+const ps = sh('docker ps -a --format "{{.Names}}|{{.Image}}|{{.Status}}"');
+if (!ps.trim()) console.log('(مفيش دوكر أو مفيش كونتينرات)');
+for (const line of ps.trim().split('\n').filter(Boolean)) {
+  const [name, image, status] = line.split('|');
+  console.log(`\n${name}  [${image}]  ${status}`);
+  const mounts = sh(`docker inspect -f '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\\n"}}{{end}}' ${name}`);
+  for (const m of mounts.trim().split('\n').filter(Boolean)) console.log('   ' + m);
+}
