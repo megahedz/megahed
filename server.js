@@ -1061,13 +1061,33 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 function buildVersion() { const h = crypto.createHash('sha256'); for (const f of fs.readdirSync(PUB).sort()) if (f !== 'sw.js') h.update(f).update(fs.readFileSync(path.join(PUB, f))); return h.digest('hex').slice(0, 12); }
 const VERSION = buildVersion();
 
-function serveStatic(req, res, pathname) {
+// A file's own hash, so the HTML can point at the exact version of it that is on disk right now.
+const fileHash = (p) => crypto.createHash('sha256').update(fs.readFileSync(path.join(PUB, p))).digest('hex').slice(0, 10);
+const HASHES = () => ({ '/app.js': fileHash('app.js'), '/style.css': fileHash('style.css') });
+
+function serveStatic(req, res, pathname, search) {
   let p = pathname === '/' ? '/index.html' : pathname;
   const file = path.normalize(path.join(PUB, p));
   if (!file.startsWith(PUB + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return false;
   const ext = path.extname(file); let data = fs.readFileSync(file);
+
+  // the page and the worker always ask the server, so a deploy shows up on the next load
+  // (the worker is the thing that used to keep an old copy alive)
+  let cache = 'no-cache';
+  if (p === '/index.html') {
+    // assets carry their content hash: a new file is a new URL, so it can be cached forever
+    const h = HASHES();
+    data = Buffer.from(data.toString('utf8')
+      .replace('href="/style.css"', `href="/style.css?v=${h['/style.css']}"`)
+      .replace('src="/app.js"', `src="/app.js?v=${h['/app.js']}"`));
+  } else if (search && /[?&]v=/.test(search)) {
+    cache = 'public, max-age=31536000, immutable';   // a hashed URL never changes its content
+  }
   if (p === '/sw.js') data = Buffer.from(data.toString().replaceAll('__VERSION__', VERSION));
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+
+  const etag = '"' + crypto.createHash('sha1').update(data).digest('hex').slice(0, 16) + '"';
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': cache }); res.end(); return true; }
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache, ETag: etag, 'X-Content-Type-Options': 'nosniff' });
   res.end(data); return true;
 }
 
@@ -1079,7 +1099,7 @@ const server = http.createServer(async (req, res) => {
       try { await q('SELECT 1'); } catch (e) { console.error('healthz db check failed:', e.message); res.writeHead(503); return res.end('db'); }
       res.writeHead(200); return res.end('ok');
     }
-    if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/auth/')) { if (req.method === 'GET' && serveStatic(req, res, url.pathname)) return; res.writeHead(404); return res.end('not found'); }
+    if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/auth/')) { if (req.method === 'GET' && serveStatic(req, res, url.pathname, url.search)) return; res.writeHead(404); return res.end('not found'); }
     const r = routes.map((x) => ({ x, m: x.method === req.method ? x.re.exec(url.pathname) : null })).find((y) => y.m);
     if (!r) throw new HttpError(404, 'مش موجود');
     const ctype = (req.headers['content-type'] || '').split(';')[0];

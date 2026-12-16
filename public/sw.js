@@ -20,7 +20,17 @@ self.addEventListener('fetch', (e) => {
       .catch(() => caches.open('mh-data').then((d) => d.match(req)).then((m) => m || new Response(JSON.stringify({ error: 'مفيش نت' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))));
     return;
   }
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then((m) => m || fetch(req).catch(() => caches.match('/index.html'))));
+  // The page itself and the app's own script and stylesheet ask the network first: a git pull on the
+  // server has to show on the next launch, not whenever the worker happens to update. Everything
+  // else (icons, the manifest) stays cache first, and the offline fallback is unchanged.
+  const FRESH = new Set(['/', '/index.html', '/app.js', '/style.css']);
+  if (req.mode === 'navigate' || FRESH.has(url.pathname)) {
+    e.respondWith(fetch(req)
+      .then((r) => { if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return r; })
+      .catch(() => caches.match(req, { ignoreSearch: true }).then((m) => m || caches.match('/index.html'))));
+    return;
+  }
+  e.respondWith(caches.match(req).then((m) => m || fetch(req).catch(() => caches.match('/index.html'))));
 });
 
 // reminders arrive here even when the app is closed
