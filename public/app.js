@@ -115,9 +115,9 @@ async function handTokenToShell() {
   if (!window.MHToken || !window.MHToken.set) return;   // a plain browser: nothing to hand over
   try {
     // the shell may already hold this phone's token; reuse it so it never drifts from what it sends
-    const held = window.MHToken.get ? String(window.MHToken.get() || '') : '';
+    const held = state.freshLogin ? '' : (window.MHToken.get ? String(window.MHToken.get() || '') : '');
     let t = held || localStorage.getItem('mh-device-token') || '';
-    if (!t) { const d = await api('POST', '/api/device/token'); t = d.token; localStorage.setItem('mh-device-token', t); }
+    if (!t || state.freshLogin) { const d = await api('POST', '/api/device/token'); t = d.token; localStorage.setItem('mh-device-token', t); state.freshLogin = false; }
     if (t !== held) window.MHToken.set(t);
   } catch (e) { /* the app works in the browser either way */ }
 }
@@ -198,7 +198,7 @@ async function authView(mode) {
   const sw = document.getElementById('sw'); if (sw) sw.onclick = () => authView(m === 'login' ? 'register' : 'login');
   document.getElementById('af').onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
-    try { await api('POST', m === 'setup' ? '/api/setup' : m === 'register' ? '/api/register' : '/api/login', d); state.me = await api('GET', '/api/me'); go('#/today'); }
+    try { await api('POST', m === 'setup' ? '/api/setup' : m === 'register' ? '/api/register' : '/api/login', d); state.me = await api('GET', '/api/me'); state.freshLogin = true; go('#/today'); }
     catch (er) { document.getElementById('err').textContent = er.message; }
   };
 }
