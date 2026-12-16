@@ -144,11 +144,14 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String picked;
             try {
-                picked = Shell.pick(remembered);
-                say("probe: " + picked + " (LAN " + Shell.code(Shell.LAN, 2000) + ", OUT " + Shell.code(Shell.OUT, 2500) + ")");
+                Shell.Choice c = Shell.choose(remembered);
+                picked = c.origin;
+                say("probe: " + c);
             } catch (Throwable t) {
                 say("probe threw: " + t);
-                picked = Shell.OUT;
+                // keep him on the address he was already using; the log says what happened
+                picked = remembered == null || remembered.isEmpty() ? Shell.LAN : remembered;
+                say("fallback: " + picked);
             }
             final String p = picked;
             final String sep = start.contains("?") ? "&" : "?";
@@ -214,7 +217,8 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void say(String line) {
+    private void say(final String line) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { ui.post(() -> say(line)); return; }   // views are main-thread only
         if (log == null) return;
         log.append(line + "\n");
         if (log.getText().length() > 4000) log.setText(log.getText().subSequence(log.getText().length() - 3000, log.getText().length()));
