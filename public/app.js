@@ -208,23 +208,28 @@ async function todayView() {
     const c = JSON.parse(localStorage.getItem(k) || '{}');
     adhkarDone = Object.keys(c).length >= (hb.adhkar_total || 6);
   } catch { adhkarDone = false; }
+  const dkey = `mh-adhkar-${state.me.id}-${new Date().toISOString().slice(0, 10)}`;
+  const read = (() => { try { return JSON.parse(localStorage.getItem(dkey) || '{}'); } catch { return {}; } })();
   shell('today', `
   <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${esc(hb.day_name)} ${monthName(t.month)}</div>
+  <section class="card"><h2>مواعيد النهارده</h2>
+    ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
+    <a class="link" href="#/habits" style="display:inline-block;margin-top:10px;padding-inline:0">كل المواعيد ›</a>
+  </section>
   <section class="card"><h2>الباقي من مصروف البيت</h2>
     ${h.budget == null ? `<div class="big muted">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
       : `<div class="big ${over ? 'neg' : 'pos'}">${egp(h.remaining)}</div><div class="sub">من ${egp(h.budget)} · اتصرف ${egp(h.spent)}</div><div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>`}
     <a class="link" href="#/needs" style="display:inline-block;margin-top:10px;padding-inline:0">احتياجات الشهر ›</a>
   </section>
-  <section class="card"><h2>مواعيد النهارده</h2>
-    ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
-    <a class="link" href="#/habits" style="display:inline-block;margin-top:10px;padding-inline:0">كل المواعيد ›</a>
+  <section class="card"><h2>الأذكار</h2>
+    ${[['morning', 'أذكار الصباح'], ['evening', 'أذكار المساء']].map(([k, l]) => `<div class="need ${read[k] ? 'done' : ''}"><span class="check ${read[k] ? 'on' : ''}" style="display:grid" data-adh="${k}">${read[k] ? '✓' : ''}</span>
+      <div class="body"><div class="t">${l}</div><div class="m">${read[k] ? 'اتقرّت النهارده' : 'لسه متقراتش النهارده'}</div></div>
+      <a class="link" href="#/adhkar" style="font-size:13px">افتح</a></div>`).join('')}
+    <div class="sub" style="margin-top:8px">العلامة بتفضل لآخر اليوم وبترجع تانية بكرة.</div>
   </section>
   <section class="card"><h2>حفظ النهارده</h2>
     ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش حفظ النهارده</div>'}
     <button class="btn alt sm addbtn" id="addroutine" style="margin-top:10px">+ حفظ جديد</button>
-    <div class="need ${adhkarDone ? 'done' : ''}"><span class="check ${adhkarDone ? 'on' : ''}" style="display:grid">${adhkarDone ? '✓' : ''}</span>
-      <div class="body"><div class="t">أذكار ${hb.adhkar === 'morning' ? 'الصباح' : 'المساء'}</div><div class="m">اضغط تفتح وتعدّ</div></div>
-      <a class="link" href="#/adhkar" style="font-size:13px">افتح</a></div>
   </section>
   <section class="card"><h2>القهوة</h2>
     <div class="grid3"><div><div class="n">${nf.format(hb.coffee.cups)}</div><div class="l">فنجان النهارده</div></div><div><div class="n">${nf.format(hb.coffee.limit)}</div><div class="l">حدك</div></div><div><div class="n">${nf.format(Math.max(0, hb.coffee.limit - hb.coffee.cups))}</div><div class="l">فاضل</div></div></div>
@@ -258,6 +263,11 @@ async function todayView() {
       });
     };
   };
+  $app.querySelectorAll('[data-adh]').forEach((b) => {
+    b.onclick = () => { const r = (() => { try { return JSON.parse(localStorage.getItem(dkey) || '{}'); } catch { return {}; } })();
+      r[b.dataset.adh] = !r[b.dataset.adh]; try { localStorage.setItem(dkey, JSON.stringify(r)); } catch { /* private mode */ }
+      render(); };
+  });
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const sn = shellNotify(); if (sn) { sn.test(); toast('اتبعتت تجربة'); return; } const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
