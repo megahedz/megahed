@@ -1,0 +1,12 @@
+# Working on the program on the server itself: the code is mounted from the repo instead of being
+# baked into the image, so editing a file and refreshing the browser shows the change. server.js
+# restarts itself when it changes. Use it on top of the normal file, never on its own:
+#   sudo docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+services:
+  app:
+    volumes:
+      - ./server.js:/app/server.js:ro
+      - ./lib:/app/lib:ro
+      - ./public:/app/public:ro
+      - ./scripts:/app/scripts:ro
+    command: ["node", "--no-warnings", "--watch", "server.js"]

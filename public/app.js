@@ -131,6 +131,7 @@ async function todayView() {
   </section>
   <section class="card"><h2>ورد وحفظ النهارده</h2>
     ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش ورد النهارده</div>'}
+    <button class="btn alt sm addbtn" id="addroutine" style="margin-top:10px">+ ورد أو حفظ</button>
     <div class="need ${adhkarDone ? 'done' : ''}"><span class="check ${adhkarDone ? 'on' : ''}" style="display:grid">${adhkarDone ? '✓' : ''}</span>
       <div class="body"><div class="t">أذكار ${hb.adhkar === 'morning' ? 'الصباح' : 'المساء'}</div><div class="m">اضغط تفتح وتعدّ</div></div>
       <a class="link" href="#/adhkar" style="font-size:13px">افتح</a></div>
@@ -153,6 +154,24 @@ async function todayView() {
   </section>`);
   bindTicks($app);
   $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
+  document.getElementById('addroutine').onclick = () => {
+    const s = sheet(`<form id="sheetform" class="f"><h2>ورد أو حفظ جديد</h2>
+      <input name="title" placeholder="اسم الحاجة" required maxlength="120">
+      <input name="detail" placeholder="تفاصيل (اختياري)" maxlength="200">
+      <div class="f two"><select name="kind"><option value="wird">ورد</option><option value="quran">حفظ</option><option value="medication">دوا</option><option value="other">تاني</option></select><input name="at" type="time" value="19:00"></div>
+      ${dayChips()}
+      <label class="switch"><span class="lbl">خاص بيك<span class="hint">محدش يشوفه غيرك</span></span><input type="checkbox" name="private"></label>
+      <div class="f two"><button class="btn" type="submit">إضافة</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div></form>`);
+    wireDays(s);
+    s.querySelector('#cancelsheet').onclick = closeSheet;
+    s.querySelector('#sheetform').onsubmit = (e) => {
+      e.preventDefault(); const f = new FormData(s.querySelector('#sheetform'));
+      act(async () => {
+        await api('POST', '/api/routines', { kind: f.get('kind'), title: f.get('title'), detail: f.get('detail'), days: pickedDays(s.querySelector('#sheetform')), at: f.get('at') || null, private: f.get('private') === 'on' });
+        closeSheet(); toast('اتحفظ'); render();
+      });
+    };
+  };
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
@@ -171,6 +190,23 @@ function sheet(inner) {
 function closeSheet() {
   const w = document.getElementById('sheetwrap'); if (!w) return;
   w.classList.remove('open'); setTimeout(() => { w.hidden = true; }, 180);
+}
+// Every screen that adds a row opens the same sheet: same slide up, same way out, same buttons.
+function formSheet({ title, fields, submit, onSubmit }) {
+  const s = sheet(`<form id="sheetform" class="f">
+    <h2>${esc(title)}</h2>
+    ${fields.map((f) => (f.options
+      ? `<select name="${f.name}">${f.options.map(([v, l]) => `<option value="${v}" ${f.value === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      : `<input name="${f.name}" ${f.type ? `type="${f.type}"` : ''} ${f.inputmode ? `inputmode="${f.inputmode}"` : ''} placeholder="${esc(f.placeholder || '')}" value="${f.value ?? ''}" ${f.required ? 'required' : ''} maxlength="${f.max || 200}" ${f.wide ? 'style="grid-column:1/-1"' : ''}>`)).join('')}
+    ${fields.some((f) => f.note) ? `<div class="sub">${esc(fields.find((f) => f.note).note)}</div>` : ''}
+    <div class="f two"><button class="btn" type="submit">${esc(submit)}</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div>
+  </form>`);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelector('#sheetform').onsubmit = (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(s.querySelector('#sheetform')));
+    act(async () => { await onSubmit(v); closeSheet(); toast('اتحفظ'); render(); });
+  };
 }
 function appointmentForm(a) {
   const s = sheet(`<form id="apf" class="f">
@@ -249,12 +285,14 @@ async function wantsView() {
   </div>`;
   shell('wants', `
   <div class="mnav"><b>الاحتياجات</b><span></span></div>
-  <section class="card"><h2>ضيف حاجة</h2>
-    <form id="wf" class="f two" style="grid-template-columns:2fr 1fr"><input name="title" placeholder="إيه الحاجة؟" required maxlength="120"><input name="est" inputmode="decimal" placeholder="التكلفة المتوقعة"><button class="btn" type="submit" style="grid-column:1/-1">إضافة</button></form>
-  </section>
+  <button class="btn addbtn" id="addwant">+ حاجة جديدة</button>
   <section class="card"><h2>مطلوبة (${nf.format(d.open.length)})</h2>${d.open.length ? d.open.map(row).join('') : '<div class="empty">مفيش حاجة مطلوبة</div>'}</section>
   <section class="card"><h2>احتياجات اتنفذت (${nf.format(d.done.length)})</h2>${d.done.length ? d.done.map(row).join('') : '<div class="empty">لسه مفيش</div>'}</section>`);
-  document.getElementById('wf').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); act(async () => { await api('POST', '/api/wants', { title: f.get('title'), est: norm(f.get('est')) }); render(); }); };
+  document.getElementById('addwant').onclick = () => formSheet({
+    title: 'حاجة جديدة', submit: 'إضافة',
+    fields: [{ name: 'title', placeholder: 'إيه الحاجة؟', required: true, max: 120, wide: true }, { name: 'est', placeholder: 'التكلفة المتوقعة', inputmode: 'decimal', wide: true }],
+    onSubmit: (v) => api('POST', '/api/wants', { title: v.title, est: norm(v.est) }),
+  });
   $app.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => { const w = d.open.find((x) => String(x.id) === b.dataset.edit); const t = prompt('اسم الحاجة', w.title); if (t === null) return; const v = prompt('التكلفة المتوقعة', w.est ?? ''); if (v === null) return; act(async () => { await api('PATCH', `/api/wants/${w.id}`, { title: t, est: norm(v) }); render(); }); }; });
   $app.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { if (confirm('تمسحها؟')) act(async () => { await api('DELETE', `/api/wants/${b.dataset.del}`); render(); }); }; });
   $app.querySelectorAll('[data-reopen]').forEach((b) => { b.onclick = () => act(async () => { await api('PATCH', `/api/wants/${b.dataset.reopen}`, { status: 'open' }); render(); }); });
@@ -302,18 +340,26 @@ async function needsView() {
   <section class="card"><div class="grid3"><div><div class="n">${egp(s.budget)}</div><div class="l">مصروف البيت</div></div><div><div class="n">${egp(s.spent)}</div><div class="l">اتصرف</div></div><div><div class="n" style="color:${over ? 'var(--red)' : 'var(--teal)'}">${egp(s.remaining)}</div><div class="l">الباقي</div></div></div>
     ${s.budget_date ? `<div class="sub" style="margin-top:8px">اتحوّل ${esc(s.budget_date)}</div>` : ''}
     ${owner ? `<form id="bf" class="f two" style="grid-template-columns:2fr 1fr"><input name="amount" inputmode="decimal" placeholder="مصروف ${monthName(month)}" value="${s.budget ?? ''}" required><button class="btn alt" type="submit">حفظ</button></form>` : ''}</section>
-  <section class="card"><h2>ضيف احتياج</h2><form id="nf" class="f two" style="grid-template-columns:2fr 1fr"><input name="title" placeholder="إيه المطلوب؟" required maxlength="120"><input name="est" inputmode="decimal" placeholder="تمن تقريبي"><button class="btn" type="submit" style="grid-column:1/-1">إضافة</button></form>
-    ${cur ? '<button class="btn ghost sm" id="small" style="margin-top:10px">مصروف صغير سريع (١٠ ج)</button>' : ''}</section>
+  <button class="btn addbtn" id="addneed">+ احتياج جديد</button>
+  ${cur ? '<button class="btn ghost sm" id="small" style="margin-bottom:14px">مصروف صغير سريع (١٠ ج)</button>' : ''}
   <section class="card"><h2>لسه (${nf.format(open.length)})</h2>${open.length ? open.map(row).join('') : '<div class="empty">مفيش حاجة مطلوبة</div>'}</section>
   <section class="card"><h2>اتجاب (${nf.format(done.length)})</h2>${done.length ? done.map(row).join('') : '<div class="empty">لسه مفيش</div>'}</section>
   <section class="card"><h2>المصروفات المتكررة</h2><div class="sub">بتنزل لوحدها في قايمة كل شهر بمبلغها الحالي. لو غيّرت المبلغ، الشهور اللي فاتت بتفضل زي ما كانت.</div>
     ${d.recurring.map((r) => `<div class="row" data-rid="${r.id}"><div><div class="t">${esc(r.title)}</div><div class="m">آخر تعديل ${esc(r.changed_at)}</div></div><div><b>${egp(r.amount)}</b> <button class="link" data-a="redit">تعديل</button><button class="link" data-a="rdel" style="color:var(--red)">إيقاف</button></div></div>`).join('')}
-    <form id="rf" class="f two" style="grid-template-columns:2fr 1fr"><input name="title" placeholder="مثلاً: حضانة عبدالله" required maxlength="120"><input name="amount" inputmode="decimal" placeholder="المبلغ" required><button class="btn alt" type="submit" style="grid-column:1/-1">إضافة متكرر</button></form></section>`);
+    <button class="btn alt sm addbtn" id="addrec" style="margin-top:10px">+ متكرر جديد</button></section>`);
   document.getElementById('pm').onclick = () => { state.needsMonth = shiftMonth(month, -1); render(); };
   document.getElementById('nm').onclick = () => { state.needsMonth = shiftMonth(month, 1); render(); };
   const bf = document.getElementById('bf'); if (bf) bf.onsubmit = (e) => { e.preventDefault(); act(async () => { await api('PUT', '/api/budget', { month, amount: norm(new FormData(bf).get('amount')) }); toast('اتحفظ'); render(); }); };
-  document.getElementById('nf').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); act(async () => { await api('POST', '/api/needs', { month, title: f.get('title'), est: norm(f.get('est')) }); render(); }); };
-  document.getElementById('rf').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); act(async () => { await api('POST', '/api/recurring', { title: f.get('title'), amount: norm(f.get('amount')) }); render(); }); };
+  document.getElementById('addneed').onclick = () => formSheet({
+    title: 'احتياج جديد', submit: 'إضافة',
+    fields: [{ name: 'title', placeholder: 'إيه المطلوب؟', required: true, max: 120, wide: true }, { name: 'est', placeholder: 'تمن تقريبي', inputmode: 'decimal', wide: true }],
+    onSubmit: (v) => api('POST', '/api/needs', { month, title: v.title, est: norm(v.est) }),
+  });
+  document.getElementById('addrec').onclick = () => formSheet({
+    title: 'مصروف متكرر', submit: 'إضافة',
+    fields: [{ name: 'title', placeholder: 'مثلاً: حضانة عبدالله', required: true, max: 120, wide: true }, { name: 'amount', placeholder: 'المبلغ', inputmode: 'decimal', required: true, wide: true }],
+    onSubmit: (v) => api('POST', '/api/recurring', { title: v.title, amount: norm(v.amount) }),
+  });
   const sm = document.getElementById('small'); if (sm) sm.onclick = () => { const v = prompt('المبلغ بالجنيه', '10'); if (v) act(async () => { await api('POST', '/api/small-spend', { amount: norm(v) }); toast('اتسجل'); render(); }); };
   $app.querySelectorAll('.need [data-a]').forEach((b) => b.onclick = () => {
     const id = b.closest('.need').dataset.id; const n = d.needs.find((x) => String(x.id) === id); const a = b.dataset.a;
@@ -345,14 +391,14 @@ async function moneyView() {
       </div>
       ${r.boxes.length ? `<div class="boxes">${r.boxes.map((b) => `<label class="box"><span>${esc(b.label)}</span><input inputmode="decimal" data-box="${b.id}" value="${b.paid ?? ''}" placeholder="${b.amount ? nf.format(b.amount) : '0'}"></label>`).join('')}</div>` : ''}
     </div>`).join('') : '<div class="empty">مفيش بنود</div>'}
-    <form class="f two addrow" data-add="${s.key}" style="grid-template-columns:2fr 1fr"><input name="label" placeholder="بند جديد" maxlength="120"><input name="amount" inputmode="decimal" placeholder="المبلغ"><button class="btn alt sm" type="submit" style="grid-column:1/-1">ضيف في ${esc(s.label)}</button></form>
+    <button class="btn alt sm addbtn" data-addbtn="${s.key}" style="margin-top:10px">+ بند في ${esc(s.label)}</button>
     <div class="row total"><span>إجمالي ${esc(s.label)}</span><b>${egp(s.total)}</b></div>
   </section>`;
   shell('money', `
   <div class="mnav"><button class="link" id="pm">‹ ${monthName(shiftMonth(month, -1))}</button><b>المصروف الشهري</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} ›</button></div>
   <section class="card"><h2>${monthName(month)}</h2>
     <div class="grid3"><div><div class="n">${egp(d.salary)}</div><div class="l">المرتب</div></div><div><div class="n">${egp(d.carry)}</div><div class="l">اترحل من اللي فات</div></div><div><div class="n ${d.net < 0 ? 'neg' : 'pos'}">${egp(d.net)}</div><div class="l">الصافي</div></div></div>
-    <form id="sal" class="f two" style="grid-template-columns:2fr 1fr;margin-top:12px"><input name="amount" inputmode="decimal" placeholder="المرتب الشهري" value="${d.salary || ''}" aria-label="المرتب الشهري"><button class="btn" type="submit">حفظ المرتب</button></form>
+    <button class="btn alt sm" id="editsal" style="margin-top:12px">${d.salary ? 'تعديل المرتب' : '+ سجّل المرتب'}</button>
     <div class="sub" style="margin-top:8px">${d.carry ? `اللي اترحل من الشهر اللي فات ${egp(d.carry)} وبيتحسب قبل المرتب.` : 'مفيش حاجة اترحلت من الشهر اللي فات.'}</div>
   </section>
   ${d.sections.map(sectionCard).join('')}
@@ -362,13 +408,22 @@ async function moneyView() {
   </section>
   <section class="card"><h2>حساباتي</h2>
     ${m.accounts.length ? m.accounts.map((a) => `<div class="row" data-aid="${a.id}"><div><div class="t">${esc(a.name)}</div><div class="m">${KINDS[a.kind] || a.kind}</div></div><div><b>${egp(a.balance)}</b> <button class="link" data-aedit="${a.id}">تعديل</button></div></div>`).join('') : '<div class="empty">لسه مفيش حسابات</div>'}
-    <form id="af" class="f two"><input name="name" placeholder="اسم الحساب" required maxlength="60"><select name="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input name="balance" inputmode="decimal" placeholder="الرصيد الحالي" style="grid-column:1/-1"><button class="btn alt" type="submit" style="grid-column:1/-1">إضافة حساب</button></form>
+    <button class="btn alt sm addbtn" id="addacc" style="margin-top:10px">+ حساب جديد</button>
   </section>`);
   document.getElementById('pm').onclick = () => { state.moneyMonth = shiftMonth(month, -1); render(); };
   document.getElementById('nm').onclick = () => { state.moneyMonth = shiftMonth(month, 1); render(); };
-  document.getElementById('sal').onsubmit = (e) => { e.preventDefault(); const v = norm(new FormData(e.target).get('amount')); act(async () => { await api('POST', '/api/plan/salary', { month, amount: v }); toast('اتحفظ'); render(); }); };
-  $app.querySelectorAll('[data-add]').forEach((f) => {
-    f.onsubmit = (e) => { e.preventDefault(); const x = new FormData(f); act(async () => { await api('POST', '/api/plan/items', { month, section: f.dataset.add, label: x.get('label'), amount: norm(x.get('amount')) }); render(); }); };
+  document.getElementById('editsal').onclick = () => formSheet({
+    title: 'المرتب الشهري', submit: 'حفظ',
+    fields: [{ name: 'amount', placeholder: 'المرتب', inputmode: 'decimal', value: d.salary || '', wide: true }],
+    onSubmit: (v) => api('POST', '/api/plan/salary', { month, amount: norm(v.amount) }),
+  });
+  $app.querySelectorAll('[data-addbtn]').forEach((b) => {
+    const label = (d.sections.find((x) => x.key === b.dataset.addbtn) || {}).label || '';
+    b.onclick = () => formSheet({
+      title: `بند جديد في ${label}`, submit: 'إضافة',
+      fields: [{ name: 'label', placeholder: 'اسم البند', required: true, max: 120, wide: true }, { name: 'amount', placeholder: 'المبلغ', inputmode: 'decimal', wide: true }],
+      onSubmit: (v) => api('POST', '/api/plan/items', { month, section: b.dataset.addbtn, label: v.label, amount: norm(v.amount) }),
+    });
   });
   $app.querySelectorAll('[data-pedit]').forEach((b) => {
     b.onclick = () => {
@@ -386,8 +441,15 @@ async function moneyView() {
   $app.querySelectorAll('[data-box]').forEach((i) => {
     i.onchange = () => act(async () => { await api('PATCH', `/api/plan/items/${i.dataset.box}`, { paid: norm(i.value) }); render(); });
   });
-  const af = document.getElementById('af');
-  if (af) af.onsubmit = (e) => { e.preventDefault(); const x = Object.fromEntries(new FormData(af)); act(async () => { await api('POST', '/api/accounts', { ...x, balance: norm(x.balance) || '0' }); render(); }); };
+  document.getElementById('addacc').onclick = () => formSheet({
+    title: 'حساب جديد', submit: 'إضافة',
+    fields: [
+      { name: 'name', placeholder: 'اسم الحساب', required: true, max: 60, wide: true },
+      { name: 'kind', options: Object.entries(KINDS), wide: true },
+      { name: 'balance', placeholder: 'الرصيد الحالي', inputmode: 'decimal', wide: true },
+    ],
+    onSubmit: (v) => api('POST', '/api/accounts', { name: v.name, kind: v.kind, balance: norm(v.balance) || '0' }),
+  });
   $app.querySelectorAll('[data-aedit]').forEach((b) => { b.onclick = () => { const a = m.accounts.find((x) => String(x.id) === b.dataset.aedit); const v = prompt('الرصيد الجديد', a.balance); if (v !== null) act(async () => { await api('PATCH', `/api/accounts/${a.id}`, { balance: norm(v) }); render(); }); }; });
 }
 
@@ -441,6 +503,9 @@ function bindTicks(root, after) {
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const b = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map((c) => c.charCodeAt(0))); };
 async function pushState() {
+  // a plain http address on the home network is not a secure context: no service worker, no push,
+  // no install. Say that plainly instead of blaming the browser.
+  if (!window.isSecureContext) return { on: false, why: 'الإشعارات والتركيب محتاجين https. من الشبكة البرنامج بيفتح عادي، بس عشان التنبيهات توصلك افتحه من لينك تيلسكيل.' };
   if (!pushSupported()) return { on: false, why: 'المتصفح ده مش بيدعم الإشعارات.' };
   if (Notification.permission === 'denied') return { on: false, why: 'الإشعارات مرفوضة من إعدادات الموبايل. افتح إعدادات الموقع وفعّلها.' };
   try {

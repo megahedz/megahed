@@ -54,9 +54,13 @@ try {
 
   // شهري: the salary, then the month he wrote out, then الصافي
   await nav(him, '#/money');
-  await fill(him, '#af [name=name]', 'البنك الأهلي'); await fill(him, '#af [name=balance]', '١٥٠٠'); await click(him, '#af button[type=submit]');
-  await fill(him, '#af [name=name]', 'كريديت CIB'); await him.select('#af [name=kind]', 'card'); await click(him, '#af button[type=submit]');
-  await fill(him, '#sal [name=amount]', '٢٠٠٠٠'); await click(him, '#sal button[type=submit]'); await sleep(600);
+  await click(him, '#addacc');
+  assert.ok(await him.evaluate(() => !document.getElementById('sheetwrap').hidden), 'adding an account opens the sheet');
+  await fill(him, '#sheetform [name=name]', 'البنك الأهلي'); await fill(him, '#sheetform [name=balance]', '١٥٠٠'); await click(him, '#sheetform button[type=submit]');
+  await click(him, '#addacc');
+  await fill(him, '#sheetform [name=name]', 'كريديت CIB'); await him.select('#sheetform [name=kind]', 'card'); await click(him, '#sheetform button[type=submit]');
+  await click(him, '#editsal');
+  await fill(him, '#sheetform [name=amount]', '٢٠٠٠٠'); await click(him, '#sheetform button[type=submit]'); await sleep(600);
   const mt = await text(him);
   assert.ok(mt.includes('المصروف الشهري') && mt.includes('الصافي'), 'the month screen is المصروف الشهري with الصافي');
   assert.ok(mt.includes('لحمة') && mt.includes('فراخ') && mt.includes('سمك') && mt.includes('حضانة عبدالله') && mt.includes('أبونيه أحمد'), 'the house lines he listed are all there');
@@ -70,9 +74,13 @@ try {
 
   await nav(him, '#/needs');
   await fill(him, '#bf [name=amount]', '٦٠٠٠'); await click(him, '#bf button[type=submit]');
-  await fill(him, '#rf [name=title]', 'حضانة عبدالله'); await fill(him, '#rf [name=amount]', '700'); await click(him, '#rf button[type=submit]');
-  await fill(him, '#nf [name=title]', 'لبن وبيض'); await fill(him, '#nf [name=est]', '120'); await click(him, '#nf button[type=submit]');
-  await fill(him, '#nf [name=title]', 'أنبوبة غاز'); await fill(him, '#nf [name=est]', '225'); await click(him, '#nf button[type=submit]');
+  await click(him, '#addrec');
+  await fill(him, '#sheetform [name=title]', 'حضانة عبدالله'); await fill(him, '#sheetform [name=amount]', '700'); await click(him, '#sheetform button[type=submit]');
+  await click(him, '#addneed');
+  await shot(him, '28-sheet-need', false);
+  await fill(him, '#sheetform [name=title]', 'لبن وبيض'); await fill(him, '#sheetform [name=est]', '120'); await click(him, '#sheetform button[type=submit]');
+  await click(him, '#addneed');
+  await fill(him, '#sheetform [name=title]', 'أنبوبة غاز'); await fill(him, '#sheetform [name=est]', '225'); await click(him, '#sheetform button[type=submit]');
   answer = '700'; await clickText(him, '.need .t', 'حضانة'); await him.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('حضانة')).querySelector('[data-a=buy]').click()); await sleep(500);
   assert.ok((await text(him)).includes('5,300'), 'remaining 5300'); console.log('ok nursery bought, remaining updated');
 
@@ -88,7 +96,8 @@ try {
   await her.goto(base + '/#/money'); await sleep(600); assert.ok(!(await text(her)).includes('البنك الأهلي')); console.log('ok wife opening #/money sees nothing of his');
   await nav(her, '#/needs'); answer = '118';
   await him.evaluate(() => {}); await her.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('لبن')).querySelector('[data-a=buy]').click()); await sleep(600);
-  await fill(her, '#nf [name=title]', 'خضار'); await fill(her, '#nf [name=est]', '200'); await click(her, '#nf button[type=submit]');
+  await click(her, '#addneed');
+  await fill(her, '#sheetform [name=title]', 'خضار'); await fill(her, '#sheetform [name=est]', '200'); await click(her, '#sheetform button[type=submit]');
   await her.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('أنبوبة')).querySelector('[data-a=chat]').click()); await sleep(600);
   await fill(her, '[name=body]', 'الأنبوبة خلصت النهارده، ننزلها إمتى؟'); await click(her, '#cf button[type=submit]');
   await nav(him, '#/chat'); await fill(him, '[name=body]', 'هنزلها بكرة بإذن الله'); await click(him, '#cf button[type=submit]'); await sleep(5600);
@@ -102,9 +111,9 @@ try {
   // a slow request must show the button working, not a dead tap
   const cdp = await him.createCDPSession();
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 1200, downloadThroughput: -1, uploadThroughput: -1 });
-  await fill(him, '#nf [name=title]', 'مياه');
-  await him.click('#nf button[type=submit]'); await sleep(350);
-  const busy = await him.evaluate(() => !!document.querySelector('#nf button[type=submit].busy'));
+  await click(him, '#addneed'); await fill(him, '#sheetform [name=title]', 'مياه');
+  await him.click('#sheetform button[type=submit]'); await sleep(350);
+  const busy = await him.evaluate(() => !!document.querySelector('#sheetform button[type=submit].busy'));
   assert.ok(busy, 'the submit button shows the busy state while the request runs');
   await shot(him, '14-busy-button', false);
   await sleep(1600);
@@ -153,7 +162,10 @@ try {
 
   // الاحتياجات
   await nav(him, '#/wants'); await sleep(500);
-  await fill(him, '#wf [name=title]', 'غسالة'); await fill(him, '#wf [name=est]', '٩٠٠٠'); await click(him, '#wf button[type=submit]'); await sleep(500);
+  await click(him, '#addwant');
+  await fill(him, '#sheetform [name=title]', 'غسالة'); await fill(him, '#sheetform [name=est]', '٩٠٠٠');
+  await shot(him, '29-sheet-want', false);
+  await click(him, '#sheetform button[type=submit]'); await sleep(500);
   assert.ok((await text(him)).includes('غسالة'), 'the want is on the list with its expected cost');
   await shot(him, '24-wants-him');
   await him.evaluate(() => document.querySelector('[data-done]').click()); await sleep(400);
@@ -233,6 +245,7 @@ try {
   await nav(him, '#/habits'); await sleep(500); await shot(him, '25-appointments-dark');
   await nav(him, '#/wants'); await sleep(500); await shot(him, '26-wants-dark');
   await nav(him, '#/money'); await sleep(600); await shot(him, '27-month-dark');
+  await click(him, '#editsal'); await sleep(400); await shot(him, '30-sheet-month-dark', false); await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(400);
   console.log('ok dark theme by hand, sticks across a reload');
   await click(him, '#theme'); await click(him, '#theme'); await sleep(300); // back to auto
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'light');

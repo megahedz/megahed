@@ -75,6 +75,22 @@ The `.env` holds every secret and is generated on the machine, so nothing secret
 ### The public address
 `tailscale funnel --https=8443` publishes the app on its own port. The portfolio keeps 443 exactly as it is: the two entries are independent, and `tailscale funnel status` lists both. Do not run `tailscale funnel reset`, it would unpublish the portfolio too.
 
+### من الشبكة ومن بره
+البرنامج بيسمع على `APP_BIND` (افتراضي `0.0.0.0`) على البورت `APP_PORT` (افتراضي ٨٠٩٠)، يعني:
+- من الشبكة: `http://192.168.100.8:8090` من أي جهاز في البيت، من غير تونل.
+- من بره: نفس اللينك القديم `https://megahead.tail6c6fc1.ts.net:8443` عبر الفانل، والفانل بيوجّه على `127.0.0.1:8090` اللي لسه شغال لما البايند يبقى `0.0.0.0`.
+- عايز ترجّعه للسيرفر نفسه بس: `APP_BIND=127.0.0.1` في `.env` و`sudo docker compose up -d`.
+- الإشعارات والتركيب على الموبايل محتاجين **https**، فمن لينك تيلسكيل بس. لينك الشبكة بيفتح البرنامج عادي بنفس البيانات، بس من غير تنبيهات ومن غير تركيب (المتصفح بيمنع الـ service worker على http).
+
+### تعديل على السيرفر نفسه (من غير pull)
+```
+cd /opt/megaheds-home && sudo docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+```
+كده الكود بيتقرا من الفولدر نفسه مش من الصورة: تعدّل `public/` بـ nano وتعمل refresh، وتعدّل `server.js` أو `lib/` والسيرفر بيعيد تشغيل نفسه. للرجوع للوضع العادي:
+```
+cd /opt/megaheds-home && sudo docker compose -f docker-compose.yml -f docker-compose.dev.yml down && sudo docker compose up -d --build
+```
+
 ### Update and redeploy (one line)
 ```
 cd /opt/megaheds-home && git pull && sudo docker compose up -d --build

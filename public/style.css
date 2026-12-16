@@ -416,4 +416,5 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .box{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}
 .box input{min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:0 10px;font:inherit;font-size:14px;color:var(--ink);text-align:center}
 .row.total{border-top:1px solid var(--line);font-weight:800;margin-top:6px}
-.addrow{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.addbtn{display:block;width:100%;margin-bottom:14px}
+.card .addbtn{margin:12px 0 2px}
