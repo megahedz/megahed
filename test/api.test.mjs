@@ -389,5 +389,25 @@ try {
   assert.ok(off.why.includes('MiniDLNA'));
   ok('media: folders, a playable file, an mkv named as unplayable, and a plain word when it is off');
 
+  // --- القائمة الجانبية: أزراره هو، محفوظة على السيرفر ومش بتتشارك مع حد ---
+  assert.deepEqual((await him('GET', '/api/menu')).body.links, [], 'a fresh account has no buttons of its own yet');
+  const mk1 = await him('POST', '/api/menu', { label: 'البنك', kind: 'screen', target: 'money' });
+  assert.equal(mk1.status, 200);
+  const mk2 = await him('POST', '/api/menu', { label: 'الجروب', kind: 'url', target: 'https://example.com/family' });
+  assert.equal(mk2.status, 200);
+  const menu = (await him('GET', '/api/menu')).body.links;
+  assert.equal(menu.length, 2);
+  assert.equal(menu[0].label, 'البنك'); assert.equal(menu[0].kind, 'screen'); assert.equal(menu[0].target, 'money');
+  assert.equal(menu[1].kind, 'url'); assert.equal(menu[1].target, 'https://example.com/family');
+  assert.equal((await him('POST', '/api/menu', { label: 'وحش', kind: 'screen', target: 'nope' })).status, 400, 'a screen the app does not have is refused');
+  assert.equal((await him('POST', '/api/menu', { label: 'وحش', kind: 'url', target: 'javascript:alert(1)' })).status, 400, 'a javascript link is refused');
+  assert.equal((await him('POST', '/api/menu', { label: '', kind: 'screen', target: 'today' })).status, 400, 'a button needs a name');
+  assert.deepEqual((await her('GET', '/api/menu')).body.links, [], 'her drawer is hers alone');
+  assert.equal((await her('DELETE', `/api/menu/${menu[0].id}`)).status, 200, 'deleting a button he does not own changes nothing');
+  assert.equal((await him('GET', '/api/menu')).body.links.length, 2, 'his buttons are still there');
+  assert.equal((await him('DELETE', `/api/menu/${menu[0].id}`)).status, 200);
+  assert.deepEqual((await him('GET', '/api/menu')).body.links.map((l) => l.label), ['الجروب'], 'the one he removed is gone');
+  ok('the drawer: his own buttons are saved on the server, validated, and only his');
+
   console.log(`\nall ${n} checks passed`);
 } catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await dlna.close(); await db.drop(); }

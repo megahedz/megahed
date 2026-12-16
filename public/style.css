@@ -13,6 +13,7 @@
   --orb-1:rgba(124,108,245,.50);
   --orb-2:rgba(96,165,250,.40);
   --orb-3:rgba(236,132,214,.28);
+  --drawer:rgba(255,255,255,.44);
   --field:rgba(255,255,255,.9);
   --ink:#17161f;
   --ink2:#6b6880;
@@ -58,6 +59,7 @@
   --orb-1:rgba(124,108,245,.34);
   --orb-2:rgba(56,189,248,.20);
   --orb-3:rgba(236,132,214,.16);
+  --drawer:rgba(32,30,46,.56);
   --field:rgba(255,255,255,.05);
   --ink:#f0eef8;
   --ink2:#a09cb5;
@@ -469,3 +471,49 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .mt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mm{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .player video,.player audio,.player img{width:100%;border-radius:var(--r-sm);background:#000;max-height:56vh;object-fit:contain;display:block}
+
+/* ---------- the side drawer: glass, floating, with his own buttons in it ---------- */
+header.top .menu-btn{
+  display:grid;place-items:center;padding:6px;min-height:0;border-radius:12px;color:var(--ink);flex:none;
+}
+header.top .menu-btn:hover{background:var(--accent-soft)}
+header.top .menu-btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+header.top h1{flex:1;justify-content:flex-start}
+
+.drawer{position:fixed;inset:0;z-index:55;background:rgba(15,12,30,.30);opacity:0;transition:opacity .2s var(--ease)}
+.drawer.open{opacity:1}
+.drawer[hidden]{display:none}
+.drawer-panel{
+  position:absolute;top:calc(10px + env(safe-area-inset-top));bottom:calc(10px + env(safe-area-inset-bottom));
+  inset-inline-start:12px;width:min(322px,85vw);
+  display:flex;flex-direction:column;gap:6px;padding:14px;overflow:auto;
+  background:var(--drawer);background-image:var(--sheen);
+  border:1px solid var(--glass-line);border-radius:26px;box-shadow:var(--edge);
+  backdrop-filter:blur(30px) saturate(1.9);-webkit-backdrop-filter:blur(30px) saturate(1.9);
+  transform:translateX(115%);transition:transform .28s var(--ease);
+}
+.drawer.open .drawer-panel{transform:none}
+.dhead{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px}
+.dhead b{font-size:16px;font-weight:800;letter-spacing:-.01em}
+.dclose{font-size:16px;padding:6px 10px;min-height:0;border-radius:12px;color:var(--ink2)}
+.dclose:hover{background:var(--accent-soft);color:var(--ink)}
+.dlist{display:flex;flex-direction:column;gap:3px}
+.drow{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:15px;text-decoration:none;
+  color:var(--ink);font-weight:600;font-size:14.5px;border:1px solid transparent;
+  transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease);
+}
+.drow:hover{background:var(--accent-soft)}
+.drow.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-deep)}
+.drow svg{width:21px;height:21px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.drow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drow.mine{gap:4px;padding-inline-start:12px}
+.drow .dl{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none;font-weight:600}
+.drow .x{
+  flex:none;width:30px;height:30px;min-height:0;border-radius:50%;border:0;background:transparent;
+  color:var(--ink2);cursor:pointer;font-size:13px;display:grid;place-items:center;transition:background .16s var(--ease),color .16s var(--ease);
+}
+.drow .x:hover{background:var(--red-soft);color:var(--red)}
+.dsec{font-size:12px;font-weight:800;color:var(--ink2);letter-spacing:.06em;margin:12px 8px 4px}
+.dnone{font-size:13px;padding:6px 10px}
+.dadd{margin-top:auto;width:100%}

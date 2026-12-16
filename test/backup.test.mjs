@@ -31,6 +31,7 @@ try {
   const milk = (await her('POST', '/api/needs', { title: 'لبن', est: '90' })).body.id;
   await her('PATCH', `/api/needs/${milk}`, { bought: true, actual: '95' });
   await him('POST', '/api/messages', { body: 'جبتي اللبن؟', need_id: milk });
+  await him('POST', '/api/menu', { label: 'الجروب', kind: 'url', target: 'https://example.com/family' });
   await her('POST', '/api/messages', { body: 'لسه' });
   const upf = await fetch(base + '/api/files?' + new URLSearchParams({ title: 'فاتورة اللبن', category: 'receipt', need: String(milk) }),
     { method: 'POST', headers: { 'Content-Type': 'image/png', cookie: him.cookie() }, body: Buffer.from('89504e470d0a1a0a', 'hex') });
@@ -45,7 +46,7 @@ try {
   const data = JSON.parse(exp.text);
   assert.equal(data.app, 'megaheds-home'); assert.equal(data.format, 1);
   assert.equal(data.users.length, 2); assert.equal(data.accounts.length, 1); assert.equal(data.salaries.length, 1);
-  assert.equal(data.expenses.length, 1); assert.equal(data.files.length, 1); assert.equal(data.files[0].title, 'فاتورة اللبن'); assert.equal(data.messages.length, 2); assert.equal(data.budgets.length, 1);
+  assert.equal(data.expenses.length, 1); assert.equal(data.menu_links.length, 1, 'his own drawer button is in the backup'); assert.equal(data.files.length, 1); assert.equal(data.files[0].title, 'فاتورة اللبن'); assert.equal(data.messages.length, 2); assert.equal(data.budgets.length, 1);
   ok(`export: ${fs.statSync(file).size} bytes, ${data.users.length} users, ${data.messages.length} messages, downloaded as an attachment`);
 
   // 3. restore into a fresh database, then prove it refuses to overwrite, then force
@@ -74,6 +75,8 @@ try {
   const files2 = (await him2('GET', '/api/files')).body.items;
   assert.equal(files2.length, 1, 'the files index came back with the household');
   assert.equal(files2[0].title, 'فاتورة اللبن');
+  const menu2 = (await him2('GET', '/api/menu')).body.links;
+  assert.deepEqual(menu2.map((l) => l.label), ['الجروب'], 'and his drawer button came back with the household');
   assert.equal((await him2('GET', '/api/needs')).body.needs.find((x) => x.id === milk).files, 1, 'and it is still attached to its need');
   const opened = await fetch(b2 + `/api/files/${files2[0].id}/open`, { headers: { cookie: him2.cookie() } });
   assert.equal(opened.status, 200, 'the bytes are still in Nextcloud, so the restored row opens');

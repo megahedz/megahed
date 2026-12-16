@@ -276,6 +276,37 @@ try {
   console.log('ok the same link works when the app was not open at all');
 
 
+
+  // القائمة الجانبية: زجاج عايم، فيها شاشات البرنامج، وأزرار هو بيضيفها بنفسه
+  await nav(him, '#/today'); await sleep(400);
+  await click(him, '#menu'); await sleep(550);
+  assert.ok(await him.evaluate(() => document.getElementById('drawer').classList.contains('open')), 'the drawer opens from the header button');
+  const dg = await him.evaluate(() => { const r = document.querySelector('.drawer-panel').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: innerWidth, h: innerHeight }; });
+  assert.ok(dg.top > 4 && dg.bottom < dg.h - 4, 'the drawer floats clear of the top and the bottom');
+  assert.ok(dg.left > 4 || dg.right < dg.w - 4, 'and it floats off the side it opens from');
+  assert.ok((await him.evaluate(() => document.querySelectorAll('.drawer-panel .drow').length)) >= 9, 'it holds the app screens');
+  await shot(him, '41-drawer-light', false);
+
+  await click(him, '#addlink'); await sleep(500);
+  await fill(him, 'input[name=label]', 'الجروب');
+  await him.select('select[name=target]', '__url'); await sleep(150);
+  await fill(him, 'input[name=url]', 'https://example.com/family');
+  await shot(him, '42-drawer-add', false);
+  await click(him, '#sheetform button[type=submit]'); await sleep(1100);
+  const mine = () => him.evaluate(() => (document.getElementById('mylinks') || {}).textContent || '');
+  assert.ok((await mine()).includes('الجروب'), 'the button he added shows in the drawer straight away');
+  await shot(him, '43-drawer-mine', false);
+  await him.reload({ waitUntil: 'networkidle0' }); await sleep(900);
+  await click(him, '#menu'); await sleep(700);
+  assert.ok((await mine()).includes('الجروب'), 'and after a reload it is still there, because it is saved on the server');
+  assert.ok((await him.evaluate(() => [...document.querySelectorAll('#mylinks a.dl')].some((a) => a.getAttribute('href') === 'https://example.com/family'))), 'it points where he said');
+  await shot(him, '44-drawer-after-reload', false);
+  await click(him, '#mylinks [data-del]'); await sleep(900);
+  assert.ok(!(await mine()).includes('الجروب'), 'and he can take it away again');
+  await click(him, '#dclose'); await sleep(400);
+  assert.ok(!(await him.evaluate(() => document.getElementById('drawer').classList.contains('open'))), 'the close button closes it');
+  console.log('ok the side drawer floats, holds the app screens, and his own buttons survive a reload');
+
   // الشريط بيعوم بعيد عن الحرف، وزرار الشات لوحده فوقه، ومفيش حاجة من المحتوى مستخبية وراهم
   const geom = () => him.evaluate(() => {
     const n = document.querySelector('nav.tabs').getBoundingClientRect();
@@ -314,6 +345,7 @@ try {
   await him.reload({ waitUntil: 'networkidle0' }); await sleep(600);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the choice sticks after a reload');
   await nav(him, '#/today'); await sleep(400); await shot(him, '10-today-him-dark');
+  await click(him, '#menu'); await sleep(600); await shot(him, '45-drawer-dark', false); await click(him, '#dclose'); await sleep(350);
   await nav(him, '#/money'); await sleep(400); await shot(him, '11-money-dark');
   await nav(him, '#/needs'); await sleep(400); await shot(him, '12-needs-dark');
   await nav(him, '#/chat'); await sleep(500); await shot(him, '13-chat-dark', false);

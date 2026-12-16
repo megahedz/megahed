@@ -1,6 +1,6 @@
 // Megahed's Home - phase 1 client. Plain JS, no build step.
 const $app = document.getElementById('app');
-const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, filesNeed: null, filesCat: null, pushOn: false };
+const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, filesNeed: null, filesCat: null, pushOn: false, drawer: false };
 
 // ---------- theme: follows the phone until a theme is picked by hand, then that choice sticks ----------
 const THEME_KEY = 'mh-theme';
@@ -71,20 +71,99 @@ const ICON = {
   habits: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14.5l2 2 4-4"/></svg>',
   wants: '<svg viewBox="0 0 24 24"><path d="M6 8h12l-1.2 12H7.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>',
   media: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>',
+  adhkar: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5 6.6 6.6 0 0 1-8.5-8.5z"/></svg>',
+  files: '<svg viewBox="0 0 24 24"><path d="M4 7h5l2 2.5h9V19H4z"/></svg>',
+  private: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
+  account: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg>',
+  menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
+  ext: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-8.5 8.5"/><path d="M18 14v5.5H5V6.5h5"/></svg>',
 };
+// the drawer's own buttons: every screen the app has, for whoever is looking
+const MENU_SCREENS = [
+  ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
+  ['media', 'الميديا'], ['adhkar', 'الأذكار'], ['files', 'الملفات'], ['private', 'الخاص'],
+  ['chat', 'الشات'], ['account', 'الحساب'],
+];
 function shell(active, inner, { wide } = {}) {
+  const screens = MENU_SCREENS.filter(([k]) => k !== 'money' || state.me.role === 'owner');
   // الرئيسية sits in the middle of the bar, and the bar keeps five slots for both of them, because a
   // lifted middle tab only looks right with two either side. The chat is its own floating button.
   const tabs = [['media', 'الميديا'], ['habits', 'المواعيد'], ['today', 'الرئيسية'], ['wants', 'الاحتياجات'],
     ...(state.me.role === 'owner' ? [['money', 'شهري']] : [['files', 'الملفات']])];
   // on the chat itself the button would sit on top of the composer, so it steps aside there
   const fab = active === 'chat' ? '' : `<a href="#/chat" class="fab" aria-label="الشات" title="الشات">${ICON.chat}</a>`;
-  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who"><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
+  $app.innerHTML = `<header class="top"><button class="link menu-btn" id="menu" aria-label="القائمة" title="القائمة">${ICON.menu}</button><h1>Megahed's Home</h1><span class="who"><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
   <main>${inner}</main>${fab}
-  <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}${k === 'today' ? ' mid' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>`;
+  <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}${k === 'today' ? ' mid' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>
+  <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-label="القائمة">
+    <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفل">✕</button></div>
+    <div class="dlist">${screens.map(([k, l]) => `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}">${ICON[k] || ICON.today}<span>${l}</span></a>`).join('')}</div>
+    <div class="dsec">أزرارك</div>
+    <div class="dlist" id="mylinks"></div>
+    <button class="btn alt dadd" id="addlink">+ زرار جديد</button>
+  </div></div>`;
   document.getElementById('theme').onclick = cycleTheme;
+  wireDrawer();
 }
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
+
+// ---------- the side drawer ----------
+function openDrawer() {
+  const d = document.getElementById('drawer'); if (!d) return;
+  state.drawer = true; d.hidden = false;
+  requestAnimationFrame(() => d.classList.add('open'));
+  document.documentElement.style.overflow = 'hidden';
+  loadMyLinks();
+}
+function closeDrawer() {
+  const d = document.getElementById('drawer'); state.drawer = false;
+  document.documentElement.style.overflow = '';
+  if (!d) return;
+  d.classList.remove('open'); setTimeout(() => { if (!state.drawer) d.hidden = true; }, 220);
+}
+function wireDrawer() {
+  const d = document.getElementById('drawer');
+  document.getElementById('menu').onclick = () => (state.drawer ? closeDrawer() : openDrawer());
+  document.getElementById('dclose').onclick = closeDrawer;
+  d.onclick = (e) => { if (e.target === d) closeDrawer(); };
+  d.querySelectorAll('.drow').forEach((a) => { a.onclick = closeDrawer; });
+  document.getElementById('addlink').onclick = addLinkSheet;
+  if (state.drawer) openDrawer(); else loadMyLinks();
+}
+// his own buttons: read fresh every time the drawer opens, so a change made on another phone shows up
+async function loadMyLinks() {
+  const box = document.getElementById('mylinks'); if (!box) return;
+  try {
+    const d = await api('GET', '/api/menu');
+    box.innerHTML = d.links.length ? d.links.map((l) => `<div class="drow mine">
+      <a class="dl" href="${l.kind === 'screen' ? '#/' + esc(l.target) : esc(l.target)}"${l.kind === 'url' ? ' target="_blank" rel="noopener"' : ''}>${l.kind === 'url' ? ICON.ext : (ICON[l.target] || ICON.today)}<span>${esc(l.label)}</span></a>
+      <button class="x" data-del="${l.id}" aria-label="شيل ${esc(l.label)}" title="شيل">✕</button></div>`).join('')
+      : '<div class="sub dnone">لسه مفيش أزرار من عندك</div>';
+    box.querySelectorAll('[data-del]').forEach((b) => {
+      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); act(async () => { await api('DELETE', '/api/menu/' + b.dataset.del); await loadMyLinks(); toast('اتشال'); }); };
+    });
+    box.querySelectorAll('a.dl').forEach((a) => { a.onclick = closeDrawer; });
+  } catch (e) { box.innerHTML = `<div class="sub dnone">${esc(e.message)}</div>`; }
+}
+function addLinkSheet() {
+  const screens = MENU_SCREENS.filter(([k]) => k !== 'money' || state.me.role === 'owner');
+  formSheet({
+    title: 'زرار جديد',
+    fields: [
+      { name: 'label', placeholder: 'اسم الزرار', required: true, max: 40 },
+      { name: 'target', options: [...screens, ['__url', 'لينك بره (تحت)']] },
+      { name: 'url', placeholder: 'https://…', wide: true, max: 500, note: 'اختار شاشة من البرنامج، أو سيبها على «لينك بره» واكتب اللينك تحت.' },
+    ],
+    submit: 'أضف',
+    onSubmit: async (v) => {
+      const url = String(v.url || '').trim();
+      const body = url ? { label: v.label, kind: 'url', target: url } : { label: v.label, kind: 'screen', target: v.target };
+      if (!url && v.target === '__url') throw new Error('اكتب اللينك أو اختار شاشة');
+      await api('POST', '/api/menu', body);
+      state.drawer = true;   // the render that follows brings the drawer back, with the new button in it
+    },
+  });
+}
 
 // ---------- auth ----------
 async function authView(mode) {
