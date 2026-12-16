@@ -103,6 +103,21 @@ function shell(active, inner, { wide } = {}) {
     <button class="btn alt dadd" id="addlink">+ زرار جديد</button>
   </div></div>`;
   document.getElementById('theme').onclick = cycleTheme;
+  // the build id is not on screen, but a long press on the title tells us which build is running
+  const title = document.querySelector('header.top h1');
+  if (title) {
+    let timer = null;
+    const tell = () => toast(shellId() ? `shell ${shellId()}` : 'المتصفح');
+    const start = () => { clearTimeout(timer); timer = setTimeout(tell, 800); };
+    const stop = () => clearTimeout(timer);
+    title.addEventListener('touchstart', start, { passive: true });
+    title.addEventListener('touchend', stop);
+    title.addEventListener('touchcancel', stop);
+    title.addEventListener('mousedown', start);
+    title.addEventListener('mouseup', stop);
+    title.addEventListener('mouseleave', stop);
+    title.addEventListener('contextmenu', (e) => { e.preventDefault(); tell(); });
+  }
   wireDrawer();
 }
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
@@ -196,6 +211,19 @@ async function authView(mode) {
     ${m === 'login' ? '<button type="button" class="link" id="sw">عندي كود دعوة</button>' : m === 'register' ? '<button type="button" class="link" id="sw">رجوع للدخول</button>' : ''}
     ${shellId() ? `<div class="sub" style="text-align:center;opacity:.7;font-size:11px">shell ${esc(shellId())}</div>` : ''}</form>`;
   const sw = document.getElementById('sw'); if (sw) sw.onclick = () => authView(m === 'login' ? 'register' : 'login');
+  // the same hidden way to the build id while signed out, which is exactly when it is needed
+  const authTitle = document.querySelector('.auth h1');
+  if (authTitle) {
+    let timer = null;
+    const tell = () => toast(shellId() ? `shell ${shellId()}` : 'المتصفح');
+    const start = () => { clearTimeout(timer); timer = setTimeout(tell, 800); };
+    const stop = () => clearTimeout(timer);
+    authTitle.addEventListener('touchstart', start, { passive: true });
+    authTitle.addEventListener('touchend', stop);
+    authTitle.addEventListener('mousedown', start);
+    authTitle.addEventListener('mouseup', stop);
+    authTitle.addEventListener('contextmenu', (e) => { e.preventDefault(); tell(); });
+  }
   document.getElementById('af').onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
     try { await api('POST', m === 'setup' ? '/api/setup' : m === 'register' ? '/api/register' : '/api/login', d); state.me = await api('GET', '/api/me'); state.freshLogin = true; go('#/today'); }

@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private TextView status;
     private TextView build;          // which build this is, always on screen
-    private TextView log;            // every step the WebView takes, on the screen
+
     private boolean loaded = false;
     private String tried = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -106,38 +106,10 @@ public class MainActivity extends Activity {
         status.setPadding(28, 40, 28, 28);
         root.addView(status, new FrameLayout.LayoutParams(-1, -2));
 
-        // the build id stays on screen, so any screenshot says which version is running
-        build = new TextView(this);
-        build.setText("shell " + BuildInfo.ID);
-        build.setTextColor(Color.parseColor("#8a879b"));
-        build.setTextSize(10f);
-        build.setPadding(0, 0, 0, 10);
-        build.setGravity(android.view.Gravity.CENTER);
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
-        root.addView(build, blp);
 
-        // the log overlay: what the shell tried and what came back, readable in a screenshot
-        log = new TextView(this);
-        log.setTextColor(Color.parseColor("#c62828"));
-        log.setTextSize(10f);
-        log.setPadding(14, 34, 14, 14);
-        log.setBackgroundColor(Color.parseColor("#f2f2f8"));
-        log.setText("shell " + BuildInfo.ID + "  (دوس هنا تخفيه)\n");
-        // what the last run said, and why it died if it died, before anything from this run
-        String crash = Prefs.of(this).getString("crash", "");
-        String previous = Prefs.of(this).getString("log", "");
-        if (!crash.isEmpty()) {
-            log.append("=== وقع آخر مرة ===\n" + crash + "\n=== آخر اللوج ===\n");
-            Prefs.of(this).edit().remove("crash").apply();
-        } else if (!previous.isEmpty()) log.append("=== آخر مرة ===\n" + previous + "\n=== المرة دي ===\n");
-        ScrollView scroller = new ScrollView(this);
-        scroller.setBackgroundColor(Color.parseColor("#f2f2f8"));
-        scroller.addView(log, new FrameLayout.LayoutParams(-1, -2));
-        int h = (int) (getResources().getDisplayMetrics().heightPixels * 0.42f);
-        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(-1, h, android.view.Gravity.TOP);
-        root.addView(scroller, llp);
-        scroller.setOnClickListener(x -> scroller.setVisibility(scroller.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         setContentView(root);
+
+        showCrashIfAny();
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
@@ -185,6 +157,22 @@ public class MainActivity extends Activity {
         if (url != null && !url.isEmpty() && web != null) web.loadUrl(base + url);
     }
 
+    /** the last run died: say why, once, with a way to dismiss it. Nothing shows otherwise. */
+    private void showCrashIfAny() {
+        try {
+            final String crash = Prefs.of(this).getString("crash", "");
+            if (crash.isEmpty()) return;
+            String last = Prefs.of(this).getString("log", "");
+            if (last.length() > 1200) last = last.substring(last.length() - 1200);
+            Prefs.of(this).edit().remove("crash").remove("log").apply();
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("وقع آخر مرة · shell " + BuildInfo.ID)
+                .setMessage(crash + (last.isEmpty() ? "" : "\n\nآخر الخطوات:\n" + last))
+                .setPositiveButton("تمام", null)
+                .show();
+        } catch (Throwable ignored) { /* never let the report itself crash the app */ }
+    }
+
     /** scheme://host:port of the app, which is what a token may be sent to */
     private static String originOf(String url) {
         try {
@@ -226,13 +214,14 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** the steps of this run, kept out of sight: they are shown only if the app dies */
     private void say(final String line) {
-        if (Looper.myLooper() != Looper.getMainLooper()) { ui.post(() -> say(line)); return; }   // views are main-thread only
-        if (log == null) return;
-        log.append(line + "\n");
-        String all = log.getText().toString();
-        if (all.length() > 6000) all = all.substring(all.length() - 5000);
-        Prefs.of(this).edit().putString("log", all).apply();
+        try {
+            String all = Prefs.of(this).getString("log", "");
+            all = all + line + "\n";
+            if (all.length() > 4000) all = all.substring(all.length() - 3000);
+            Prefs.of(this).edit().putString("log", all).apply();
+        } catch (Throwable ignored) { /* a log line must never be the reason something breaks */ }
     }
 
     /** says out loud what went wrong, instead of leaving a white screen */
