@@ -5,12 +5,15 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -32,6 +35,7 @@ import android.widget.TextView;
  */
 public class MainActivity extends Activity {
     private WebView web;
+    private FrameLayout root;
     private TextView status;
     private TextView build;          // which build this is, always on screen
 
@@ -40,14 +44,25 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String base = Shell.OUT;
     private static final int REQ_LOCATION = 11;
+    // the page's own colours (style.css --page-top at the top of the screen, --page at the bottom):
+    // the shell paints its window and the system bars with these, so the bands above the header and
+    // below the bottom bar are the page's colour in both themes and there is no seam
+    private static final int LIGHT_TOP = 0xFFFBFAFF, LIGHT_PAGE = 0xFFF4F2FB;
+    private static final int DARK_TOP = 0xFF15131F, DARK_PAGE = 0xFF0D0C13;
+    private boolean dark;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Crash.install(this);
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#f4f2fb"));
+        // the theme he last had, applied before anything is drawn: no white flash on a dark screen
+        dark = Prefs.of(this).getBoolean("dark", systemDark());
+        root = new FrameLayout(this);
+        root.setBackgroundColor(topColor());
+        // the first frame, before the page paints: the page's own top colour, never a white flash
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(topColor()));
 
         web = new WebView(this);   // the only view that must exist before anything else
+        web.setBackgroundColor(topColor());
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -95,6 +110,7 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "MHLocation");
+        web.addJavascriptInterface(new Theme(), "MHTheme");
         web.addJavascriptInterface(new Token(), "MHToken");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
@@ -108,6 +124,7 @@ public class MainActivity extends Activity {
 
 
         setContentView(root);
+        applyTheme(dark);          // bars, their icons, and the loading line follow the same theme
 
         showCrashIfAny();
 
@@ -155,6 +172,46 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         String url = intent == null ? null : intent.getStringExtra("url");
         if (url != null && !url.isEmpty() && web != null) web.loadUrl(base + url);
+    }
+
+    private int pageColor() { return dark ? DARK_PAGE : LIGHT_PAGE; }   // what the bottom of the page is
+    private int topColor() { return dark ? DARK_TOP : LIGHT_TOP; }      // what the top of the page is
+
+    /** the phone's own setting, used only the very first time, before the page has said anything */
+    private boolean systemDark() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /**
+     * Paint the shell the way the page looks: the window behind it, the WebView, the status bar and
+     * the navigation bar, with light icons on a dark page and dark icons on a light one. The page
+     * calls this through the theme bridge on every load and whenever the theme is toggled, and the
+     * choice is kept so the next launch starts in it.
+     */
+    private void applyTheme(boolean d) {
+        dark = d;
+        int page = pageColor(), top = topColor();
+        try {
+            if (root != null) root.setBackgroundColor(top);
+            if (web != null) web.setBackgroundColor(top);
+            if (status != null) status.setTextColor(d ? 0xFFA09CB5 : 0xFF6B6880);
+            Window w = getWindow();
+            w.setStatusBarColor(top);        // it sits on the page's top gradient
+            w.setNavigationBarColor(page);   // and this one under the page's bottom
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    c.setSystemBarsAppearance(d ? 0 : light, light);
+                }
+            } else {
+                View dv = w.getDecorView();
+                int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                dv.setSystemUiVisibility(d ? (dv.getSystemUiVisibility() & ~flags) : (dv.getSystemUiVisibility() | flags));
+            }
+            Prefs.of(this).edit().putBoolean("dark", d).apply();
+        } catch (Throwable t) { say("theme: " + t); }
     }
 
     /** the last run died: say why, once, with a way to dismiss it. Nothing shows otherwise. */
@@ -239,6 +296,15 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    /** The page says which theme is showing, so the shell's own bands follow it. */
+    private class Theme {
+        @JavascriptInterface public void set(final String mode) {
+            final boolean d = "dark".equals(mode);
+            runOnUiThread(() -> { if (d != dark) applyTheme(d); });
+        }
+        @JavascriptInterface public String get() { return dark ? "dark" : "light"; }
     }
 
     /** The web app hands over its device token once, so the reminder service can ask without a browser. */

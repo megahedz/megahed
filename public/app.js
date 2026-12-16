@@ -12,10 +12,14 @@ const THEME_ICON = {
 };
 const THEME_LABEL = { auto: 'المظهر زي الموبايل', dark: 'المظهر غامق', light: 'المظهر فاتح' };
 const themePref = () => { try { return localStorage.getItem(THEME_KEY) || 'light'; } catch { return 'light'; } };
+// in the phone app the page does not own the whole screen: the shell paints the bars above the
+// header and below the bottom bar, so it is told the theme too, on every load and on every toggle
+const tellShell = (dark) => { try { if (window.MHTheme) window.MHTheme.set(dark ? 'dark' : 'light'); } catch { /* a browser has no shell */ } };
 function applyTheme() {
   const pref = themePref();
   const dark = pref === 'dark' || (pref === 'auto' && darkQuery.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  tellShell(dark);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', dark ? '#0f1514' : '#16706a');
   const b = document.getElementById('theme');
