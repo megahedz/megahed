@@ -1,0 +1,8 @@
+# مش محتاجين أي حاجة من دول جوه الصورة، وبعضها بيتغير أثناء البناء فيبوّظ السياق
+.git
+node_modules
+android/build
+android/keys
+data
+downloads
+*.log

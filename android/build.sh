@@ -7,6 +7,20 @@ SDK="${ANDROID_SDK_ROOT:-/opt/android-sdk}"
 BT="$SDK/build-tools/34.0.0"
 PLATFORM="$SDK/platforms/android-34/android.jar"
 OUT=build
+
+# كل أداة السكربت بيستخدمها، ولو واحدة ناقصة نقول اسمها بدري بدل ما نقع في نص الطريق
+missing=""
+for t in "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$PLATFORM"; do
+  [ -e "$t" ] || missing="$missing $(basename "$t")"
+done
+for t in javac keytool; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
+if ! command -v zip >/dev/null 2>&1 && ! command -v jar >/dev/null 2>&1; then missing="$missing zip|jar"; fi
+if [ -n "$missing" ]; then
+  echo "ناقص في البيئة دي:$missing"
+  echo "الصورة لازم تحتوي كل الأدوات دي. نصّبها أو استخدم deploy/android/Dockerfile."
+  exit 1
+fi
+
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
 echo "1/6 resources"
@@ -24,7 +38,12 @@ find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
 "$BT/d8" --lib "$PLATFORM" --min-api 23 --output "$OUT/dex" @"$OUT/classes.txt"
 
 echo "4/6 package"
-(cd "$OUT/dex" && zip -q -u "../base.apk" classes.dex)
+# zip لو موجودة، وإلا jar (موجودة مع أي JDK) — الاتنين بيدخلوا classes.dex في الـ APK نفسه
+PKG="${PKG_TOOL:-auto}"
+if [ "$PKG" = auto ]; then if command -v zip >/dev/null 2>&1; then PKG=zip; else PKG=jar; fi; fi
+if [ "$PKG" = zip ]; then (cd "$OUT/dex" && zip -q -u "../base.apk" classes.dex)
+else (cd "$OUT/dex" && jar uf ../base.apk classes.dex); fi
+echo "   packaged with $PKG"
 "$BT/zipalign" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
 
 echo "5/6 key"

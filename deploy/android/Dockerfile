@@ -1,7 +1,7 @@
 # The Android build toolchain, so his server never needs an SDK of its own.
 # One image, then every build is just a container run against the checked-out source.
 FROM eclipse-temurin:17-jdk-jammy
-RUN apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends curl unzip zip ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
 RUN mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools" && cd /tmp \
