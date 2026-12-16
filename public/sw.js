@@ -13,6 +13,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request; const url = new URL(req.url);
   if (url.origin !== location.origin || req.method !== 'GET') return;
+  // binary bodies (media, downloaded papers) and range requests go straight to the network: caching
+  // them would fill the phone with videos, and a partial (206) answer cannot be cached at all
+  if (req.headers.get('range') || url.pathname.startsWith('/api/media/file/') || url.pathname.startsWith('/api/files/')) return;
   if (url.pathname.startsWith('/api/')) {
     // data: network first, last good answer when offline (read only). Never cache login state endpoints.
     if (url.pathname === '/api/status' || url.pathname === '/api/export' || url.pathname === '/api/push/key') return; // never cache login state, the backup file or the push key

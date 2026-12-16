@@ -1,5 +1,5 @@
-// The side drawer on its own, in a real browser: it floats, it holds the app's screens, his own
-// buttons can be added and removed, and they are still there after a reload because they live on the server.
+// The side drawer on its own, in a real browser: it floats, it holds the app's screens and nothing
+// else, and media bytes are never stored by the worker.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';

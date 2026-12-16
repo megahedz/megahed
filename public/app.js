@@ -285,14 +285,18 @@ async function mediaView() {
   const dirs = d.items.filter((i) => i.is_dir); const files = d.items.filter((i) => !i.is_dir);
   shell('media', `
   <div class="mnav">${stack.length > 1 ? '<button class="link" id="up">‹ رجوع</button>' : '<span style="width:52px"></span>'}<b>${esc(cur.title)}</b><span style="width:52px"></span></div>
-  ${!d.ok ? `<div class="warnbox">${esc(d.why)}</div><div class="sub" style="text-align:center;padding:10px 0 20px">لو الخدمة واقفة على السيرفر: <span dir="ltr">sudo systemctl restart minidlna</span> (أو الكونتينر بتاعها لو هي في دوكر).</div>` : ''}
+  ${!d.ok ? `<div class="warnbox">${esc(d.why)}</div>
+    ${d.detail ? `<div class="warnbox" dir="ltr" style="text-align:start">${esc(d.detail)}</div>` : ''}
+    ${d.debug ? `<details class="card"><summary>الطلب اللي اتبعت والرد</summary>
+      <pre dir="ltr" style="white-space:pre-wrap;word-break:break-all;font-size:11px;margin:8px 0 0">${esc(`POST ${d.debug.url}\nSOAPACTION: ${d.debug.action}\n\n${d.debug.body}`)}</pre></details>` : ''}
+    <div class="sub" style="text-align:center;padding:10px 0 20px">لو الخدمة واقفة على السيرفر: <span dir="ltr">sudo systemctl restart minidlna</span> (أو الكونتينر بتاعها لو هي في دوكر).</div>` : ''}
   ${d.ok && !d.items.length ? '<div class="empty">الفولدر فاضي</div>' : ''}
   ${dirs.length ? `<section class="card"><h2>فولدرات (${nf.format(dirs.length)})</h2>${dirs.map((i) => `<div class="row mrow" data-open="${esc(i.id)}" data-title="${esc(i.title)}"><div class="mt">${MI.dir}<span>${esc(i.title)}</span></div><span class="pill">فولدر</span></div>`).join('')}</section>` : ''}
   ${files.length ? `<section class="card"><h2>ملفات (${nf.format(files.length)})</h2>${files.map((i) => `<div class="row mrow ${i.playable ? '' : 'off'}" ${i.playable ? `data-play="${esc(i.id)}"` : `data-cant="${esc(i.why)}"`}>
     <div class="mt">${MI[i.kind] || MI.file}<span>${esc(i.title)}</span></div>
     <div class="mm">${i.playable ? `<span class="pill">${i.kind === 'video' ? 'فيديو' : i.kind === 'audio' ? 'صوت' : 'صورة'}</span>` : '<span class="pill gold">مش بيتشغل هنا</span>'}<span class="sub" style="font-size:12px">${[sizeAr(i.size), durAr(i.duration)].filter(Boolean).join(' · ')}</span></div>
   </div>`).join('')}</section>` : ''}
-  ${d.ok ? `<div class="sub" style="text-align:center;margin:6px 0 18px">الملفات بتتفتح من نكلاود ميديا على الشبكة، فبتشتغل وإنت في البيت.</div>` : ''}`);
+  ${d.ok ? `<div class="sub" style="text-align:center;margin:6px 0 18px">الملفات بتمر من السيرفر، فبتشتغل وإنت في البيت أو بره على تيلسكيل.</div>` : ''}`);
   const up = document.getElementById('up');
   if (up) up.onclick = () => { state.mediaStack = stack.slice(0, -1); render(); };
   $app.querySelectorAll('[data-open]').forEach((r) => { r.onclick = () => { state.mediaStack = [...stack, { id: r.dataset.open, title: r.dataset.title }]; render(); }; });

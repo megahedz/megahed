@@ -369,20 +369,44 @@ try {
   ok('شهري: his lines, the boxes, the instalments, the carry-over and الصافي');
 
 
-  // --- الميديا: MiniDLNA on the server, browsed here ---
+  // --- الميديا: MiniDLNA on the server, browsed and streamed through it ---
   const media = (await him('GET', '/api/media?parent=0')).body;
   assert.equal(media.ok, true);
   assert.ok(media.items.some((i) => i.is_dir && i.title === 'أفلام'), 'folders are listed');
   const mp4 = media.items.find((i) => i.title.includes('كرتون'));
   assert.equal(mp4.playable, true); assert.equal(mp4.kind, 'video');
-  assert.ok(mp4.url.startsWith('http://'), 'the app gets a direct link, it does not proxy the file');
+  assert.equal(mp4.url, '/api/media/file/100', 'the file link is this server, never MiniDLNA\'s address');
   assert.equal(mp4.duration, '0:03:21.000');
   const mkv = media.items.find((i) => i.title.includes('قديم'));
   assert.equal(mkv.playable, false, 'an mkv is not played by the browser');
   assert.ok(mkv.why.includes('matroska'), 'and the reason names the format');
   const sub = (await him('GET', '/api/media?parent=64')).body;
-  assert.equal(sub.ok, true);
+  assert.equal(sub.ok, true, 'a folder id with $ in it still browses');
   assert.ok(sub.items.some((i) => i.kind === 'audio' && i.playable), 'a folder inside lists its own items');
+
+  // the bytes come through this server, with Range passed through, even though MiniDLNA wrote an
+  // address only it could reach into the resource URL
+  const whole = await fetch(base + '/api/media/file/100', { headers: { cookie: him.cookie() } });
+  assert.equal(whole.status, 200, 'the file streams through the app');
+  assert.equal(whole.headers.get('content-type'), 'video/mp4');
+  assert.equal(whole.headers.get('accept-ranges'), 'bytes');
+  assert.equal((await whole.arrayBuffer()).byteLength, 1048576, 'and it is the whole file');
+  const part = await fetch(base + '/api/media/file/100', { headers: { cookie: him.cookie(), range: 'bytes=100-199' } });
+  assert.equal(part.status, 206, 'a range request comes back as a range');
+  assert.equal(part.headers.get('content-range'), 'bytes 100-199/1048576');
+  assert.equal((await part.arrayBuffer()).byteLength, 100);
+  assert.equal((await fetch(base + '/api/media/file/100')).status, 401, 'and the file is not open to anyone without a session');
+  assert.equal((await him('GET', '/api/media/file/999')).status, 404, 'an id MiniDLNA does not know is a plain not found');
+  ok('media: browsed here, streamed here with Range, and the address in the link is ours');
+
+  // a request MiniDLNA rejects: the reason it gives is carried to the screen, with the request
+  const bad = (await him('GET', '/api/media?parent=fault')).body;
+  assert.equal(bad.ok, false);
+  assert.ok(bad.why.includes('402') && bad.why.includes('Invalid Args'), 'the fault code and text reach the screen: ' + bad.why);
+  assert.equal(bad.detail, 'UPnP 402 · Invalid Args');
+  assert.ok(bad.debug.body.includes('<ObjectID>fault</ObjectID>') && bad.debug.action.includes('#Browse'), 'and the exact request that was sent');
+  ok('media: a MiniDLNA fault is shown with its code, its text and the request');
+
   await dlna.close();
   const off = (await him('GET', '/api/media?parent=0')).body;
   assert.equal(off.ok, false, 'when MiniDLNA is off the app says so');

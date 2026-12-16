@@ -3,13 +3,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
 import { prayerDay } from './lib/solar.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { ncConfigured, ncBase, putFile, getFile, delFile } from './lib/nextcloud.js';
-import { browse as dlnaBrowse, dlnaConfigured } from './lib/minidlna.js';
+import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload } from './lib/notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -792,21 +793,57 @@ function errCode(e) {
   }
   return '';
 }
+// the page never sees MiniDLNA's address: every file plays through this server, so it works over the
+// Tailscale address from outside the house and MiniDLNA keeps its port on the LAN only
+const mediaUrl = (id) => `/api/media/file/${encodeURIComponent(id)}`;
 route('GET', '/api/media', {}, async ({ query }) => {
   if (!dlnaConfigured()) return { ok: false, why: 'الميديا مش متظبطة: MINIDLNA_URL فاضي في .env.', parent: '0', total: 0, items: [] };
-  const parent = String(query.parent || '0').replace(/[^0-9-]/g, '') || '0';
+  // MiniDLNA's own object ids are kept as they are: they can hold $ and spaces, and rewriting them
+  // is how a folder ends up asking for an object that does not exist
+  const parent = String(query.parent || '0').trim().slice(0, 200) || '0';
   try {
     const { items, total } = await dlnaBrowse(parent);
-    return { ok: true, parent, total, items };
+    return { ok: true, parent, total, items: items.map((i) => (i.is_dir ? i : { ...i, url: mediaUrl(i.id) })) };
   } catch (e) {
     const c = errCode(e);
     const why = e.code === 'DLNA_OFF' ? 'الميديا مش متظبطة على السيرفر.'
       : c === 'ECONNREFUSED' || c === 'EHOSTUNREACH' || c === 'ENETUNREACH' ? 'MiniDLNA مش شغال، أو البورت ٨٢٠٠ مقفول على السيرفر.'
       : c === 'TimeoutError' || c === 'UND_ERR_CONNECT_TIMEOUT' ? 'MiniDLNA مش بيرد (اتأخر أكتر من ٨ ثواني).'
       : c === 'ENOTFOUND' ? 'عنوان MiniDLNA مش بيتحل.'
+      : e.fault ? `MiniDLNA رفض الطلب: ${e.fault.code} ${e.fault.description}`
       : `مش قادر أقرا من MiniDLNA (${e.status || e.code || c || 'خطأ'}).`;
-    return { ok: false, why, parent, total: 0, items: [] };
+    return {
+      ok: false, why, parent, total: 0, items: [],
+      detail: e.fault ? `UPnP ${e.fault.code} · ${e.fault.description}` : '',
+      debug: e.request ? { url: e.request.url, action: e.request.action, body: e.request.body } : null,
+    };
   }
+});
+
+// the bytes: streamed, with Range passed through so seeking inside a video works
+route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => {
+  const id = decodeURIComponent(params.id);
+  let got;
+  try { got = await dlnaStream(id, { range: req.headers.range || '' }); }
+  catch (e) {
+    if (e.code === 'DLNA_NOFILE') throw new HttpError(404, e.message);
+    if (e.code === 'DLNA_OFF') throw new HttpError(503, 'الميديا مش متظبطة على السيرفر');
+    throw new HttpError(502, e.message || 'مش قادر أجيب الملف من MiniDLNA');
+  }
+  const up = got.res;
+  const headers = {
+    'Content-Type': up.headers.get('content-type') || got.item.mime || 'application/octet-stream',
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=0, must-revalidate',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  for (const k of ['content-length', 'content-range', 'last-modified', 'etag']) {
+    const v = up.headers.get(k);
+    if (v) headers[k.replace(/(^|-)([a-z])/g, (_, d, ch) => d + ch.toUpperCase())] = v;
+  }
+  res.writeHead(up.status === 206 ? 206 : 200, headers);
+  if (!up.body) return res.end();
+  Readable.fromWeb(up.body).pipe(res);
 });
 
 // ---------- files: the household's papers live in Nextcloud, this app is the front door ----------
