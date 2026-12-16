@@ -186,7 +186,7 @@ try {
   await nav(him, '#/today'); await sleep(400);
   const tt = await text(him);
   assert.ok(tt.includes('الباقي من مصروف البيت') && tt.includes('مواعيد النهارده') && tt.includes('حفظ النهارده') && tt.includes('القهوة'), 'الرئيسية is the four things');
-  assert.ok(tt.includes('التنبيهات') && tt.includes('الملفات'), 'and the way in to notifications and files');
+  assert.ok(tt.includes('التنبيهات'), 'and the way in to notifications');
   assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'الرئيسية carries no editors');
   const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs a')].map((a) => a.textContent.trim()));
   assert.deepEqual(tabsTxt, ['الميديا', 'المواعيد', 'الرئيسية', 'الاحتياجات', 'شهري'], 'الرئيسية sits in the middle of the bar, الميديا took القايمة');

@@ -9,7 +9,6 @@ import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
 import { prayerDay } from './lib/solar.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
-import { ncConfigured, ncBase, putFile, getFile, delFile } from './lib/nextcloud.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload } from './lib/notify.js';
 
@@ -474,12 +473,6 @@ route('GET', '/api/adhkar', {}, ({ query }) => {
 });
 
 // her private screen: only her own private routines, and only she can flip the sharing switch
-route('GET', '/api/private', {}, async ({ user }) => {
-  const rows = await all(`SELECT r.*, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
-      (SELECT l.done FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$2) AS done
-    FROM routines r JOIN users u ON u.id=r.user_id WHERE r.user_id=$1 AND r.private AND r.active ORDER BY r.at_time NULLS LAST, r.id`, user.id, cairo());
-  return { routines: rows.map((r) => routineOut(r, dayKey())), share_private: (await pref(user.id, 'share_private')) === '1' };
-});
 
 // ---------- appointments: the week's appointments, and a note the other one gets told about ----------
 // A note on an appointment is pushed to the other person in the household; when they open the
@@ -875,55 +868,9 @@ async function fileFor(user, id, { write = false } = {}) {
   return f;
 }
 
-route('GET', '/api/files', {}, async ({ user, query }) => {
-  const rows = await visibleFiles(user);
-  const needId = Number(query.need) || null;
-  const cat = FILE_CATS.includes(query.category) ? query.category : null;
-  const items = rows.filter((f) => (!needId || f.need_id === needId) && (!cat || f.category === cat)).map(fileRow);
-  const counts = { all: rows.length };
-  for (const c of FILE_CATS) counts[c] = rows.filter((f) => f.category === c).length;
-  const need = needId ? await one('SELECT id, title FROM needs WHERE id=$1 AND household_id=$2', needId, user.household_id) : null;
-  return { ready: ncConfigured(), items, counts, category: cat, need: need ? { id: need.id, title: need.title } : null, max_mb: FILE_MAX / 1048576 };
-});
 
-route('POST', '/api/files', { raw: true, maxBytes: FILE_MAX }, async ({ user, query, body, req }) => {
-  if (!ncConfigured()) throw new HttpError(503, 'نكلاود مش متوصل لسه');
-  const data = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
-  if (!data.length) throw bad('الملف فاضي');
-  const cat = FILE_CATS.includes(query.category) ? query.category : 'other';
-  const needId = Number(query.need) || null;
-  if (needId && !(await one('SELECT 1 x FROM needs WHERE id=$1 AND household_id=$2', needId, user.household_id))) throw new HttpError(404, 'الاحتياج مش موجود');
-  const title = String(query.title || '').trim().slice(0, 120) || 'ملف';
-  const mime = String(req.headers['content-type'] || 'application/octet-stream').slice(0, 120);
-  const safe = String(query.name || title).replace(/[\\/\u0000-\u001f]/g, '-').replace(/^\.+/, '').slice(-80) || 'file';
-  const rel = `household-${user.household_id}/${cat}/${Date.now()}-${safe}`;
-  try { await putFile(rel, data, mime); } catch (e) { console.error('nextcloud upload failed:', e.message); throw new HttpError(502, 'مش قادر أرفع على نكلاود'); }
-  try {
-    const r = await one(`INSERT INTO files (household_id,owner_id,private,category,title,path,mime,size,need_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-      user.household_id, user.id, query.private === '1' || query.private === 'true', cat, title, rel, mime, data.length, needId);
-    return { id: r.id, size: data.length };
-  } catch (e) { await delFile(rel).catch(() => {}); throw e; } // never leave an orphan in Nextcloud
-});
 
-route('GET', '/api/files/:id/open', {}, async ({ user, params, res }) => {
-  const f = await fileFor(user, params.id);
-  const got = await getFile(f.path).catch((e) => { console.error('nextcloud read failed:', e.message); throw new HttpError(502, 'مش قادر أقرا الملف من نكلاود'); });
-  if (!got) throw new HttpError(404, 'الملف مش موجود في نكلاود');
-  res.writeHead(200, {
-    'Content-Type': f.mime || got.mime, 'Content-Length': got.data.length,
-    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.title)}`,
-    'Cache-Control': 'private, max-age=60', 'X-Content-Type-Options': 'nosniff',
-  });
-  res.end(got.data);
-});
 
-route('DELETE', '/api/files/:id', {}, async ({ user, params }) => {
-  const f = await fileFor(user, params.id, { write: true });
-  await delFile(f.path).catch((e) => console.error('nextcloud delete failed:', e.message));
-  await q('DELETE FROM files WHERE id=$1', f.id);
-  return { ok: true };
-});
 
 // ---------- reminders: Web Push, so a reminder lands with the app closed ----------
 // Keys are generated once on this server and kept in app_settings, so nobody has to make them by hand.

@@ -85,7 +85,7 @@ const ICON = {
 // the drawer's own buttons: every screen the app has, for whoever is looking
 const MENU_SCREENS = [
   ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
-  ['media', 'الميديا'], ['adhkar', 'الأذكار'], ['files', 'الملفات'], ['private', 'الخاص'],
+  ['media', 'الميديا'], ['adhkar', 'الأذكار'],
   ['chat', 'الشات'], ['account', 'الحساب'],
 ];
 function shell(active, inner, { wide } = {}) {
@@ -93,7 +93,7 @@ function shell(active, inner, { wide } = {}) {
   // الرئيسية sits in the middle of the bar, and the bar keeps five slots for both of them, because a
   // lifted middle tab only looks right with two either side. The chat is its own floating button.
   const tabs = [['media', 'الميديا'], ['habits', 'المواعيد'], ['today', 'الرئيسية'], ['wants', 'الاحتياجات'],
-    ...(state.me.role === 'owner' ? [['money', 'شهري']] : [['files', 'الملفات']])];
+    ...(state.me.role === 'owner' ? [['money', 'شهري']] : [['adhkar', 'الأذكار']])];
   // on the chat itself the button would sit on top of the composer, so it steps aside there
   const fab = active === 'chat' ? '' : `<a href="#/chat" class="fab" aria-label="الشات" title="الشات">${ICON.chat}</a>`;
   $app.innerHTML = `<header class="top"><button class="link menu-btn" id="menu" aria-label="القائمة" title="القائمة">${ICON.menu}</button><h1>Megahed's Home</h1><span class="who"><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
@@ -211,7 +211,7 @@ async function todayView() {
   shell('today', `
   <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${esc(hb.day_name)} ${monthName(t.month)}</div>
   <section class="card"><h2>الباقي من مصروف البيت</h2>
-    ${h.budget == null ? `<div class="big">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
+    ${h.budget == null ? `<div class="big muted">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
       : `<div class="big ${over ? 'neg' : 'pos'}">${egp(h.remaining)}</div><div class="sub">من ${egp(h.budget)} · اتصرف ${egp(h.spent)}</div><div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>`}
     <a class="link" href="#/needs" style="display:inline-block;margin-top:10px;padding-inline:0">احتياجات الشهر ›</a>
   </section>
@@ -231,12 +231,8 @@ async function todayView() {
     ${hb.coffee.cups >= hb.coffee.limit ? '<div class="sub" style="color:var(--red);margin-top:10px;font-weight:600">وصلت حدك النهارده. خفّف الباقي.</div>' : ''}
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" data-coffee="1" style="flex:1">+ فنجان</button><button class="btn ghost sm" data-coffee="-1" style="flex:1">− فنجان</button></div>
   </section>
-  <section class="card"><h2>الملفات والخاص</h2>
-    <div class="quick">
-      <a href="#/files"><span class="qi"><svg viewBox="0 0 24 24"><path d="M6 3h7l5 5v13H6z"/><path d="M13 3v5h5"/></svg></span>الملفات</a>
-      <a href="#/private"><span class="qi"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10"/></svg></span>الخاص</a>
-      <a href="#/wants"><span class="qi">${ICON.wants}</span>الاحتياجات</a>
-    </div>
+  <section class="card"><h2>الاحتياجات</h2>
+    <a class="quick one" href="#/wants"><span class="qi">${ICON.wants}</span>احتياجات الشهر</a>
   </section>
   <section class="card" style="padding:14px 18px">
     <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : 'مقفولة. البرنامج بيفكّرك وإنت فاتحه بس.'}</div></div>
@@ -264,7 +260,7 @@ async function todayView() {
   };
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
-  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
+  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const sn = shellNotify(); if (sn) { sn.test(); toast('اتبعتت تجربة'); return; } const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
 }
 
 
@@ -637,8 +633,16 @@ function bindTicks(root, after) {
 
 // ---------- reminders ----------
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+// inside the phone app there is no Notification API at all: the shell raises them natively, so the page
+// asks it instead of deciding it is an unsupported browser
+const shellNotify = () => { try { return window.MHNotify && window.MHNotify.supported && window.MHNotify.supported() ? window.MHNotify : null; } catch { return null; } };
 const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const b = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map((c) => c.charCodeAt(0))); };
 async function pushState() {
+  const sn = shellNotify();
+  if (sn) {
+    const on = String(sn.state()) === 'on';
+    return { on, why: on ? 'شغالة في التطبيق، وبتوصل والبرنامج مقفول.' : 'لسه متفعّلتش في التطبيق.' };
+  }
   // a plain http address on the home network is not a secure context: no service worker, no push,
   // no install. Say that plainly instead of blaming the browser.
   if (!window.isSecureContext) return { on: false, why: 'الإشعارات والتركيب محتاجين https. من الشبكة البرنامج بيفتح عادي، بس عشان التنبيهات توصلك افتحه من لينك تيلسكيل.' };
@@ -651,6 +655,8 @@ async function pushState() {
   } catch { return { on: false, why: 'لسه متفعّلتش على الجهاز ده.' }; }
 }
 async function enablePush() {
+  const sn = shellNotify();
+  if (sn) { await handTokenToShell(); sn.enable(); toast('التنبيهات اتفعّلت'); return; }
   if (!pushSupported()) throw new Error('المتصفح ده مش بيدعم الإشعارات');
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('محتاج توافق على الإشعارات');
@@ -662,6 +668,8 @@ async function enablePush() {
   toast('التنبيهات اتفعّلت');
 }
 async function disablePush() {
+  const sn = shellNotify();
+  if (sn) { sn.disable(); toast('اتقفلت على الجهاز ده'); return; }
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.getSubscription();
   if (sub) { await api('DELETE', '/api/push/subscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
@@ -805,7 +813,7 @@ async function render() {
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
     if (name === 'money' && state.me.role !== 'owner') return go('#/today');
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, files: filesView, private: privateView, account: accountView }[name] || todayView)();
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView }[name] || todayView)();
     handTokenToShell();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }

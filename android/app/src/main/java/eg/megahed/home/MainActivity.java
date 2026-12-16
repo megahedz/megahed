@@ -2,6 +2,11 @@ package eg.megahed.home;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -111,6 +116,7 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "MHLocation");
         web.addJavascriptInterface(new Theme(), "MHTheme");
+        web.addJavascriptInterface(new Notify(), "MHNotify");
         web.addJavascriptInterface(new Token(), "MHToken");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
@@ -296,6 +302,50 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    /**
+     * Notifications in the shell. A WebView has no Notification API at all, so the page used to decide
+     * it was in an unsupported browser and the card said so. Here the page asks the shell instead, and
+     * the reminders come from ReminderService the way Android delivers them, not from web push.
+     */
+    private class Notify {
+        @JavascriptInterface public boolean supported() { return true; }
+        @JavascriptInterface public String state() {
+            return Prefs.of(MainActivity.this).getBoolean("notify_on", false) ? "on" : "off";
+        }
+        @JavascriptInterface public void enable() {
+            runOnUiThread(() -> {
+                Prefs.of(MainActivity.this).edit().putBoolean("notify_on", true).apply();
+                try {
+                    Intent s = new Intent(MainActivity.this, ReminderService.class);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
+                } catch (Throwable t) { say("notify enable: " + t); }
+            });
+        }
+        @JavascriptInterface public void disable() {
+            runOnUiThread(() -> {
+                Prefs.of(MainActivity.this).edit().putBoolean("notify_on", false).apply();
+                try { stopService(new Intent(MainActivity.this, ReminderService.class)); } catch (Throwable t) { say("notify disable: " + t); }
+            });
+        }
+        @JavascriptInterface public void test() { runOnUiThread(MainActivity.this::notifyTest); }
+    }
+
+    /** one notification right now, so the card can prove it works without waiting for a reminder */
+    private void notifyTest() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(ReminderService.CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH));
+            }
+            PendingIntent pi = PendingIntent.getActivity(this, 9, new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, ReminderService.CHANNEL) : new Notification.Builder(this);
+            nm.notify(4713, b.setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Megahed's Home")
+                .setContentText("تجربة: التنبيهات شغالة").setContentIntent(pi).setAutoCancel(true).build());
+        } catch (Throwable t) { say("notify test: " + t); }
     }
 
     /** The page says which theme is showing, so the shell's own bands follow it. */

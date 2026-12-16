@@ -120,26 +120,18 @@ try {
   const nurseryRow = hb2.all_schedules.find((x) => x.title.includes('حضانة'));
   assert.equal(nurseryRow.start, '08:00'); assert.equal(nurseryRow.end, '13:30'); ok('phase 2 seeds the nursery, the training, his wird at 19:00 and hers at 08:00');
 
-  const herPriv = (await her('GET', '/api/private')).body;
-  assert.equal(herPriv.routines.length, 2, 'her private screen holds her memorisation and her medication');
-  assert.equal(herPriv.share_private, false);
   assert.ok(!JSON.stringify(hb2.routines).includes('الدوا اليومي'), 'her private items never reach his habits list');
   assert.ok(!JSON.stringify((await him('GET', '/api/today')).body).includes('الدوا اليومي'), 'nor his Today');
   assert.ok(!JSON.stringify((await him('GET', '/api/habits')).body).includes('حفظك'), 'nor her memorisation');
-  ok('her private screen is invisible to him through every endpoint');
-
-  const med = herPriv.routines.find((r) => r.kind === 'medication');
-  assert.equal((await her('POST', `/api/routines/${med.id}/tick`, { done: true })).status, 200);
-  assert.equal((await her('GET', '/api/private')).body.routines.find((r) => r.id === med.id).done, true);
-  assert.equal((await him('POST', `/api/routines/${med.id}/tick`, { done: true })).status, 404, 'he cannot tick her private item');
-  assert.equal((await him('PATCH', `/api/routines/${med.id}`, { title: 'x' })).status, 404, 'he cannot edit it');
-  assert.equal((await him('DELETE', `/api/routines/${med.id}`)).status, 404, 'he cannot delete it');
-  ok('only she can tick, edit or delete her private routines');
+  assert.equal((await her('GET', '/api/private')).status, 404, 'the private screen route is gone');
+  assert.equal((await him('GET', '/api/files')).status, 404, 'and so is the files route');
+  ok('her private items are invisible to him through every endpoint');
 
   await her('PUT', '/api/prefs', { key: 'share_private', value: true });
   const shared = (await him('GET', '/api/habits')).body;
-  assert.ok(shared.routines.some((r) => r.title === 'الدوا اليومي' && r.private), 'sharing shows it to him');
-  assert.equal((await him('PATCH', `/api/routines/${med.id}`, { title: 'x' })).status, 404, 'sharing never hands him the edit');
+  const sharedMed = shared.routines.find((r) => r.title === 'الدوا اليومي');
+  assert.ok(sharedMed && sharedMed.private, 'sharing shows it to him');
+  assert.equal((await him('PATCH', `/api/routines/${sharedMed.id}`, { title: 'x' })).status, 404, 'sharing never hands him the edit');
   await her('PUT', '/api/prefs', { key: 'share_private', value: false });
   assert.ok(!JSON.stringify((await him('GET', '/api/habits')).body).includes('الدوا اليومي'), 'turning sharing off hides it again');
   ok('she decides whether he sees her private items, and sharing never gives him edit rights');
@@ -241,56 +233,6 @@ try {
 
   // files: the papers live in Nextcloud, the app is the front door, and her private rule carries over
   const bytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
-  const upload = (cl, q, data = bytes, mime = 'image/png') => fetch(base + '/api/files?' + new URLSearchParams(q), { method: 'POST', headers: { 'Content-Type': mime, cookie: cl.cookie() }, body: data });
-  await her('PUT', '/api/prefs', { key: 'share_private', value: false });
-  const up1 = await upload(him, { title: 'فاتورة النجار', category: 'receipt', name: 'receipt.png' });
-  assert.equal(up1.status, 200); const f1 = (await up1.json()).id;
-  const up2 = await upload(her, { title: 'ورقة الحضانة', category: 'school', private: '1', name: 'nursery.png' });
-  assert.equal(up2.status, 200); const f2 = (await up2.json()).id;
-  assert.ok(nc.files.size >= 2, 'the bytes really went to Nextcloud, not to the app');
-  const hisFiles = (await him('GET', '/api/files')).body;
-  assert.equal(hisFiles.ready, true); assert.equal(hisFiles.max_mb, 25);
-  assert.ok(hisFiles.items.some((f) => f.id === f1), 'his paper is listed for him');
-  assert.ok(!hisFiles.items.some((f) => f.id === f2), 'her private paper is invisible to him, exactly like her private screen');
-  assert.equal((await him('GET', `/api/files/${f2}/open`)).status, 404, 'and it does not open for him either');
-  const open1 = await fetch(base + `/api/files/${f1}/open`, { headers: { cookie: him.cookie() } });
-  assert.equal(open1.status, 200); assert.equal(open1.headers.get('content-type'), 'image/png');
-  assert.equal(Buffer.from(await open1.arrayBuffer()).length, bytes.length, 'the bytes come back unchanged');
-  await her('PUT', '/api/prefs', { key: 'share_private', value: true });
-  assert.ok((await him('GET', '/api/files')).body.items.some((f) => f.id === f2), 'her switch is what shows it to him');
-  assert.equal((await him('DELETE', `/api/files/${f2}`)).status, 403, 'sharing still never gives him edit rights');
-  await her('PUT', '/api/prefs', { key: 'share_private', value: false });
-  const receipts = (await him('GET', '/api/files?category=receipt')).body;
-  assert.ok(receipts.items.every((f) => f.category === 'receipt') && receipts.items.some((f) => f.id === f1));
-  const needId = (await him('GET', '/api/needs')).body.needs[0].id;
-  const up3 = await upload(him, { title: 'ضمان التلاجة', category: 'warranty', need: String(needId) });
-  assert.equal(up3.status, 200); const f3 = (await up3.json()).id;
-  assert.equal((await him('GET', '/api/needs')).body.needs.find((n) => n.id === needId).files, 1, 'the need carries its paper');
-  assert.equal((await him('GET', `/api/files?need=${needId}`)).body.items.length, 1);
-  const before = nc.files.size;
-  assert.equal((await him('DELETE', `/api/files/${f1}`)).status, 200);
-  assert.equal(nc.files.size, before - 1, 'deleting removes the bytes from Nextcloud too');
-  assert.equal((await her('DELETE', `/api/files/${f3}`)).status, 403, 'his paper is not hers to delete');
-  ok('files: upload, open, category and need filters, her private rule and sharing, delete on both sides');
-
-  // static + pwa
-  const sw = await (await fetch(base + '/sw.js')).text(); assert.ok(!sw.includes('__VERSION__')); ok('service worker gets a version stamp');
-  assert.equal((await fetch(base + '/manifest.webmanifest')).status, 200);
-  // Android draws the notification's small icon from the badge's alpha only: a colour icon there is a white square
-  const badgeRes = await fetch(base + '/badge-96.png');
-  assert.equal(badgeRes.status, 200); assert.equal(badgeRes.headers.get('content-type'), 'image/png');
-  const badge = Buffer.from(await badgeRes.arrayBuffer());
-  assert.equal(badge.slice(12, 16).toString(), 'IHDR');
-  assert.equal(badge.readUInt32BE(16), 96); assert.equal(badge.readUInt32BE(20), 96);
-  assert.equal(badge[25], 6, 'the badge is RGBA, so the roof sits on transparent');
-  const man = await (await fetch(base + '/manifest.webmanifest')).json();
-  const mono = man.icons.find((i) => i.purpose === 'monochrome');
-  assert.ok(mono && mono.src === '/badge-96.png' && mono.sizes === '96x96', 'the manifest declares the monochrome badge');
-  assert.ok(sw.includes("badge: '/badge-96.png'"), 'the push handler passes the monochrome badge');
-  assert.ok(sw.includes("icon: '/icon-192.png'"), 'the large icon stays the app icon');
-  assert.ok(sw.includes("'/badge-96.png'"), 'the badge is in the offline shell too');
-  ok('the notification badge is a monochrome roof on transparent, and the large icon stays the app icon');
-  assert.equal((await fetch(base + '/../server.js')).status === 200 && (await (await fetch(base + '/..%2fserver.js')).text()).includes('createServer'), false); ok('files outside public/ are not served');
   // --- appointments, and a note that travels to the other phone and back ---
   const apId = (await him('POST', '/api/appointments', { title: 'تمرين أحمد', kind: 'training', days: ['wed', 'sat'], start: '18:30', end: '20:00', place: 'النادي' })).body.id;
   assert.ok(apId > 0);

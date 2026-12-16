@@ -46,25 +46,25 @@
 }
 :root[data-theme=dark]{
   color-scheme:dark;
-  --page:#080f16;
-  --page-top:#0f1b26;
+  --page:#000000;
+  --page-top:#04080d;
   --glow-1:rgba(30,111,217,.24);
   --glow-2:rgba(86,180,255,.14);
-  --glass:rgba(16,28,40,.60);
-  --glass-strong:rgba(14,25,37,.78);
-  --glass-line:rgba(255,255,255,.10);
-  --card:rgba(15,27,39,.62);
-  --sheen:linear-gradient(168deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.015) 46%,rgba(255,255,255,.05) 100%);
-  --edge:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.28),0 1px 1px rgba(0,0,0,.3),0 18px 40px -24px rgba(0,0,0,.9),0 3px 10px -8px rgba(0,0,0,.6);
+  --glass:rgba(18,18,20,.66);
+  --glass-strong:rgba(20,20,23,.86);
+  --glass-line:rgba(255,255,255,.13);
+  --card:rgba(17,17,20,.72);
+  --sheen:linear-gradient(168deg,rgba(255,255,255,.055) 0%,rgba(255,255,255,.008) 46%,rgba(255,255,255,.03) 100%);
+  --edge:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -1px 0 rgba(255,255,255,.04),0 1px 1px rgba(0,0,0,.6),0 18px 40px -26px rgba(0,0,0,1),0 3px 10px -8px rgba(0,0,0,.9);
   --orb-1:rgba(30,111,217,.34);
   --orb-2:rgba(86,180,255,.22);
   --orb-3:rgba(126,214,255,.18);
-  --drawer:rgba(15,26,38,.58);
-  --field:rgba(255,255,255,.05);
+  --drawer:rgba(18,18,21,.72);
+  --field:rgba(255,255,255,.06);
   --ink:#eaf2fb;
   --ink2:#9db2c7;
-  --line:rgba(255,255,255,.09);
-  --line2:rgba(255,255,255,.06);
+  --line:rgba(255,255,255,.11);
+  --line2:rgba(255,255,255,.075);
   --accent:#6fb3ff;
   --accent-2:#9ed2ff;
   --accent-deep:#cfe6ff;
@@ -75,8 +75,8 @@
   --gold-soft:rgba(224,184,119,.14);
   --red:#ff8fa0;
   --red-soft:rgba(255,143,160,.12);
-  --bar-track:rgba(255,255,255,.08);
-  --toast-bg:rgba(234,242,251,.94);
+  --bar-track:rgba(255,255,255,.10);
+  --toast-bg:rgba(228,238,250,.95);
   --toast-ink:#07131d;
   --sh1:0 1px 2px rgba(0,0,0,.35),0 12px 34px -22px rgba(0,0,0,.85);
   --sh2:0 12px 28px -16px rgba(110,90,255,.65),0 2px 8px -4px rgba(0,0,0,.5);
@@ -424,6 +424,9 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 
 /* ---------- الرئيسية: quick links ---------- */
 .quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.quick.one{grid-template-columns:1fr}
+.quick.one a{flex-direction:row;justify-content:center;gap:10px;padding:16px 12px;font-size:15px}
+.big.muted{font-size:30px;line-height:1.1;color:var(--ink2);opacity:.55}
 .quick a{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:var(--r-sm);background:var(--field);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:13px;font-weight:600}
 .quick .qi{display:block;line-height:0}
 .quick .qi svg{width:28px;height:28px;stroke:var(--accent-deep);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
