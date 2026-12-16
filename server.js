@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
 import { prayerDay } from './lib/solar.js';
-import { ADHKAR, SOURCE as ADHKAR_SOURCE } from './lib/adhkar.js';
+import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { ncConfigured, ncBase, putFile, getFile, delFile } from './lib/nextcloud.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -555,11 +555,16 @@ async function setupPush() {
 const hhmm = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 const hhmmMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
+// A reminder is worth waking the phone for, and it is not worth delivering hours late.
+// urgency high is what stops Android holding it until the next maintenance window (Doze), and a
+// one hour TTL means the push service drops it instead of delivering a stale reminder tomorrow.
+const PUSH_OPTS = { TTL: 3600, urgency: 'high' };
+
 async function pushTo(userId, payload) {
   const subs = await all('SELECT endpoint, keys FROM push_subs WHERE user_id=$1', userId);
   let sent = 0;
   for (const s of subs) {
-    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload)); sent++; }
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), PUSH_OPTS); sent++; }
     catch (e) {
       if (e.statusCode === 404 || e.statusCode === 410) await q('DELETE FROM push_subs WHERE endpoint=$1', s.endpoint);
       else console.error('push failed', e.statusCode || e.message);
@@ -567,6 +572,11 @@ async function pushTo(userId, payload) {
   }
   return sent;
 }
+
+// How late a reminder may still be sent. Past this it is skipped rather than replayed: the phone
+// waking at noon must not get a "thirty minutes before sunrise" notification.
+const ADHKAR_GRACE_MIN = 90;
+const ROUTINE_GRACE_MIN = 120;
 
 // one pass a minute: anything due today, not done, not already reminded today
 async function reminderPass() {
@@ -581,22 +591,27 @@ async function reminderPass() {
         AND NOT EXISTS (SELECT 1 FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$4)
         AND NOT EXISTS (SELECT 1 FROM push_log g WHERE g.user_id=$1 AND g.key='routine:'||r.id AND g.day=$4)`, u.id, now, dk, day);
     for (const r of due) {
-      const n = await pushTo(u.id, { title: 'Megahed\'s Home', body: `${r.title} · ${r.at}`, url: '/#/habits' });
+      const late = hhmmMin(now) - hhmmMin(r.at);
+      if (late > ROUTINE_GRACE_MIN) continue; // too late to be useful; a restart at noon must not replay the morning
+      const n = await pushTo(u.id, { title: 'Megahed\'s Home', body: late > 10 ? `${r.title} · كان ${r.at}` : `${r.title} · ${r.at}`, url: '/#/habits' });
       await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'routine:' + r.id, day);
+      console.log('push sent', 'routine:' + r.id, 'devices', n, new Date().toISOString());
       sent += n;
     }
     // adhkar: half an hour before sunrise and half an hour before maghrib, worked out for Alexandria each day
     const solar = solarToday(); const nowMin = hhmmMin(now);
-    for (const [part, at, title, body] of [
-      ['morning', solar.morning, 'أذكار الصباح', `الشروق ${solar.sunrise} · فاضل نص ساعة`],
-      ['evening', solar.evening, 'أذكار المساء', `المغرب ${solar.maghrib} · فاضل نص ساعة`],
+    for (const [part, at, title] of [
+      ['morning', solar.morning, 'أذكار الصباح'],
+      ['evening', solar.evening, 'أذكار المساء'],
     ]) {
       const target = hhmmMin(at);
-      if (nowMin < target || nowMin >= target + 240) continue; // four hours of grace: a restart still reminds him
+      if (nowMin < target || nowMin >= target + ADHKAR_GRACE_MIN) continue; // a restart still reminds him, but only for so long
       const done = await one("SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3", u.id, 'adhkar:' + part, day);
       if (done) continue;
-      const n = await pushTo(u.id, { title, body, url: '/#/adhkar' });
+      // the line is worked out now, not when the reminder was due
+      const n = await pushTo(u.id, { title, body: adhkarLine(part, solar, nowMin), url: '/#/adhkar' });
       await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'adhkar:' + part, day);
+      console.log('push sent', 'adhkar:' + part, 'devices', n, new Date().toISOString());
       sent += n;
     }
   }
