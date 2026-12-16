@@ -510,3 +510,21 @@ header.top h1{flex:1;justify-content:flex-start}
 .drow.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-deep)}
 .drow svg{width:24px;height:24px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .drow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- Phosphor, self-hosted: filled paths, one grid, one look ---------- */
+svg.pi{width:22px;height:22px;flex:none;fill:currentColor;stroke:none}
+svg.pi.big{width:30px;height:30px}
+header.top svg.pi{width:24px;height:24px}
+nav.tabs a svg.pi{width:27px;height:27px;fill:currentColor;stroke:none}
+nav.tabs a.on svg.pi{fill:var(--accent)}
+.drow svg.pi{width:24px;height:24px;fill:currentColor;stroke:none}
+.quick .qi svg.pi{width:30px;height:30px;fill:var(--accent);stroke:none}
+.btn svg.pi,.link svg.pi{width:20px;height:20px;fill:currentColor;stroke:none}
+
+/* a narrow phone (360) wraps the title onto two lines: give it one line and keep the name in the drawer */
+@media (max-width:420px){
+  header.top{grid-template-columns:auto 1fr auto}
+  header.top h1{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header.top .who-link{display:none}
+  header.top .who{gap:6px}
+}

@@ -2,7 +2,7 @@
 // so every deploy that changes a file gives the phone a new worker and a fresh cache.
 const VERSION = '__VERSION__';
 const CACHE = 'mh-shell-' + VERSION;
-const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/badge-96.png'];
+const SHELL = ['/', '/index.html', '/app.js', '/icons.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/badge-96.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   // The page itself and the app's own script and stylesheet ask the network first: a git pull on the
   // server has to show on the next launch, not whenever the worker happens to update. Everything
   // else (icons, the manifest) stays cache first, and the offline fallback is unchanged.
-  const FRESH = new Set(['/', '/index.html', '/app.js', '/style.css']);
+  const FRESH = new Set(['/', '/index.html', '/app.js', '/icons.js', '/style.css']);
   if (req.mode === 'navigate' || FRESH.has(url.pathname)) {
     e.respondWith(fetch(req)
       .then((r) => { if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return r; })

@@ -1,4 +1,5 @@
 // Megahed's Home - phase 1 client. Plain JS, no build step.
+import { pi } from '/icons.js';   // Phosphor, self-hosted: no CDN, works with no internet
 const $app = document.getElementById('app');
 const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, filesNeed: null, filesCat: null, pushOn: false, drawer: false };
 
@@ -6,9 +7,7 @@ const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatA
 const THEME_KEY = 'mh-theme';
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const THEME_ICON = {
-  auto: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>',
-  dark: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
-  light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>',
+  auto: pi('circle-half'), dark: pi('moon'), light: pi('sun'),
 };
 const THEME_LABEL = { auto: 'المظهر زي الموبايل', dark: 'المظهر غامق', light: 'المظهر فاتح' };
 const themePref = () => { try { return localStorage.getItem(THEME_KEY) || 'light'; } catch { return 'light'; } };
@@ -68,19 +67,9 @@ const act = async (fn) => {
 };
 
 const ICON = {
-  today: '<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>',
-  money: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16" cy="14.5" r="1.2"/></svg>',
-  needs: '<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>',
-  chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',
-  habits: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14.5l2 2 4-4"/></svg>',
-  wants: '<svg viewBox="0 0 24 24"><path d="M6 8h12l-1.2 12H7.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>',
-  media: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>',
-  adhkar: '<svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5 6.6 6.6 0 0 1-8.5-8.5z"/></svg>',
-  files: '<svg viewBox="0 0 24 24"><path d="M4 7h5l2 2.5h9V19H4z"/></svg>',
-  private: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
-  account: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg>',
-  menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
-  ext: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-8.5 8.5"/><path d="M18 14v5.5H5V6.5h5"/></svg>',
+  today: pi('house'), habits: pi('calendar-dots'), wants: pi('bag-simple'), money: pi('wallet'),
+  media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
+  account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 const MENU_SCREENS = [
@@ -237,7 +226,7 @@ async function todayView() {
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" data-coffee="1" style="flex:1">+ فنجان</button><button class="btn ghost sm" data-coffee="-1" style="flex:1">− فنجان</button></div>
   </section>
   <section class="card"><h2>الاحتياجات</h2>
-    <a class="quick one" href="#/wants"><span class="qi">${ICON.wants}</span>احتياجات الشهر</a>
+    <a class="quick one" href="#/wants"><span class="qi">${pi('bag-simple', 'duotone', 'pi big')}</span>احتياجات الشهر</a>
   </section>
   <section class="card" style="padding:14px 18px">
     <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : 'مقفولة. البرنامج بيفكّرك وإنت فاتحه بس.'}</div></div>
@@ -276,11 +265,7 @@ async function todayView() {
 
 // ---------- الميديا: what MiniDLNA has, browsed here and played by the phone ----------
 const MI = {
-  dir: '<svg viewBox="0 0 24 24"><path d="M3 7.5A2 2 0 0 1 5 5.5h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
-  video: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>',
-  audio: '<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
-  image: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg>',
-  file: '<svg viewBox="0 0 24 24"><path d="M6 3h7l5 5v13H6z"/><path d="M13 3v5h5"/></svg>',
+  dir: pi('folder'), audio: pi('music-notes'), image: pi('image'), file: pi('file'), video: pi('film-slate'),
 };
 const sizeAr = (b) => (!b ? '' : b >= 1e9 ? `${(b / 1e9).toFixed(1)} جيجا` : b >= 1e6 ? `${Math.round(b / 1e6)} ميجا` : `${Math.round(b / 1e3)} كيلو`);
 const durAr = (s) => { const m = String(s || '').match(/(\d+):(\d{2}):(\d{2})/); return m ? `${Number(m[1]) ? Number(m[1]) + ':' : ''}${m[2]}:${m[3]}` : ''; };
