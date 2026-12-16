@@ -39,6 +39,7 @@ const okMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
 const okDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const bad = (msg) => new HttpError(400, msg);
+const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
 function hashPass(pw) { const salt = crypto.randomBytes(16); return `${salt.toString('hex')}:${crypto.scryptSync(pw, salt, 64).toString('hex')}`; }
 function checkPass(pw, stored) {
@@ -142,6 +143,14 @@ route('POST', '/api/register', { auth: false }, async ({ req, body, res, ip }) =
 });
 
 route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
+  // a plain browser form post from someone who is already signed in goes straight to the app,
+  // instead of showing them a login form they do not need
+  const isForm = String(req.headers['content-type'] || '').includes('application/x-www-form-urlencoded');
+  if (isForm) {
+    const uid = readToken(cookie(req, 'mh'));
+    const already = uid ? await one('SELECT id FROM users WHERE id=$1', uid) : null;
+    if (already) { res.writeHead(302, { Location: '/' }); res.end(); return; }
+  }
   const email = String(body.email || '').trim().toLowerCase(); const key = `login:${ip}:${email}`; throttle(key);
   const u = await one('SELECT * FROM users WHERE email=$1', email);
   if (!u || !checkPass(String(body.password || ''), u.pass)) { noteFail(key); throw new HttpError(401, 'الإيميل أو الباسورد غلط'); }
@@ -1003,10 +1012,21 @@ async function reminderPass() {
 }
 
 // the Android shell's own way in: a token once, then it asks for what is due while the app is closed
+// The phone's own credential. Only its hash is kept, so a copy of the database cannot be replayed.
 route('POST', '/api/device/token', {}, async ({ user }) => {
   const token = crypto.randomBytes(24).toString('hex');
-  await q('INSERT INTO device_tokens (user_id, token) VALUES ($1,$2)', user.id, token);
+  await q('INSERT INTO device_tokens (user_id, token, token_hash) VALUES ($1,$2,$2)', user.id, sha256(token));
   return { token };
+});
+
+// The shell posts the token here at launch (form post, so the WebView can navigate to it): the
+// server sets the session cookie and sends the phone to the app root.
+route('POST', '/auth/device', { auth: false, raw: true }, async ({ req, res, body }) => {
+  const tok = String(new URLSearchParams(body.toString()).get('token') || '');
+  const u = tok ? await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1', sha256(tok)) : null;
+  if (u) setSession(req, res, u.id);
+  res.writeHead(302, { Location: '/' });
+  res.end();
 });
 route('GET', '/api/reminders/due', {}, async ({ user }) => ({ now: hhmm(), items: await dueFor(user) }));
 
@@ -1059,10 +1079,11 @@ const server = http.createServer(async (req, res) => {
       try { await q('SELECT 1'); } catch (e) { console.error('healthz db check failed:', e.message); res.writeHead(503); return res.end('db'); }
       res.writeHead(200); return res.end('ok');
     }
-    if (!url.pathname.startsWith('/api/')) { if (req.method === 'GET' && serveStatic(req, res, url.pathname)) return; res.writeHead(404); return res.end('not found'); }
+    if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/auth/')) { if (req.method === 'GET' && serveStatic(req, res, url.pathname)) return; res.writeHead(404); return res.end('not found'); }
     const r = routes.map((x) => ({ x, m: x.method === req.method ? x.re.exec(url.pathname) : null })).find((y) => y.m);
     if (!r) throw new HttpError(404, 'مش موجود');
-    if (req.method !== 'GET' && !r.x.opts.raw && (req.headers['content-type'] || '').split(';')[0] !== 'application/json') throw bad('نوع الطلب غلط');
+    const ctype = (req.headers['content-type'] || '').split(';')[0];
+    if (req.method !== 'GET' && !r.x.opts.raw && ctype !== 'application/json' && ctype !== 'application/x-www-form-urlencoded') throw bad('نوع الطلب غلط');
     if (req.method !== 'GET' && !originOk(req)) throw new HttpError(403, 'ممنوع');
     let body = {}; if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       const limit = r.x.opts.maxBytes || 50e3;
@@ -1070,6 +1091,7 @@ const server = http.createServer(async (req, res) => {
       for await (const c of req) { size += c.length; if (size > limit) throw new HttpError(413, 'الملف كبير أوي'); chunks.push(c); }
       const raw = Buffer.concat(chunks);
       if (r.x.opts.raw) body = raw;
+      else if (String(req.headers['content-type'] || '').includes('application/x-www-form-urlencoded')) body = Object.fromEntries(new URLSearchParams(raw.toString()));
       else { try { body = raw.length ? JSON.parse(raw.toString()) : {}; } catch { throw bad('JSON غلط'); } } }
     let user = null;
     if (r.x.opts.auth !== false) {
@@ -1079,8 +1101,8 @@ const server = http.createServer(async (req, res) => {
         // shell plants from its own preferences at every launch, so a WebView that forgets its
         // cookie jar does not sign anyone out
         const h = String(req.headers.authorization || '');
-        const tok = (h.startsWith('Bearer ') ? h.slice(7).trim() : '') || cookie(req, 'mh_device');
-        if (tok) user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1', tok);
+        const tok = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+        if (tok) user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1', sha256(tok));
       }
       if (!user) throw new HttpError(401, 'سجّل دخول');
     }

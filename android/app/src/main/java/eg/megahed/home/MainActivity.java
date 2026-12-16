@@ -18,7 +18,12 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
+import android.view.ViewGroup;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.widget.FrameLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
@@ -29,6 +34,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private TextView status;
     private TextView build;          // which build this is, always on screen
+    private TextView log;            // every step the WebView takes, on the screen
     private boolean loaded = false;
     private String tried = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -56,22 +62,37 @@ public class MainActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                super.onPageStarted(v, url, icon);
+                say("start " + url);
+            }
             @Override public void onPageFinished(WebView v, String url) {
                 super.onPageFinished(v, url);
-                plantToken(base);
-                CookieManager.getInstance().flush();
                 loaded = true;
                 status.setVisibility(View.GONE);
                 web.setVisibility(View.VISIBLE);
+                String ck = CookieManager.getInstance().getCookie(url);
+                say("done " + url + " | cookie:" + (ck != null && ck.contains("mh=") ? "yes" : "no"));
+                CookieManager.getInstance().flush();
             }
-            @Override public void onReceivedError(WebView v, WebResourceRequest req, android.webkit.WebResourceError err) {
-                if (req != null && req.isForMainFrame()) fail(req.getUrl() == null ? "" : req.getUrl().toString(), String.valueOf(err.getDescription()));
+            @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req == null || !req.isForMainFrame()) return;
+                say("ERR " + err.getDescription() + " " + req.getUrl());
             }
             @Override public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
-                fail(failingUrl, desc + " (" + code + ")");
+                say("ERR " + desc + " (" + code + ") " + failingUrl);
+            }
+            @Override public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse res) {
+                if (req == null || !req.isForMainFrame()) return;
+                say("HTTP " + res.getStatusCode() + " " + req.getUrl());
             }
         });
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage m) {
+                if (m != null && m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) say("JS " + m.message() + " :" + m.lineNumber());
+                return true;
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "MHLocation");
         web.addJavascriptInterface(new Token(), "MHToken");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -93,6 +114,21 @@ public class MainActivity extends Activity {
         build.setGravity(android.view.Gravity.CENTER);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
         root.addView(build, blp);
+
+        // the log overlay: what the shell tried and what came back, readable in a screenshot
+        log = new TextView(this);
+        log.setTextColor(Color.parseColor("#c62828"));
+        log.setTextSize(10f);
+        log.setPadding(14, 34, 14, 14);
+        log.setBackgroundColor(Color.parseColor("#f2f2f8"));
+        log.setText("shell " + Build.ID + "  (دوس هنا تخفيه)\n");
+        ScrollView scroller = new ScrollView(this);
+        scroller.setBackgroundColor(Color.parseColor("#f2f2f8"));
+        scroller.addView(log, new FrameLayout.LayoutParams(-1, -2));
+        int h = (int) (getResources().getDisplayMetrics().heightPixels * 0.42f);
+        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(-1, h, android.view.Gravity.TOP);
+        root.addView(scroller, llp);
+        scroller.setOnClickListener(x -> scroller.setVisibility(scroller.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         setContentView(root);
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -107,11 +143,27 @@ public class MainActivity extends Activity {
         final String remembered = Prefs.of(this).getString("base", "");
         new Thread(() -> {
             String picked;
-            try { picked = Shell.pick(remembered); }
-            catch (Throwable t) { picked = Shell.OUT; }   // never leave the phone on a white page because a probe failed
+            try {
+                picked = Shell.pick(remembered);
+                say("probe: " + picked + " (LAN " + Shell.code(Shell.LAN, 2000) + ", OUT " + Shell.code(Shell.OUT, 2500) + ")");
+            } catch (Throwable t) {
+                say("probe threw: " + t);
+                picked = Shell.OUT;
+            }
             final String p = picked;
             final String sep = start.contains("?") ? "&" : "?";
-            runOnUiThread(() -> open(p + start + sep + "shell=" + Build.ID));
+            final String token = Prefs.of(this).getString("token", "");
+            say("token: " + (token.isEmpty() ? "none" : "present") + " | remembered: " + (remembered.isEmpty() ? "none" : remembered));
+            runOnUiThread(() -> {
+                if (token.isEmpty()) { open(p + start + sep + "shell=" + Build.ID); return; }
+                // hand the phone's own credential to the server; it sets the session and sends us to the app
+                base = originOf(p);
+                tried = p + "/auth/device";
+                status.setVisibility(View.VISIBLE);
+                ui.postDelayed(() -> { if (!loaded && !isFinishing()) diagnose(); }, 9000);
+                say("post token -> " + tried);
+                web.postUrl(p + "/auth/device", ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            });
         }).start();
     }
 
@@ -129,18 +181,9 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return Shell.OUT; }
     }
 
-    /** puts the phone's own credential back into the WebView before the app loads */
-    private void plantToken(String origin) {
-        String token = Prefs.of(this).getString("token", "");
-        if (token.isEmpty()) return;
-        CookieManager.getInstance().setCookie(origin, "mh_device=" + token + "; Path=/; Max-Age=31536000; SameSite=Lax");
-        CookieManager.getInstance().flush();
-    }
-
     private void open(String url) {
         base = originOf(url);
         Prefs.of(this).edit().putString("base", base).apply();
-        plantToken(base);
         tried = url;
         loaded = false;
         status.setText("بيفتح… " + Build.ID);
@@ -169,6 +212,12 @@ public class MainActivity extends Activity {
                     + "\nالجلسة: " + (web.getUrl() == null ? "مفيش صفحة" : web.getUrl()));
             });
         }).start();
+    }
+
+    private void say(String line) {
+        if (log == null) return;
+        log.append(line + "\n");
+        if (log.getText().length() > 4000) log.setText(log.getText().subSequence(log.getText().length() - 3000, log.getText().length()));
     }
 
     /** says out loud what went wrong, instead of leaving a white screen */
