@@ -284,5 +284,82 @@ try {
   assert.ok(sw.includes("'/badge-96.png'"), 'the badge is in the offline shell too');
   ok('the notification badge is a monochrome roof on transparent, and the large icon stays the app icon');
   assert.equal((await fetch(base + '/../server.js')).status === 200 && (await (await fetch(base + '/..%2fserver.js')).text()).includes('createServer'), false); ok('files outside public/ are not served');
+  // --- appointments, and a note that travels to the other phone and back ---
+  const apId = (await him('POST', '/api/appointments', { title: 'تمرين أحمد', kind: 'training', days: ['wed', 'sat'], start: '18:30', end: '20:00', place: 'النادي' })).body.id;
+  assert.ok(apId > 0);
+  const findAp = async (id) => (await him('GET', '/api/appointments')).body.items.find((x) => x.id === id);
+  assert.equal((await anon('GET', '/api/appointments')).status, 401, 'appointments are not public');
+  const note = (await her('POST', `/api/appointments/${apId}/notes`, { body: 'هتتأخر شوية' })).body;
+  assert.equal(note.told, 1, 'the note is addressed to the other person');
+  assert.equal(note.devices, 0, 'and it says plainly that no phone is subscribed yet');
+  const herNote = (await findAp(apId)).notes[0];
+  assert.equal(herNote.mine, false); assert.equal(herNote.seen, false);
+  assert.equal((await him('POST', `/api/notes/${herNote.id}/seen`)).status, 200);
+  assert.equal((await her('GET', '/api/appointments')).body.items.find((x) => x.id === apId).notes[0].seen, true, 'she is told it was seen');
+  await him('PATCH', `/api/appointments/${apId}`, { place: 'البيت' });
+  assert.equal((await findAp(apId)).place, 'البيت');
+  await him('DELETE', `/api/appointments/${apId}`);
+  assert.equal((await findAp(apId)).active, false, 'cancelling keeps it, struck through');
+  ok('appointments: add, edit, cancel, and a note that travels both ways');
+
+  // --- الاحتياجات ---
+  const wid = (await her('POST', '/api/wants', { title: 'مكواة', est: '1200' })).body.id;
+  assert.equal((await him('GET', '/api/wants')).body.open.length, 1);
+  const buy1 = (await him('POST', `/api/wants/${wid}/buy`, { via: 'instalment', amount: '1200', months: 4 })).body;
+  assert.equal(buy1.plan.per, 300); assert.equal(buy1.plan.months, 4);
+  const w2 = (await him('POST', '/api/wants', { title: 'لابتوب', est: '9000' })).body.id;
+  assert.equal((await him('POST', `/api/wants/${w2}/buy`, { via: 'invested', amount: '9000' })).status, 400, 'no invested account yet, and it says so');
+  const invId = (await him('POST', '/api/accounts', { name: 'شهادة', kind: 'invest', balance: '20000' })).body.id;
+  assert.equal((await him('POST', `/api/wants/${w2}/buy`, { via: 'invested', amount: '9000' })).status, 200);
+  assert.equal((await him('GET', '/api/money')).body.accounts.find((a) => a.id === invId).balance, 11000, 'the invested amount drops by what was spent');
+  const wants = (await him('GET', '/api/wants')).body;
+  assert.equal(wants.done.length, 2); assert.equal(wants.open.length, 0);
+  ok('wants: an instalment lands in شهري, and invested comes off the invested amount');
+
+  // --- شهري: the month he wrote out ---
+  const plan = (await him('GET', '/api/plan')).body;
+  const planMonth = plan.month;
+  assert.deepEqual(plan.sections.map((s) => s.key), ['charity', 'home', 'mine']);
+  const homeSec = plan.sections.find((s) => s.key === 'home');
+  const mineSec = plan.sections.find((s) => s.key === 'mine');
+  assert.ok(homeSec.rows.some((r) => r.label === 'لحمة' && r.amount === 1500));
+  assert.ok(homeSec.rows.some((r) => r.label === 'المرافق' && r.boxes.length === 3), 'water, gas, electricity boxes');
+  assert.ok(homeSec.rows.some((r) => r.label === 'فلوس الأربع أسابيع' && r.boxes.length === 4), 'four week boxes');
+  const ccRow = mineSec.rows.find((r) => r.label === 'قسط الكريديت كارد');
+  assert.equal(ccRow.amount, 1665); assert.equal(ccRow.remaining_count, 2); assert.equal(ccRow.remaining_amount, 3330);
+  const gam3eya = mineSec.rows.find((r) => r.label === 'قسط الجمعية');
+  assert.equal(gam3eya.remaining_count, 4); assert.equal(gam3eya.remaining_amount, 8000);
+  assert.ok(mineSec.rows.some((r) => r.label === 'مكواة' && r.amount === 300), 'the instalment from الاحتياجات is here');
+  assert.equal(plan.sections.find((s) => s.key === 'charity').rows[0].label, 'صدقة');
+
+  await him('POST', '/api/plan/salary', { month: planMonth, amount: '20000' });
+  let p2 = (await him('GET', `/api/plan?month=${planMonth}`)).body;
+  assert.equal(p2.salary, 20000);
+  const planSum = p2.sections.reduce((s, x) => s + x.total, 0);
+  assert.ok(Math.abs(p2.total - planSum) < 0.01);
+  assert.ok(Math.abs(p2.net - (20000 - p2.total)) < 0.01, 'الصافي = المرتب − المصروف');
+
+  // a week box paid short keeps the difference
+  const weeks = homeSec.rows.find((r) => r.label === 'فلوس الأربع أسابيع');
+  const totalBefore = p2.total;
+  await him('PATCH', `/api/plan/items/${weeks.boxes[0].id}`, { paid: '500' });
+  const p3 = (await him('GET', `/api/plan?month=${planMonth}`)).body;
+  assert.ok(Math.abs((totalBefore - p3.total) - 200) < 0.01, 'paying 500 of 700 leaves 200');
+  assert.ok(Math.abs(p3.net - (20000 - p3.total)) < 0.01);
+
+  // next month starts as a copy, instalments one down, and the rest carries over
+  const [yy, mm] = planMonth.split('-').map(Number); const t = new Date(Date.UTC(yy, mm, 1));
+  const nextMonth = `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`;
+  const p4 = (await him('GET', `/api/plan?month=${nextMonth}`)).body;
+  assert.ok(Math.abs(p4.carry - p3.net) < 0.01, 'the leftover carries into the next month');
+  const cc2 = p4.sections.find((s) => s.key === 'mine').rows.find((r) => r.label === 'قسط الكريديت كارد');
+  assert.equal(cc2.remaining_count, 1, 'one instalment paid, one left');
+  assert.equal(cc2.remaining_amount, 1665);
+  assert.equal(p4.salary, 0, 'the new month starts without a salary of its own');
+  assert.ok(p4.sections.find((s) => s.key === 'mine').rows.some((r) => r.label === 'مكواة' && r.remaining_count === 3));
+  // her account cannot open the plan, his can
+  assert.equal((await her('GET', '/api/plan')).status, 403, 'the plan is his');
+  ok('شهري: his lines, the boxes, the instalments, the carry-over and الصافي');
+
   console.log(`\nall ${n} checks passed`);
 } catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await db.drop(); }

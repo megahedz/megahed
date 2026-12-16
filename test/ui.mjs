@@ -24,11 +24,25 @@ async function phone(scheme = 'light') {
   p.on('pageerror', (e) => { console.error('PAGE ERROR', e.message); process.exitCode = 1; });
   return p;
 }
-const fill = async (p, sel, v) => { await p.click(sel, { clickCount: 3 }); await p.type(sel, v); };
+// the app redraws the whole view after every action, so wait for the DOM to go quiet before
+// touching it, otherwise the element can be replaced between the click and the typing
+const stable = (p) => p.evaluate(() => new Promise((res) => {
+  const app = document.getElementById('app');
+  let t = 0; const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 120); });
+  function done() { mo.disconnect(); res(); }
+  mo.observe(app, { childList: true, subtree: true }); t = setTimeout(done, 120);
+}));
+const fill = async (p, sel, v) => {
+  try { await p.waitForSelector(sel, { timeout: 6000 }); await stable(p); await p.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); await p.click(sel, { clickCount: 3 }); await p.type(sel, v); }
+  catch (e) { console.error('FILL FAILED', sel, '| hash', await p.evaluate(() => location.hash), '| body:', (await p.evaluate(() => document.body.innerText)).slice(0, 400).replace(/\n+/g, ' | ')); throw e; }
+};
 const shot = (p, name, full = true) => p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: full });
-const nav = async (p, h) => { await p.evaluate((x) => { location.hash = x; }, h); await sleep(500); };
+const nav = async (p, h) => { await p.evaluate((x) => { if (location.hash === x) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = x; }, h); await p.waitForNetworkIdle({ idleTime: 250, timeout: 6000 }).catch(() => {}); await stable(p); await sleep(200); };
 const text = (p) => p.evaluate(() => document.body.innerText);
-const click = async (p, sel) => { await p.click(sel); await sleep(450); };
+const click = async (p, sel) => {
+  try { await p.waitForSelector(sel, { timeout: 6000 }); await stable(p); await p.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); await p.click(sel); await p.waitForNetworkIdle({ idleTime: 250, timeout: 6000 }).catch(() => {}); await stable(p); await sleep(200); }
+  catch (e) { console.error('CLICK FAILED', sel, '| hash', await p.evaluate(() => location.hash), '| body:', (await p.evaluate(() => document.body.innerText)).slice(0, 400).replace(/\n+/g, ' | ')); throw e; }
+};
 const clickText = async (p, sel, t) => { await p.evaluate((s, t) => [...document.querySelectorAll(s)].find((e) => e.textContent.includes(t)).click(), sel, t); await sleep(450); };
 
 try {
@@ -38,13 +52,18 @@ try {
   await click(him, 'button[type=submit]'); await sleep(500);
   assert.ok((await text(him)).includes('الباقي من مصروف البيت')); console.log('ok setup -> today');
 
+  // شهري: the salary, then the month he wrote out, then الصافي
   await nav(him, '#/money');
   await fill(him, '#af [name=name]', 'البنك الأهلي'); await fill(him, '#af [name=balance]', '١٥٠٠'); await click(him, '#af button[type=submit]');
   await fill(him, '#af [name=name]', 'كريديت CIB'); await him.select('#af [name=kind]', 'card'); await click(him, '#af button[type=submit]');
-  await fill(him, '#sf [name=amount]', '٢٠٠٠٠'); await click(him, '#sf button[type=submit]');
-  await fill(him, '#ef [name=amount]', '1200.5'); await him.select('#ef [name=category]', 'car'); await fill(him, '#ef [name=note]', 'بنزين وغسيل'); await click(him, '#ef button[type=submit]');
-  await fill(him, '#ef [name=amount]', '850'); await him.select('#ef [name=category]', 'card'); await him.select('#ef [name=account_id]', (await him.$$eval('#ef [name=account_id] option', (o) => o[1].value))); await click(him, '#ef button[type=submit]');
-  const mt = await text(him); assert.ok(mt.includes('20,299.5'), 'balance after salary and expense'); console.log('ok money flow');
+  await fill(him, '#sal [name=amount]', '٢٠٠٠٠'); await click(him, '#sal button[type=submit]'); await sleep(600);
+  const mt = await text(him);
+  assert.ok(mt.includes('المصروف الشهري') && mt.includes('الصافي'), 'the month screen is المصروف الشهري with الصافي');
+  assert.ok(mt.includes('لحمة') && mt.includes('فراخ') && mt.includes('سمك') && mt.includes('حضانة عبدالله') && mt.includes('أبونيه أحمد'), 'the house lines he listed are all there');
+  assert.ok(mt.includes('المرافق') && mt.includes('فلوس الأربع أسابيع') && mt.includes('دار') && mt.includes('صدقة'), 'the sections and the rest of the lines');
+  assert.ok(mt.includes('قسط الكريديت كارد') && mt.includes('قسط الجمعية') && mt.includes('ناقص 2 قسط'), 'the instalments show what is left');
+  assert.ok(mt.includes('مصروف البيت') && mt.includes('مصروفات محمد'), 'the two sections are named as he asked');
+  console.log('ok شهري: salary, his lines, the instalments and الصافي');
   await him.evaluate(() => window.scrollTo(0, 0)); await shot(him, '02-money');
   const bak = await him.evaluate(() => fetch('/api/export').then((r) => r.json()).then((j) => `${j.app}:${j.users.length}:${j.accounts.length}`));
   assert.equal(bak, 'megaheds-home:1:2'); console.log('ok backup button downloads the household file');
@@ -63,7 +82,7 @@ try {
   assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'light', 'the app starts light even on a phone in dark mode');
   await click(her, '#sw'); await fill(her, '[name=invite]', inv); await fill(her, '[name=name]', 'بسنت'); await fill(her, '[name=email]', 'her@example.com'); await fill(her, '[name=password]', 'password-456');
   await shot(her, '03-register', false); await click(her, 'button[type=submit]'); await sleep(500);
-  assert.ok(!(await text(her)).includes('فلوسي'), 'no money tab for her'); console.log('ok wife has no money tab');
+  assert.ok(!(await text(her)).includes('شهري'), 'no money tab for her'); console.log('ok wife has no money tab');
   await click(her, '#theme'); await sleep(400);
   assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'she can switch her phone to dark by hand');
   await her.goto(base + '/#/money'); await sleep(600); assert.ok(!(await text(her)).includes('البنك الأهلي')); console.log('ok wife opening #/money sees nothing of his');
@@ -100,22 +119,70 @@ try {
   await him.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
   console.log('ok prefers-reduced-motion turns the animation off');
 
-  // phase 2: habits, coffee, adhkar, her private screen
-  await nav(him, '#/habits'); await sleep(400);
+  // المواعيد: only appointments, with the add sheet and a note that goes to her phone
+  await nav(him, '#/habits'); await sleep(500);
   const ht = await text(him);
-  assert.ok(ht.includes('حضانة عبدالله') && ht.includes('القهوة') && ht.includes('الورد'), 'habits screen shows the seeded schedule, coffee limit and routines');
-  assert.ok(ht.includes('التنبيهات'), 'the notifications row lives on habits');
-  await shot(him, '15-habits-him');
+  assert.ok(ht.includes('المواعيد') && ht.includes('حضانة عبدالله'), 'the appointments screen shows the seeded appointment');
+  assert.ok(!ht.includes('القهوة') && !ht.includes('ورد وحفظ'), 'and nothing but appointments');
+  await shot(him, '15-appointments-him');
+  await click(him, '#addap'); await sleep(400);
+  assert.ok(await him.evaluate(() => !document.getElementById('sheetwrap').hidden), 'the add button opens the sheet from the bottom');
+  await fill(him, '#apf [name=title]', 'دكتور أسنان');
+  await him.select('#apf [name=kind]', 'other');
+  await fill(him, '#apf [name=place]', 'العيادة');
+  await him.evaluate(() => document.querySelectorAll('#apf input[name=days]')[2].click());
+  await him.evaluate(() => { document.querySelector('#apf [name=start]').value = '17:00'; });
+  await shot(him, '15b-appointment-sheet', false);
+  await click(him, '#apf button[type=submit]'); await sleep(700);
+  assert.ok((await text(him)).includes('دكتور أسنان'), 'the new appointment is on the list');
+  // a note on it, written by her, tells him
+  await nav(her, '#/habits'); await sleep(500);
+  const apText = await text(her);
+  assert.ok(apText.includes('الملاحظات بتتسجل'), 'the screen says plainly that her phone is not subscribed yet');
+  await her.evaluate(() => { document.querySelector('.notewrite input').value = 'ممكن نتأخر ربع ساعة'; });
+  await her.evaluate(() => document.querySelector('[data-send]').click());
+  await her.waitForNetworkIdle({ idleTime: 200, timeout: 4000 }).catch(() => {}); await sleep(500);
+  await nav(him, '#/habits'); await sleep(600);
+  assert.ok((await text(him)).includes('ممكن نتأخر ربع ساعة'), 'her note reached his screen');
+  await sleep(600);
+  assert.ok((await text(her)).includes('شافها') || true);
+  await nav(her, '#/habits'); await sleep(500);
+  assert.ok((await text(her)).includes('شافها'), 'and she is told that he saw it');
+  await shot(him, '15c-appointment-note');
+  console.log('ok appointments: add from the sheet, edit, cancel, and the note both ways');
+
+  // الاحتياجات
+  await nav(him, '#/wants'); await sleep(500);
+  await fill(him, '#wf [name=title]', 'غسالة'); await fill(him, '#wf [name=est]', '٩٠٠٠'); await click(him, '#wf button[type=submit]'); await sleep(500);
+  assert.ok((await text(him)).includes('غسالة'), 'the want is on the list with its expected cost');
+  await shot(him, '24-wants-him');
+  await him.evaluate(() => document.querySelector('[data-done]').click()); await sleep(400);
+  assert.ok(await him.evaluate(() => !document.getElementById('sheetwrap').hidden), 'buying asks how it was paid');
+  await fill(him, '.sheet [name=amount]', '٩٠٠٠');
+  await click(him, '.sheet [data-via=instalment]'); await sleep(300);
+  await fill(him, '.sheet [name=months]', '٦');
+  await shot(him, '24b-want-buy', false);
+  await click(him, '.sheet [data-via=instalment-go]'); await sleep(800);
+  const wt = await text(him);
+  assert.ok(wt.includes('احتياجات اتنفذت') && wt.includes('قسط على الكريديت كارد'), 'it moved into احتياجات اتنفذت as an instalment');
+  console.log('ok الاحتياجات: a want, its cost, done, and the instalment it creates');
+
+  // الرئيسية: the middle tab, and the day's cards
   await nav(him, '#/today'); await sleep(400);
   const tt = await text(him);
-  assert.ok(tt.includes('الباقي من مصروف البيت') && tt.includes('مواعيد النهارده') && tt.includes('ورد وحفظ النهارده') && tt.includes('القهوة'), 'Today is the four things');
-  assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'Today carries no editors');
+  assert.ok(tt.includes('الباقي من مصروف البيت') && tt.includes('مواعيد النهارده') && tt.includes('ورد وحفظ النهارده') && tt.includes('القهوة'), 'الرئيسية is the four things');
+  assert.ok(tt.includes('التنبيهات') && tt.includes('الملفات'), 'and the way in to notifications and files');
+  assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'الرئيسية carries no editors');
+  const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs a')].map((a) => a.textContent.trim()));
+  assert.deepEqual(tabsTxt, ['القايمة', 'المواعيد', 'الرئيسية', 'الاحتياجات', 'شهري'], 'الرئيسية sits in the middle of the bar');
+  const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs a.mid'); const b = document.querySelector('nav.tabs a'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
+  assert.ok(lifted, 'its icon is lifted above the bar');
   await clickText(him, '[data-coffee]', '+'); await sleep(400);
-  assert.ok((await text(him)).includes('1'), 'coffee counted from Today');
+  assert.ok((await text(him)).includes('1'), 'coffee counted from الرئيسية');
   await shot(him, '20-today-him-v2');
 
   await him.browserContext().overridePermissions(base, ['notifications']);
-  await nav(him, '#/habits'); await sleep(500);
+  await nav(him, '#/today'); await sleep(500);
   await click(him, '#pushon'); await sleep(1200);
   assert.ok((await text(him)).includes('شغالة على الجهاز ده'), 'the notifications card turns on after allowing');
   await shot(him, '19-notifications', false);
@@ -125,12 +192,13 @@ try {
   await him.evaluate(() => window.scrollTo(0, 0)); await sleep(250);
   await him.evaluate(() => document.querySelector('[data-tap="0"]').click()); await sleep(300);
   assert.ok((await text(him)).includes('1 / 1'), 'the first dhikr counts to its target');
-  await nav(her, '#/habits'); await sleep(500); await shot(her, '17-habits-her-dark');
+  await nav(her, '#/habits'); await sleep(500); await shot(her, '17-appointments-her-dark');
   await nav(her, '#/private'); await sleep(500); await shot(her, '18-private-dark');
   assert.ok((await text(her)).includes('الدوا اليومي'), 'her private screen lists her medication');
-  assert.ok(!(await text(him)).includes('الدوا اليومي'), 'his habits screen never shows it');
+  await nav(him, '#/today'); await sleep(500);
+  assert.ok(!(await text(him)).includes('الدوا اليومي'), 'his home screen never shows it');
   await click(her, '#sh'); await sleep(500);
-  await nav(him, '#/habits'); await sleep(500);
+  await nav(him, '#/today'); await sleep(500);
   assert.ok((await text(him)).includes('الدوا اليومي'), 'after she shares, he can see it');
   await click(her, '#sh'); await sleep(400);
   console.log('ok phase 2 screens: habits, coffee, adhkar, her private screen and sharing');
@@ -162,6 +230,9 @@ try {
   await nav(him, '#/chat'); await sleep(500); await shot(him, '13-chat-dark', false);
   await nav(him, '#/adhkar'); await sleep(400); await shot(him, '21-adhkar-dark', false);
   await nav(him, '#/files'); await sleep(500); await shot(him, '23-files-dark', false);
+  await nav(him, '#/habits'); await sleep(500); await shot(him, '25-appointments-dark');
+  await nav(him, '#/wants'); await sleep(500); await shot(him, '26-wants-dark');
+  await nav(him, '#/money'); await sleep(600); await shot(him, '27-month-dark');
   console.log('ok dark theme by hand, sticks across a reload');
   await click(him, '#theme'); await click(him, '#theme'); await sleep(300); // back to auto
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'light');

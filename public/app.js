@@ -39,7 +39,7 @@ const egp = (n) => (n == null ? '—' : `${nf.format(n)} ج`);
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const monthName = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const shiftMonth = (m, d) => { const [y, mo] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mo - 1 + d, 1)); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`; };
-const KINDS = { bank: 'بنك', cash: 'كاش', card: 'كريديت كارد' };
+const KINDS = { bank: 'بنك', cash: 'كاش', card: 'كريديت كارد', invest: 'استثمار' };
 const CATS = { house: 'البيت', car: 'العربية', card: 'الكريديت كارد', other: 'تاني' };
 const timeFmt = (iso) => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso));
 
@@ -69,12 +69,16 @@ const ICON = {
   needs: '<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>',
   chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   habits: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14.5l2 2 4-4"/></svg>',
+  wants: '<svg viewBox="0 0 24 24"><path d="M6 8h12l-1.2 12H7.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>',
 };
 function shell(active, inner, { wide } = {}) {
-  const tabs = [['today', 'النهارده'], ...(state.me.role === 'owner' ? [['money', 'فلوسي']] : []), ['needs', 'القايمة'], ['habits', 'العادات'], ['chat', 'الشات']];
-  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who"><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
+  // الرئيسية sits in the middle of the bar; the chat moved to the header, because six equal slots
+  // can never have a true middle one
+  const tabs = [['needs', 'القايمة'], ['habits', 'المواعيد'], ['today', 'الرئيسية'], ['wants', 'الاحتياجات'],
+    ...(state.me.role === 'owner' ? [['money', 'شهري']] : [['chat', 'الشات']])];
+  $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who"><a href="#/chat" class="who-link chatlink" aria-label="الشات" title="الشات">${ICON.chat}</a><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
   <main>${inner}</main>
-  <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>`;
+  <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}${k === 'today' ? ' mid' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>`;
   document.getElementById('theme').onclick = cycleTheme;
 }
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
@@ -101,9 +105,10 @@ async function authView(mode) {
   };
 }
 
-// ---------- today: a summary of the day, never a form ----------
+// ---------- الرئيسية: a summary of the day, and the way in to everything else ----------
 async function todayView() {
   const t = await api('GET', '/api/today'); const h = t.household; const hb = t.habits;
+  const ps = await pushState(); state.pushOn = ps.on;
   const over = h.remaining != null && h.remaining < 0;
   const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
   const todays = hb.routines.filter((r) => r.today);
@@ -122,6 +127,7 @@ async function todayView() {
   </section>
   <section class="card"><h2>مواعيد النهارده</h2>
     ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
+    <a class="link" href="#/habits" style="display:inline-block;margin-top:10px;padding-inline:0">كل المواعيد ›</a>
   </section>
   <section class="card"><h2>ورد وحفظ النهارده</h2>
     ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش ورد النهارده</div>'}
@@ -133,9 +139,152 @@ async function todayView() {
     <div class="grid3"><div><div class="n">${nf.format(hb.coffee.cups)}</div><div class="l">فنجان النهارده</div></div><div><div class="n">${nf.format(hb.coffee.limit)}</div><div class="l">حدك</div></div><div><div class="n">${nf.format(Math.max(0, hb.coffee.limit - hb.coffee.cups))}</div><div class="l">فاضل</div></div></div>
     ${hb.coffee.cups >= hb.coffee.limit ? '<div class="sub" style="color:var(--red);margin-top:10px;font-weight:600">وصلت حدك النهارده. خفّف الباقي.</div>' : ''}
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" data-coffee="1" style="flex:1">+ فنجان</button><button class="btn ghost sm" data-coffee="-1" style="flex:1">− فنجان</button></div>
+  </section>
+  <section class="card"><h2>الملفات والخاص</h2>
+    <div class="quick">
+      <a href="#/files"><span class="qi"><svg viewBox="0 0 24 24"><path d="M6 3h7l5 5v13H6z"/><path d="M13 3v5h5"/></svg></span>الملفات</a>
+      <a href="#/private"><span class="qi"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10"/></svg></span>الخاص</a>
+      <a href="#/wants"><span class="qi">${ICON.wants}</span>الاحتياجات</a>
+    </div>
+  </section>
+  <section class="card" style="padding:14px 18px">
+    <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : 'مقفولة. البرنامج بيفكّرك وإنت فاتحه بس.'}</div></div>
+    ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
   </section>`);
   bindTicks($app);
   $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
+  const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
+  const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
+  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
+}
+
+// ---------- المواعيد: appointments only, a note on each one goes to the other phone ----------
+const KIND_OPTS = [['nursery', 'حضانة'], ['training', 'تمرين'], ['other', 'موعد']];
+function sheet(inner) {
+  const w = document.getElementById('sheetwrap');
+  w.hidden = false; w.querySelector('.sheet').innerHTML = inner;
+  w.querySelector('.sheet').scrollTop = 0;
+  requestAnimationFrame(() => w.classList.add('open'));
+  w.onclick = (e) => { if (e.target === w) closeSheet(); };
+  return w.querySelector('.sheet');
+}
+function closeSheet() {
+  const w = document.getElementById('sheetwrap'); if (!w) return;
+  w.classList.remove('open'); setTimeout(() => { w.hidden = true; }, 180);
+}
+function appointmentForm(a) {
+  const s = sheet(`<form id="apf" class="f">
+    <h2>${a ? 'تعديل موعد' : 'ميعاد جديد'}</h2>
+    <input name="title" placeholder="اسم الموعد" required maxlength="120" value="${a ? esc(a.title) : ''}">
+    <div class="f two"><select name="kind">${KIND_OPTS.map(([k, l]) => `<option value="${k}" ${a && a.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input name="place" placeholder="المكان (اختياري)" maxlength="80" value="${a ? esc(a.place) : ''}"></div>
+    ${dayChips()}
+    <div class="f two"><input name="start" type="time" required value="${a ? a.start : '08:00'}"><input name="end" type="time" value="${a && a.end ? a.end : ''}"></div>
+    <div class="f two"><button class="btn" type="submit">${a ? 'احفظ' : 'ضيف'}</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div>
+  </form>`);
+  if (a) for (const d of a.days) { const b = s.querySelector(`input[name=days][value=${d}]`); if (b) b.checked = true; }
+  wireDays(s);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelector('#apf').onsubmit = (e) => {
+    e.preventDefault(); const f = new FormData(s.querySelector('#apf'));
+    const body = { title: f.get('title'), kind: f.get('kind'), place: f.get('place'), days: pickedDays(s.querySelector('#apf')), start: f.get('start'), end: f.get('end') || null };
+    act(async () => {
+      if (a) await api('PATCH', `/api/appointments/${a.id}`, body); else await api('POST', '/api/appointments', body);
+      closeSheet(); toast(a ? 'اتعدل' : 'اتضاف'); render();
+    });
+  };
+}
+async function appointmentsView() {
+  const d = await api('GET', '/api/appointments');
+  const active = d.items.filter((x) => x.active); const gone = d.items.filter((x) => !x.active);
+  const noteRow = (a) => {
+    const notes = a.notes || [];
+    return `<div class="notes">
+      ${notes.map((n) => `<div class="note-item"><span class="who">${esc(n.author)}</span> ${esc(n.body)}<span class="seen">${n.mine ? (n.seen ? 'شافها' : 'لسه ما شافهاش') : ''}</span></div>`).join('')}
+      <div class="notewrite"><input data-note="${a.id}" placeholder="اكتب ملاحظة" maxlength="300"><button class="btn sm" data-send="${a.id}" aria-label="ابعت الملاحظة">✓</button></div>
+    </div>`;
+  };
+  shell('habits', `
+  <div class="mnav"><b>المواعيد</b><span></span></div>
+  <button class="btn" id="addap" style="margin-bottom:12px">+ ميعاد جديد</button>
+  ${d.others === 0 ? '<div class="warnbox">مفيش حد تاني في البيت لسه. الملاحظات هتتسجل عندك، ومش هتوصل لحد.</div>'
+    : d.other_devices === 0 ? '<div class="warnbox">الملاحظات بتتسجل، بس مفيش موبايل مفعّل عليه الإشعارات للطرف التاني، فمش هيوصله تنبيه لحد ما يفتح البرنامج.</div>' : ''}
+  <section class="card"><h2>المواعيد (${nf.format(active.length)})</h2>
+    ${active.length ? active.map((a) => `<div class="appt" data-aid="${a.id}">
+      <div class="row" style="border:0;padding:0">
+        <div><div class="t">${esc(a.title)}</div><div class="m">${daysLabel(a.days)} · ${a.start}${a.end ? ' – ' + a.end : ''}${a.place ? ' · ' + esc(a.place) : ''}</div></div>
+        <div class="acts"><button class="link" data-edit="${a.id}">تعديل</button><button class="link" data-cancel="${a.id}" style="color:var(--red)">إلغاء</button></div>
+      </div>
+      ${noteRow(a)}
+    </div>`).join('') : '<div class="empty">مفيش مواعيد</div>'}
+  </section>
+  ${gone.length ? `<section class="card"><h2>ملغية (${nf.format(gone.length)})</h2>${gone.map((a) => `<div class="row"><div><div class="t" style="text-decoration:line-through;opacity:.6">${esc(a.title)}</div><div class="m">${daysLabel(a.days)} · ${a.start}</div></div><button class="link" data-restore="${a.id}">رجّعها</button></div>`).join('')}</section>` : ''}`);
+  document.getElementById('addap').onclick = () => appointmentForm(null);
+  $app.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => appointmentForm(active.find((x) => String(x.id) === b.dataset.edit)); });
+  $app.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => { if (confirm('تلغي الموعد ده؟')) act(async () => { await api('DELETE', `/api/appointments/${b.dataset.cancel}`); render(); }); }; });
+  $app.querySelectorAll('[data-restore]').forEach((b) => { b.onclick = () => act(async () => { await api('PATCH', `/api/appointments/${b.dataset.restore}`, { active: true }); render(); }); });
+  $app.querySelectorAll('[data-send]').forEach((b) => {
+    b.onclick = () => act(async () => {
+      const box = b.parentElement.querySelector('input'); const text = box.value.trim();
+      if (!text) return toast('اكتب الملاحظة الأول');
+      const r = await api('POST', `/api/appointments/${b.dataset.send}/notes`, { body: text });
+      if (r.devices > 0) toast('اتبعتت على موبايله');
+      else if (r.told > 0) toast('اتسجلت، بس مفيش إشعارات متفعّلة عنده');
+      else toast('اتسجلت عندك بس');
+      render();
+    });
+  });
+  // notes the other one wrote are marked seen here, and that tells them
+  for (const a of active) for (const n of a.notes || []) if (!n.mine && !n.seen) { api('POST', `/api/notes/${n.id}/seen`).catch(() => {}); }
+}
+
+// ---------- الاحتياجات: things to buy, separate from the monthly needs ----------
+const VIA_AR = { cash: 'كاش', instalment: 'قسط على الكريديت كارد', invested: 'من المبلغ المستثمر' };
+async function wantsView() {
+  const d = await api('GET', '/api/wants');
+  const row = (w) => `<div class="need" data-wid="${w.id}">
+    ${w.status === 'open' ? `<button class="check" data-done="${w.id}" aria-label="اتجابت">✓</button>` : '<span class="check on">✓</span>'}
+    <div class="body"><div class="t">${esc(w.title)}</div>
+      <div class="m">${w.est ? egp(w.est) : 'من غير تكلفة'}${w.status === 'done' ? ` · ${VIA_AR[w.paid_via] || 'اتجابت'}${w.months ? ' · ' + nf.format(w.months) + ' شهور' : ''}${w.paid_amount ? ' · ' + egp(w.paid_amount) : ''}` : ''}</div></div>
+    <div class="acts">${w.status === 'open' ? `<button class="link" data-edit="${w.id}">تعديل</button>` : `<button class="link" data-reopen="${w.id}">رجّع</button>`}<button class="link" data-del="${w.id}" style="color:var(--red)">مسح</button></div>
+  </div>`;
+  shell('wants', `
+  <div class="mnav"><b>الاحتياجات</b><span></span></div>
+  <section class="card"><h2>ضيف حاجة</h2>
+    <form id="wf" class="f two" style="grid-template-columns:2fr 1fr"><input name="title" placeholder="إيه الحاجة؟" required maxlength="120"><input name="est" inputmode="decimal" placeholder="التكلفة المتوقعة"><button class="btn" type="submit" style="grid-column:1/-1">إضافة</button></form>
+  </section>
+  <section class="card"><h2>مطلوبة (${nf.format(d.open.length)})</h2>${d.open.length ? d.open.map(row).join('') : '<div class="empty">مفيش حاجة مطلوبة</div>'}</section>
+  <section class="card"><h2>احتياجات اتنفذت (${nf.format(d.done.length)})</h2>${d.done.length ? d.done.map(row).join('') : '<div class="empty">لسه مفيش</div>'}</section>`);
+  document.getElementById('wf').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); act(async () => { await api('POST', '/api/wants', { title: f.get('title'), est: norm(f.get('est')) }); render(); }); };
+  $app.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => { const w = d.open.find((x) => String(x.id) === b.dataset.edit); const t = prompt('اسم الحاجة', w.title); if (t === null) return; const v = prompt('التكلفة المتوقعة', w.est ?? ''); if (v === null) return; act(async () => { await api('PATCH', `/api/wants/${w.id}`, { title: t, est: norm(v) }); render(); }); }; });
+  $app.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { if (confirm('تمسحها؟')) act(async () => { await api('DELETE', `/api/wants/${b.dataset.del}`); render(); }); }; });
+  $app.querySelectorAll('[data-reopen]').forEach((b) => { b.onclick = () => act(async () => { await api('PATCH', `/api/wants/${b.dataset.reopen}`, { status: 'open' }); render(); }); });
+  $app.querySelectorAll('[data-done]').forEach((b) => { b.onclick = () => buySheet(d.open.find((x) => String(x.id) === b.dataset.done)); });
+}
+function buySheet(w) {
+  const s = sheet(`<div class="f"><h2>اشتريت «${esc(w.title)}» إزاي؟</h2>
+    <input name="amount" inputmode="decimal" placeholder="المبلغ اللي اتدفع" value="${w.est ?? ''}" aria-label="المبلغ">
+    <button class="btn alt" data-via="cash">كاش</button>
+    <button class="btn alt" data-via="instalment">قسط على الكريديت كارد</button>
+    <div class="f two" id="monthsrow" hidden><input name="months" inputmode="numeric" placeholder="على كام شهر؟" value="6" aria-label="عدد الشهور"><button class="btn" data-via="instalment-go">ضيف القسط</button></div>
+    <button class="btn alt" data-via="invested">من المبلغ المستثمر</button>
+    <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
+  const amount = () => s.querySelector('[name=amount]').value;
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  const go = (via, months) => act(async () => {
+    const r = await api('POST', `/api/wants/${w.id}/buy`, { via, amount: norm(amount()), months });
+    closeSheet();
+    if (r.plan) toast(`اتضاف قسط ${egp(r.plan.per)} على ${nf.format(r.plan.months)} شهور في شهري`);
+    else toast('اتسجلت');
+    render();
+  });
+  s.querySelectorAll('[data-via]').forEach((b) => {
+    b.onclick = () => {
+      const v = b.dataset.via;
+      if (v === 'instalment') { s.querySelector('#monthsrow').hidden = false; return; }
+      if (v === 'instalment-go') return go('instalment', Number(s.querySelector('[name=months]').value) || 1);
+      go(v);
+    };
+  });
 }
 
 // ---------- needs ----------
@@ -181,31 +330,65 @@ async function needsView() {
   });
 }
 
-// ---------- my money ----------
+// ---------- شهري: the month's plan, what it eats, and what is left ----------
 async function moneyView() {
-  const month = state.moneyMonth || state.me.month; const d = await api('GET', `/api/money?month=${month}`);
-  const accName = (id) => (d.accounts.find((a) => a.id === id) || {}).name || '';
-  const today = new Date().toISOString().slice(0, 10);
+  const month = state.moneyMonth || state.me.month;
+  const d = await api('GET', `/api/plan?month=${month}`);
+  const m = await api('GET', `/api/money?month=${month}`).catch(() => ({ accounts: [] }));
+  const sectionCard = (s) => `<section class="card">
+    <h2>${esc(s.label)}</h2>
+    ${s.rows.length ? s.rows.map((r) => `<div class="planrow ${r.cancelled ? 'off' : ''}" data-pid="${r.id}">
+      <div class="row" style="border:0;padding:6px 0">
+        <div><div class="t">${esc(r.label)}</div>
+          <div class="m">${r.kind === 'instalment' ? `ناقص ${nf.format(r.remaining_count ?? 0)} قسط · الباقي ${egp(r.remaining_amount)}` : r.kind === 'group' ? 'مربعات تحت' : ''}</div></div>
+        <div class="amt"><b>${egp(r.amount)}</b><button class="link" data-pedit="${r.id}">تعديل</button><button class="link" data-pcancel="${r.id}" style="color:var(--red)">${r.cancelled ? 'رجّع' : 'إلغاء'}</button></div>
+      </div>
+      ${r.boxes.length ? `<div class="boxes">${r.boxes.map((b) => `<label class="box"><span>${esc(b.label)}</span><input inputmode="decimal" data-box="${b.id}" value="${b.paid ?? ''}" placeholder="${b.amount ? nf.format(b.amount) : '0'}"></label>`).join('')}</div>` : ''}
+    </div>`).join('') : '<div class="empty">مفيش بنود</div>'}
+    <form class="f two addrow" data-add="${s.key}" style="grid-template-columns:2fr 1fr"><input name="label" placeholder="بند جديد" maxlength="120"><input name="amount" inputmode="decimal" placeholder="المبلغ"><button class="btn alt sm" type="submit" style="grid-column:1/-1">ضيف في ${esc(s.label)}</button></form>
+    <div class="row total"><span>إجمالي ${esc(s.label)}</span><b>${egp(s.total)}</b></div>
+  </section>`;
   shell('money', `
-  <div class="mnav"><button class="link" id="pm">‹ ${monthName(shiftMonth(month, -1))}</button><b>${monthName(month)}</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} ›</button></div>
-  <section class="card"><h2>الشهر ده</h2><div class="grid3"><div><div class="n">${egp(d.salary_total)}</div><div class="l">مرتب</div></div><div><div class="n">${egp(d.total_spent)}</div><div class="l">صرفت</div></div><div><div class="n">${egp(d.balance_total)}</div><div class="l">رصيدك الكلي</div></div></div>
-    <div style="margin-top:10px">${Object.entries(CATS).map(([k, l]) => `<div class="row"><span>${l}</span><b>${egp(d.by_category[k])}</b></div>`).join('')}</div></section>
-  <section class="card"><h2>حساباتي</h2>${d.accounts.length ? d.accounts.map((a) => `<div class="row" data-aid="${a.id}"><div><div class="t">${esc(a.name)}</div><div class="m">${KINDS[a.kind]}${a.kind === 'card' ? ' · المستحق' : ''}</div></div><div><b>${egp(a.balance)}</b> <button class="link" data-a="aedit">تعديل</button></div></div>`).join('') : '<div class="empty">لسه مفيش حسابات</div>'}
-    <form id="af" class="f two"><input name="name" placeholder="اسم الحساب" required maxlength="60"><select name="kind"><option value="bank">بنك</option><option value="cash">كاش</option><option value="card">كريديت كارد</option></select><input name="balance" inputmode="decimal" placeholder="الرصيد الحالي" style="grid-column:1/-1"><button class="btn alt" type="submit" style="grid-column:1/-1">إضافة حساب</button></form></section>
-  ${d.accounts.length ? `<section class="card"><h2>سجّل المرتب</h2>${d.salaries.map((s) => `<div class="row"><div><div class="t">${egp(s.amount)}</div><div class="m">${esc(s.date)} · ${esc(accName(s.account_id))}</div></div><button class="link" data-del="salary/${s.id}" style="color:var(--red)">مسح</button></div>`).join('')}
-    <form id="sf" class="f two"><input name="amount" inputmode="decimal" placeholder="المرتب" required><select name="account_id">${d.accounts.filter((a) => a.kind !== 'card').map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select><input name="date" type="date" value="${today}" style="grid-column:1/-1"><button class="btn alt" type="submit" style="grid-column:1/-1">سجّل المرتب</button></form></section>
-  <section class="card"><h2>سجّل مصروف</h2>
-    <form id="ef" class="f two"><input name="amount" inputmode="decimal" placeholder="المبلغ" required><select name="category">${Object.entries(CATS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><select name="account_id" style="grid-column:1/-1">${d.accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select><input name="note" placeholder="ملاحظة (اختياري)" style="grid-column:1/-1" maxlength="200"><input name="date" type="date" value="${today}" style="grid-column:1/-1"><button class="btn" type="submit" style="grid-column:1/-1">سجّل</button></form>
-    <div style="margin-top:10px">${d.expenses.map((e) => `<div class="row"><div><div class="t">${egp(e.amount)} · ${CATS[e.category]}</div><div class="m">${esc(e.date)} · ${esc(accName(e.account_id))}${e.note ? ' · ' + esc(e.note) : ''}</div></div><button class="link" data-del="expenses/${e.id}" style="color:var(--red)">مسح</button></div>`).join('')}</div></section>` : ''}
-`);
+  <div class="mnav"><button class="link" id="pm">‹ ${monthName(shiftMonth(month, -1))}</button><b>المصروف الشهري</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} ›</button></div>
+  <section class="card"><h2>${monthName(month)}</h2>
+    <div class="grid3"><div><div class="n">${egp(d.salary)}</div><div class="l">المرتب</div></div><div><div class="n">${egp(d.carry)}</div><div class="l">اترحل من اللي فات</div></div><div><div class="n ${d.net < 0 ? 'neg' : 'pos'}">${egp(d.net)}</div><div class="l">الصافي</div></div></div>
+    <form id="sal" class="f two" style="grid-template-columns:2fr 1fr;margin-top:12px"><input name="amount" inputmode="decimal" placeholder="المرتب الشهري" value="${d.salary || ''}" aria-label="المرتب الشهري"><button class="btn" type="submit">حفظ المرتب</button></form>
+    <div class="sub" style="margin-top:8px">${d.carry ? `اللي اترحل من الشهر اللي فات ${egp(d.carry)} وبيتحسب قبل المرتب.` : 'مفيش حاجة اترحلت من الشهر اللي فات.'}</div>
+  </section>
+  ${d.sections.map(sectionCard).join('')}
+  <section class="card"><h2>الصافي</h2>
+    <div class="big ${d.net < 0 ? 'neg' : 'pos'}">${egp(d.net)}</div>
+    <div class="sub">المرتب ${egp(d.salary)} + اللي اترحل ${egp(d.carry)} − المصروف ${egp(d.total)}</div>
+  </section>
+  <section class="card"><h2>حساباتي</h2>
+    ${m.accounts.length ? m.accounts.map((a) => `<div class="row" data-aid="${a.id}"><div><div class="t">${esc(a.name)}</div><div class="m">${KINDS[a.kind] || a.kind}</div></div><div><b>${egp(a.balance)}</b> <button class="link" data-aedit="${a.id}">تعديل</button></div></div>`).join('') : '<div class="empty">لسه مفيش حسابات</div>'}
+    <form id="af" class="f two"><input name="name" placeholder="اسم الحساب" required maxlength="60"><select name="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input name="balance" inputmode="decimal" placeholder="الرصيد الحالي" style="grid-column:1/-1"><button class="btn alt" type="submit" style="grid-column:1/-1">إضافة حساب</button></form>
+  </section>`);
   document.getElementById('pm').onclick = () => { state.moneyMonth = shiftMonth(month, -1); render(); };
   document.getElementById('nm').onclick = () => { state.moneyMonth = shiftMonth(month, 1); render(); };
-  const submit = (id, url, map) => { const f = document.getElementById(id); if (f) f.onsubmit = (e) => { e.preventDefault(); const x = Object.fromEntries(new FormData(f)); act(async () => { await api('POST', url, map(x)); toast('اتسجل'); render(); }); }; };
-  submit('af', '/api/accounts', (x) => ({ ...x, balance: norm(x.balance) || '0' }));
-  submit('sf', '/api/salary', (x) => ({ ...x, amount: norm(x.amount), month: (x.date || '').slice(0, 7) }));
-  submit('ef', '/api/expenses', (x) => ({ ...x, amount: norm(x.amount) }));
-  $app.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { if (confirm('تمسح الحركة دي؟ الرصيد هيرجع زي ما كان.')) act(async () => { await api('DELETE', `/api/${b.dataset.del}`); render(); }); });
-  $app.querySelectorAll('[data-aid] [data-a]').forEach((b) => b.onclick = () => { const id = b.closest('[data-aid]').dataset.aid; const v = prompt('الرصيد الجديد', d.accounts.find((a) => String(a.id) === id).balance); if (v !== null) act(async () => { await api('PATCH', `/api/accounts/${id}`, { balance: norm(v) }); render(); }); });
+  document.getElementById('sal').onsubmit = (e) => { e.preventDefault(); const v = norm(new FormData(e.target).get('amount')); act(async () => { await api('POST', '/api/plan/salary', { month, amount: v }); toast('اتحفظ'); render(); }); };
+  $app.querySelectorAll('[data-add]').forEach((f) => {
+    f.onsubmit = (e) => { e.preventDefault(); const x = new FormData(f); act(async () => { await api('POST', '/api/plan/items', { month, section: f.dataset.add, label: x.get('label'), amount: norm(x.get('amount')) }); render(); }); };
+  });
+  $app.querySelectorAll('[data-pedit]').forEach((b) => {
+    b.onclick = () => {
+      const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.pedit);
+      const v = prompt(`المبلغ الجديد لـ ${r.label}`, r.amount); if (v === null) return;
+      act(async () => { await api('PATCH', `/api/plan/items/${r.id}`, { amount: norm(v) }); render(); });
+    };
+  });
+  $app.querySelectorAll('[data-pcancel]').forEach((b) => {
+    b.onclick = () => {
+      const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.pcancel);
+      act(async () => { await api('PATCH', `/api/plan/items/${r.id}`, { cancelled: !r.cancelled }); render(); });
+    };
+  });
+  $app.querySelectorAll('[data-box]').forEach((i) => {
+    i.onchange = () => act(async () => { await api('PATCH', `/api/plan/items/${i.dataset.box}`, { paid: norm(i.value) }); render(); });
+  });
+  const af = document.getElementById('af');
+  if (af) af.onsubmit = (e) => { e.preventDefault(); const x = Object.fromEntries(new FormData(af)); act(async () => { await api('POST', '/api/accounts', { ...x, balance: norm(x.balance) || '0' }); render(); }); };
+  $app.querySelectorAll('[data-aedit]').forEach((b) => { b.onclick = () => { const a = m.accounts.find((x) => String(x.id) === b.dataset.aedit); const v = prompt('الرصيد الجديد', a.balance); if (v !== null) act(async () => { await api('PATCH', `/api/accounts/${a.id}`, { balance: norm(v) }); render(); }); }; });
 }
 
 // ---------- chat ----------
@@ -284,70 +467,13 @@ async function disablePush() {
   toast('اتقفلت على الجهاز ده');
 }
 
-async function habitsView() {
-  const d = await api('GET', '/api/habits');
-  const ps = await pushState(); state.pushOn = ps.on;
-  const dhikr = d.adhkar === 'morning' ? 'الصباح' : 'المساء';
-  shell('habits', `
-  <div class="mnav"><b>العادات</b><a class="link" href="#/files" style="font-size:14px">الملفات ›</a><a class="link" href="#/adhkar" style="font-size:14px">أذكار ${dhikr} ›</a></div>
-  <section class="card" style="padding:14px 18px">
-    <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : 'مقفولة. البرنامج بيفكّرك وإنت فاتحه بس.'}</div></div>
-    ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
-  </section>
-  <div class="h3">المواعيد</div>
-  <section class="card"><h2>المواعيد الأسبوعية</h2>
-    ${d.all_schedules.map((x) => `<div class="row" data-sid="${x.id}"><div><div class="t">${esc(x.title)}</div><div class="m">${daysLabel(x.days)} · ${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><button class="link" data-del="${x.id}" style="color:var(--red);font-size:13px">مسح</button></div>`).join('') || '<div class="empty">مفيش مواعيد</div>'}
-    <form id="sf" class="f">
-      <input name="title" placeholder="اسم الموعد" required maxlength="120">
-      <div class="f two"><select name="kind"><option value="nursery">حضانة</option><option value="training">تمرين</option><option value="other">تاني</option></select><input name="place" placeholder="المكان (اختياري)" maxlength="80"></div>
-      ${dayChips()}
-      <div class="f two"><input name="start" type="time" required value="08:00"><input name="end" type="time"></div>
-      <button class="btn alt" type="submit">ضيف موعد</button>
-    </form>
-  </section>
-  <div class="h3">الورد والحفظ</div>
-  <section class="card"><h2>كل الورد</h2>
-    ${d.routines.map((r) => routineRow(r, { withDays: true })).join('') || '<div class="empty">لسه مفيش</div>'}
-    <form id="rf" class="f">
-      <div class="f two"><select name="kind"><option value="wird">ورد</option><option value="quran">حفظ</option><option value="medication">دوا</option><option value="other">تاني</option></select><input name="at" type="time" value="19:00"></div>
-      <input name="title" placeholder="اسم الحاجة" required maxlength="120">
-      <input name="detail" placeholder="تفاصيل (اختياري، مثلاً الجزء)" maxlength="200">
-      ${dayChips()}
-      <label class="switch"><span class="lbl">خاص بيك<span class="hint">محدش يشوفه غيرك</span></span><input type="checkbox" name="private"></label>
-      <button class="btn alt" type="submit">ضيف</button>
-    </form>
-  </section>
-  <div class="h3">إعدادات</div>
-  <section class="card"><h2>القهوة</h2>
-    <div class="sub">حدك ${nf.format(d.coffee.limit)} فنجان في اليوم، والنهارده ${nf.format(d.coffee.cups)}.</div>
-    <form id="lf" class="f two" style="grid-template-columns:1fr 1fr"><input name="limit" inputmode="numeric" value="${d.coffee.limit}" aria-label="حد القهوة"><button class="btn alt" type="submit">حد القهوة</button></form>
-  </section>
-  <section class="card"><h2>الخاص</h2><div class="sub">حاجتك اللي محدش شايفها غيرك، وإنت اللي تقرر تشاركها ولا لأ.</div><a class="btn alt sm" href="#/private" style="display:inline-block;margin-top:10px;text-decoration:none">افتح الخاص</a></section>`);
-
-  bindTicks($app);
-  const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
-  const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
-  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
-  $app.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { if (confirm('تمسح الموعد ده؟')) act(async () => { await api('DELETE', `/api/schedules/${b.dataset.del}`); render(); }); }; });
-  const lf = document.getElementById('lf');
-  lf.onsubmit = (e) => { e.preventDefault(); act(async () => { await api('PUT', '/api/prefs', { key: 'coffee_limit', value: Number(new FormData(lf).get('limit')) }); toast('اتحفظ'); render(); }); };
-  const sf = document.getElementById('sf'); wireDays(sf);
-  sf.onsubmit = (e) => { e.preventDefault(); const f = new FormData(sf); act(async () => {
-    await api('POST', '/api/schedules', { title: f.get('title'), kind: f.get('kind'), place: f.get('place'), days: pickedDays(sf), start: f.get('start'), end: f.get('end') || null });
-    render(); }); };
-  const rf = document.getElementById('rf'); wireDays(rf);
-  rf.onsubmit = (e) => { e.preventDefault(); const f = new FormData(rf); act(async () => {
-    await api('POST', '/api/routines', { kind: f.get('kind'), title: f.get('title'), detail: f.get('detail'), days: pickedDays(rf), at: f.get('at') || null, private: f.get('private') === 'on' });
-    render(); }); };
-}
-
 async function adhkarView() {
   const d = await api('GET', '/api/adhkar' + (state.adhkarPart ? `?part=${state.adhkarPart}` : ''));
   state.adhkarPart = d.part;
   const key = `mh-dhikr-${state.me.id}-${new Date().toISOString().slice(0, 10)}-${d.part}`;
   let counts = {}; try { counts = JSON.parse(localStorage.getItem(key) || '{}'); } catch { counts = {}; }
   shell('adhkar', `
-  <div class="mnav"><a class="link" href="#/habits" style="font-size:14px">‹ العادات</a><b>أذكار ${d.part === 'morning' ? 'الصباح' : 'المساء'}</b><span style="width:52px"></span></div>
+  <div class="mnav"><a class="link" href="#/today" style="font-size:14px">‹ الرئيسية</a><b>أذكار ${d.part === 'morning' ? 'الصباح' : 'المساء'}</b><span style="width:52px"></span></div>
   <div class="seg"><button data-p="morning" class="${d.part === 'morning' ? 'on' : ''}">الصباح</button><button data-p="evening" class="${d.part === 'evening' ? 'on' : ''}">المساء</button></div>
   <div class="sub" style="text-align:center;margin:2px 0 14px">${d.part === 'morning' ? 'الشروق' : 'المغرب'} ${d.times[d.part === 'morning' ? 'sunrise' : 'maghrib']} · خلّصت ${d.items.filter((it, i) => (counts[i] || 0) >= it.count).length} من ${d.items.length}</div>
   ${d.items.map((it, i) => { const c = Math.min(it.count, counts[i] || 0); return `<section class="card dhikr ${c >= it.count ? 'done' : ''}" data-i="${i}">
@@ -371,7 +497,7 @@ async function adhkarView() {
 async function privateView() {
   const d = await api('GET', '/api/private');
   shell('private', `
-  <div class="mnav"><a class="link" href="#/habits" style="font-size:14px">‹ العادات</a><b>الخاص</b><span style="width:52px"></span></div>
+  <div class="mnav"><a class="link" href="#/today" style="font-size:14px">‹ الرئيسية</a><b>الخاص</b><span style="width:52px"></span></div>
   <section class="card"><h2>المشاركة</h2>
     <label class="switch"><span class="lbl">خلي المدام تشوف اللي هنا<span class="hint">مقفول: محدش يشوفه غيرك. مفتوح: تشوفه بس متقدرش تعدّله.</span></span><input type="checkbox" id="sh" ${d.share_private ? 'checked' : ''}></label>
   </section>
@@ -405,7 +531,7 @@ async function filesView() {
   const cat = d.category || 'all';
   const chips = [['all', 'الكل'], ...Object.entries(FILE_CAT_AR)];
   shell('files', `
-  <div class="mnav"><a class="link" href="#/habits" style="font-size:14px">‹ العادات</a><b>الملفات</b><span style="width:52px"></span></div>
+  <div class="mnav"><a class="link" href="#/today" style="font-size:14px">‹ الرئيسية</a><b>الملفات</b><span style="width:52px"></span></div>
   ${d.need ? `<div class="sub" style="text-align:center;margin:2px 0 10px">ورق «${esc(d.need.title)}» · <a class="link" id="allfiles">كل الملفات</a></div>` : ''}
   <div class="seg chips">${chips.map(([k, l]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   ${d.ready ? `<section class="card"><h2>ارفع ملف</h2>
@@ -473,7 +599,7 @@ async function render() {
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
     if (name === 'money' && state.me.role !== 'owner') return go('#/today');
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: habitsView, adhkar: adhkarView, files: filesView, private: privateView, account: accountView }[name] || todayView)();
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, adhkar: adhkarView, files: filesView, private: privateView, account: accountView }[name] || todayView)();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }
 window.addEventListener('hashchange', render);

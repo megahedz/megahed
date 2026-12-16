@@ -160,7 +160,7 @@ route('GET', '/api/money', { owner: true }, async ({ user, query }) => {
   return { month, accounts, salaries, expenses, by_category: by, total_spent: expenses.reduce((s, e) => s + e.amount, 0), salary_total: salaries.reduce((s, x) => s + x.amount, 0), balance_total: cash, card_owed: owed };
 });
 route('POST', '/api/accounts', { owner: true }, async ({ user, body }) => {
-  const kind = ['bank', 'cash', 'card'].includes(body.kind) ? body.kind : null; if (!kind) throw bad('نوع الحساب غلط');
+  const kind = ['bank', 'cash', 'card', 'invest'].includes(body.kind) ? body.kind : null; if (!kind) throw bad('نوع الحساب غلط');
   const bal = toP(body.balance ?? 0); if (bal == null || bal < 0) throw bad('الرصيد مش مظبوط');
   const r = await one('INSERT INTO accounts (user_id,name,kind,balance) VALUES ($1,$2,$3,$4) RETURNING id', user.id, str(body.name, 60), kind, bal);
   return { id: r.id };
@@ -453,6 +453,304 @@ route('GET', '/api/private', {}, async ({ user }) => {
       (SELECT l.done FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$2) AS done
     FROM routines r JOIN users u ON u.id=r.user_id WHERE r.user_id=$1 AND r.private AND r.active ORDER BY r.at_time NULLS LAST, r.id`, user.id, cairo());
   return { routines: rows.map((r) => routineOut(r, dayKey())), share_private: (await pref(user.id, 'share_private')) === '1' };
+});
+
+// ---------- appointments: the week's appointments, and a note the other one gets told about ----------
+// A note on an appointment is pushed to the other person in the household; when they open the
+// appointments screen the app marks it seen, and that push goes back to whoever wrote it.
+const SCHED_KINDS = ['training', 'nursery', 'other'];
+const schedOut = (r) => ({ id: r.id, title: r.title, kind: r.kind, days: r.days, start: r.start_time, end: r.end_time, place: r.place, active: r.active, who: r.user_id ? r.who : null });
+
+route('GET', '/api/appointments', {}, async ({ user }) => {
+  const rows = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who
+    FROM schedules s LEFT JOIN users u ON u.id=s.user_id
+    WHERE s.household_id=$1 ORDER BY s.active DESC, s.start_time, s.id`, user.household_id);
+  const notes = await all(`SELECT n.id, n.schedule_id, n.author_id, n.body, to_char(n.created_at,'YYYY-MM-DD"T"HH24:MI:SSOF') AS at,
+      (n.seen_at IS NOT NULL) AS seen, u.name AS author
+    FROM appointment_notes n JOIN users u ON u.id=n.author_id
+    WHERE n.household_id=$1 ORDER BY n.created_at DESC LIMIT 200`, user.household_id);
+  const people = await all('SELECT id, name FROM users WHERE household_id=$1 ORDER BY id', user.household_id);
+  const others = people.filter((p) => p.id !== user.id).map((p) => p.id);
+  const devices = others.length ? (await one('SELECT count(*)::int c FROM push_subs WHERE user_id = ANY($1::int[])', others)).c : 0;
+  return {
+    items: rows.map((r) => ({ ...schedOut(r), notes: notes.filter((n) => n.schedule_id === r.id).map((n) => ({ ...n, mine: n.author_id === user.id })) })),
+    people, others: others.length, other_devices: devices, me: user.id,
+  };
+});
+route('POST', '/api/appointments', {}, async ({ user, body }) => {
+  const kind = SCHED_KINDS.includes(body.kind) ? body.kind : 'other';
+  const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place)
+    VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8) RETURNING id`,
+    user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), dayList(body.days),
+    clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80));
+  return { id: r.id };
+});
+route('PATCH', '/api/appointments/:id', {}, async ({ user, params, body }) => {
+  const s = await one('SELECT * FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!s) throw new HttpError(404, 'الموعد مش موجود');
+  if (body.title) await q('UPDATE schedules SET title=$1 WHERE id=$2', str(body.title, 120), s.id);
+  if (body.kind && SCHED_KINDS.includes(body.kind)) await q('UPDATE schedules SET kind=$1 WHERE id=$2', body.kind, s.id);
+  if (body.start) await q('UPDATE schedules SET start_time=$1 WHERE id=$2', clock(body.start), s.id);
+  if ('end' in body) await q('UPDATE schedules SET end_time=$1 WHERE id=$2', body.end ? clock(body.end) : null, s.id);
+  if (body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', dayList(body.days), s.id);
+  if ('place' in body) await q('UPDATE schedules SET place=$1 WHERE id=$2', String(body.place || '').slice(0, 80), s.id);
+  if ('user_id' in body) await q('UPDATE schedules SET user_id=$1 WHERE id=$2', body.user_id ? Number(body.user_id) : null, s.id);
+  return { ok: true };
+});
+route('DELETE', '/api/appointments/:id', {}, async ({ user, params }) => {
+  const s = await one('SELECT id FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!s) throw new HttpError(404, 'الموعد مش موجود');
+  await q('UPDATE schedules SET active=false WHERE id=$1', s.id);
+  return { ok: true };
+});
+route('POST', '/api/appointments/:id/notes', {}, async ({ user, params, body }) => {
+  const s = await one('SELECT id, title FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!s) throw new HttpError(404, 'الموعد مش موجود');
+  const text = str(body.body, 300);
+  const r = await one('INSERT INTO appointment_notes (household_id,schedule_id,author_id,body) VALUES ($1,$2,$3,$4) RETURNING id',
+    user.household_id, s.id, user.id, text);
+  const others = await all('SELECT id FROM users WHERE household_id=$1 AND id<>$2', user.household_id, user.id);
+  let devices = 0;
+  for (const o of others) devices += await pushTo(o.id, { title: 'ملاحظة على موعد', body: `${s.title}: ${text}`.slice(0, 140), url: '/#/habits' });
+  // told: how many people the note was addressed to; devices: how many phones it actually reached
+  return { id: r.id, told: others.length, devices };
+});
+route('POST', '/api/notes/:id/seen', {}, async ({ user, params }) => {
+  const n = await one('SELECT * FROM appointment_notes WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!n) throw new HttpError(404, 'الملاحظة مش موجودة');
+  if (n.author_id === user.id || n.seen_at) return { ok: true, devices: 0 };
+  await q('UPDATE appointment_notes SET seen_at=now(), seen_by=$1 WHERE id=$2', user.id, n.id);
+  const s = await one('SELECT title FROM schedules WHERE id=$1', n.schedule_id);
+  const devices = await pushTo(n.author_id, { title: 'ملاحظتك اتشافت', body: `${(s && s.title) || 'موعد'}: ${n.body}`.slice(0, 140), url: '/#/habits' });
+  return { ok: true, devices };
+});
+
+// ---------- الاحتياجات: things to buy, apart from the monthly needs list ----------
+const wantOut = (w) => ({ id: w.id, title: w.title, est: fromP(w.est), status: w.status, paid_via: w.paid_via,
+  paid_amount: fromP(w.paid_amount), months: w.months, at: w.at, who: w.who });
+route('GET', '/api/wants', {}, async ({ user }) => {
+  const rows = await all(`SELECT w.*, to_char(w.created_at,'YYYY-MM-DD') AS at, u.name AS who FROM wants w
+    LEFT JOIN users u ON u.id=w.done_by WHERE w.household_id=$1 ORDER BY w.created_at DESC, w.id DESC`, user.household_id);
+  const items = rows.map(wantOut);
+  return { open: items.filter((w) => w.status === 'open'), done: items.filter((w) => w.status === 'done'), cancelled: items.filter((w) => w.status === 'cancelled') };
+});
+route('POST', '/api/wants', {}, async ({ user, body }) => {
+  const est = body.est === '' || body.est == null ? 0 : toP(body.est);
+  if (est == null || est < 0) throw bad('التكلفة المتوقعة مش مظبوطة');
+  const r = await one('INSERT INTO wants (household_id,title,est,created_by) VALUES ($1,$2,$3,$4) RETURNING id',
+    user.household_id, str(body.title, 120), est, user.id);
+  return { id: r.id };
+});
+route('PATCH', '/api/wants/:id', {}, async ({ user, params, body }) => {
+  const w = await one('SELECT * FROM wants WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!w) throw new HttpError(404, 'الحاجة مش موجودة');
+  if (body.title) await q('UPDATE wants SET title=$1 WHERE id=$2', str(body.title, 120), w.id);
+  if ('est' in body) { const est = body.est === '' || body.est == null ? 0 : toP(body.est); if (est == null || est < 0) throw bad('التكلفة مش مظبوطة'); await q('UPDATE wants SET est=$1 WHERE id=$2', est, w.id); }
+  if (body.status === 'open') await q("UPDATE wants SET status='open', done_at=NULL, done_by=NULL, paid_via=NULL, paid_amount=NULL, months=NULL WHERE id=$1", w.id);
+  if (body.status === 'cancelled') await q("UPDATE wants SET status='cancelled' WHERE id=$1", w.id);
+  return { ok: true };
+});
+route('DELETE', '/api/wants/:id', {}, async ({ user, params }) => {
+  const w = await one('SELECT id FROM wants WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!w) throw new HttpError(404, 'الحاجة مش موجودة');
+  await q('DELETE FROM wants WHERE id=$1', w.id);
+  return { ok: true };
+});
+// bought: cash, an instalment on the credit card (a new line in شهري), or out of the invested amount
+route('POST', '/api/wants/:id/buy', {}, async ({ user, params, body }) => {
+  const w = await one('SELECT * FROM wants WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!w) throw new HttpError(404, 'الحاجة مش موجودة');
+  const via = ['cash', 'instalment', 'invested'].includes(body.via) ? body.via : 'cash';
+  const total = body.amount === '' || body.amount == null ? w.est : toP(body.amount);
+  if (total == null || total <= 0) throw bad('اكتب المبلغ اللي اتشريت بيه');
+  let plan = null;
+  if (via === 'instalment') {
+    const months = Math.max(1, Math.min(60, Number(body.months) || 1));
+    const month = thisMonth();
+    const p = await ensurePlan(user.household_id, month);
+    const per = Math.max(1, Math.round(total / months));
+    const pos = (await one('SELECT coalesce(max(position),0)+10 AS p FROM plan_items WHERE plan_id=$1 AND parent_id IS NULL', p.id)).p;
+    const item = await one(`INSERT INTO plan_items (plan_id,section,label,amount,kind,position,remaining_count,remaining_amount)
+      VALUES ($1,'mine',$2,$3,'instalment',$4,$5,$6) RETURNING id`, p.id, str(w.title, 120), per, pos, months, total);
+    plan = { month, item_id: item.id, per: fromP(per), months };
+  } else if (via === 'invested') {
+    const acc = await one("SELECT * FROM accounts WHERE user_id=$1 AND kind='invest' ORDER BY id LIMIT 1", user.id);
+    if (!acc) throw bad('مفيش حساب استثمار. اعمل واحد من شهري الأول (حساب نوعه استثمار).');
+    await q('UPDATE accounts SET balance=GREATEST(0, balance-$1) WHERE id=$2', total, acc.id);
+  }
+  await q(`UPDATE wants SET status='done', done_at=now(), done_by=$1, paid_via=$2, paid_amount=$3, months=$4 WHERE id=$5`,
+    user.id, via, total, via === 'instalment' ? (Number(body.months) || 1) : null, w.id);
+  return { ok: true, plan };
+});
+
+// ---------- شهري: one plan a month, the household's lines, and what is left ----------
+const PLAN_SECTIONS = [['charity', 'الصدقة'], ['home', 'مصروف البيت'], ['mine', 'مصروفات محمد']];
+// the month he wrote out, in piasters; kind, and the boxes under a line
+const PLAN_TEMPLATE = [
+  ['charity', 'صدقة', 250000, 'fixed', []],
+  ['home', 'لحمة', 150000, 'fixed', []],
+  ['home', 'فراخ', 100000, 'fixed', []],
+  ['home', 'سمك', 100000, 'fixed', []],
+  ['home', 'حضانة عبدالله', 70000, 'fixed', []],
+  ['home', 'أبونيه أحمد', 65000, 'fixed', []],
+  ['home', 'المرافق', 50000, 'group', [['مياه', 0], ['غاز', 0], ['كهرباء', 0]]],
+  ['home', 'فلوس الأربع أسابيع', 280000, 'group', [['الأسبوع الأول', 70000], ['الأسبوع التاني', 70000], ['الأسبوع التالت', 70000], ['الأسبوع الرابع', 70000]]],
+  ['home', 'دار', 30000, 'fixed', []],
+  ['mine', 'بنزين عربية', 100000, 'fixed', []],
+  ['mine', 'فاتورة WE', 80000, 'fixed', []],
+  ['mine', 'قرآن محمد', 45000, 'fixed', []],
+  ['mine', 'كافيتيريا محمد', 20000, 'fixed', []],
+  ['mine', 'قسط الكريديت كارد', 166500, 'instalment', []],
+  ['mine', 'قسط الجمعية', 200000, 'instalment', []],
+];
+const PLAN_INSTALMENTS = { 'قسط الكريديت كارد': [2, 333000], 'قسط الجمعية': [4, 800000] };
+
+async function ensurePlan(hid, month) {
+  let p = await one('SELECT * FROM plan_months WHERE household_id=$1 AND month=$2', hid, month);
+  if (!p) {
+    await q('INSERT INTO plan_months (household_id,month) VALUES ($1,$2) ON CONFLICT (household_id,month) DO NOTHING', hid, month);
+    p = await one('SELECT * FROM plan_months WHERE household_id=$1 AND month=$2', hid, month);
+  }
+  if (!p) throw new Error('plan row missing');
+  const count = (await one('SELECT count(*)::int c FROM plan_items WHERE plan_id=$1', p.id)).c;
+  if (count) return p;
+  const prev = await one('SELECT * FROM plan_months WHERE household_id=$1 AND month < $2 ORDER BY month DESC LIMIT 1', hid, month);
+  if (prev) {
+    // a new month starts as a copy of the last one: same lines, nothing paid yet, instalments one down
+    const rows = await all('SELECT * FROM plan_items WHERE plan_id=$1 AND cancelled=false ORDER BY parent_id NULLS FIRST, position, id', prev.id);
+    const map = new Map();
+    for (const r of rows) {
+      if (r.kind === 'instalment') {
+        const left = (r.remaining_count ?? 1) - 1;
+        if (left <= 0) continue;
+        const ins = await one(`INSERT INTO plan_items (plan_id,section,label,amount,kind,position,remaining_count,remaining_amount)
+          VALUES ($1,$2,$3,$4,'instalment',$5,$6,$7) RETURNING id`,
+          p.id, r.section, r.label, r.amount, r.position, left, r.remaining_amount == null ? null : Math.max(0, Number(r.remaining_amount) - Number(r.amount)));
+        map.set(r.id, ins.id);
+        continue;
+      }
+      const parentId = r.parent_id ? map.get(r.parent_id) : null;
+      if (r.parent_id && !parentId) continue;
+      const ins = await one(`INSERT INTO plan_items (plan_id,section,label,amount,kind,parent_id,position) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        p.id, r.section, r.label, r.amount, r.kind, parentId, r.position);
+      map.set(r.id, ins.id);
+    }
+  } else {
+    let pos = 0;
+    for (const [section, label, amount, kind, children] of PLAN_TEMPLATE) {
+      pos += 10;
+      const inst = PLAN_INSTALMENTS[label];
+      const parent = await one(`INSERT INTO plan_items (plan_id,section,label,amount,kind,position,remaining_count,remaining_amount)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        p.id, section, label, amount, kind, pos, inst ? inst[0] : null, inst ? inst[1] : null);
+      let cpos = 0;
+      for (const [clabel, camount] of children) { cpos += 10; await q('INSERT INTO plan_items (plan_id,section,label,amount,kind,parent_id,position) VALUES ($1,$2,$3,$4,$5,$6,$7)', p.id, section, clabel, camount, 'child', parent.id, cpos); }
+    }
+  }
+  return p;
+}
+// what a month actually consumes: a group counts the boxes he filled, everything else its amount
+function planSpend(items) {
+  const kids = items.filter((i) => i.parent_id);
+  const n = (v) => Number(v || 0); // bigint columns come back from pg as strings
+  let total = 0;
+  for (const it of items) {
+    if (it.parent_id || it.cancelled) continue;
+    if (it.kind === 'group') {
+      // the line costs its amount; a box that was paid short leaves the difference behind
+      const box = kids.filter((k) => k.parent_id === it.id && !k.cancelled);
+      const saved = box.reduce((s, k) => (k.paid == null ? s : s + Math.max(0, n(k.amount) - n(k.paid))), 0);
+      total += Math.max(0, n(it.amount) - saved);
+    } else total += it.paid != null ? n(it.paid) : n(it.amount);
+  }
+  return total;
+}
+async function planCarry(hid, month) {
+  const months = await all('SELECT * FROM plan_months WHERE household_id=$1 AND month < $2 ORDER BY month', hid, month);
+  let carry = 0;
+  for (const m of months) {
+    const items = await all('SELECT * FROM plan_items WHERE plan_id=$1', m.id);
+    carry = Number(m.salary) + carry - planSpend(items);
+  }
+  return carry;
+}
+async function planOut(hid, month) {
+  const p = await ensurePlan(hid, month);
+  const items = await all('SELECT * FROM plan_items WHERE plan_id=$1 ORDER BY position, id', p.id);
+  const carry = await planCarry(hid, month);
+  const sections = PLAN_SECTIONS.map(([key, label]) => {
+    const top = items.filter((i) => i.section === key && !i.parent_id);
+    const rows = top.map((i) => ({
+      id: i.id, label: i.label, amount: fromP(i.amount), kind: i.kind, paid: fromP(i.paid), cancelled: i.cancelled,
+      remaining_count: i.remaining_count, remaining_amount: fromP(i.remaining_amount),
+      boxes: items.filter((k) => k.parent_id === i.id).map((k) => ({ id: k.id, label: k.label, amount: fromP(k.amount), paid: fromP(k.paid), cancelled: k.cancelled })),
+    }));
+    const num = (v) => Number(v || 0);
+    const total = top.filter((i) => !i.cancelled).reduce((s, i) => {
+      if (i.kind === 'group') { const box = items.filter((k) => k.parent_id === i.id && !k.cancelled); const saved = box.reduce((x, k) => (k.paid == null ? x : x + Math.max(0, num(k.amount) - num(k.paid))), 0); return s + Math.max(0, num(i.amount) - saved); }
+      return s + (i.paid != null ? num(i.paid) : num(i.amount));
+    }, 0);
+    return { key, label, rows, total: fromP(total) };
+  });
+  const spend = planSpend(items);
+  const salary = fromP(p.salary);
+  const carryN = Number(carry) || 0;
+  return {
+    month, salary, carry: fromP(carry), sections,
+    total: fromP(spend), net: fromP(Number(p.salary) + carryN - spend),
+    has_prev: !!(await one('SELECT 1 x FROM plan_months WHERE household_id=$1 AND month < $2 LIMIT 1', hid, month)),
+  };
+}
+route('GET', '/api/plan', { owner: true }, async ({ user, query }) => {
+  const month = okMonth(query.month) ? query.month : thisMonth();
+  return planOut(user.household_id, month);
+});
+route('POST', '/api/plan/salary', { owner: true }, async ({ user, body }) => {
+  const month = okMonth(body.month) ? body.month : thisMonth();
+  const p = await ensurePlan(user.household_id, month);
+  const amount = body.amount === '' || body.amount == null ? 0 : toP(body.amount);
+  if (amount == null || amount < 0) throw bad('المرتب مش مظبوط');
+  await q('UPDATE plan_months SET salary=$1 WHERE id=$2', amount, p.id);
+  return { ok: true, salary: fromP(amount) };
+});
+route('POST', '/api/plan/items', { owner: true }, async ({ user, body }) => {
+  const month = okMonth(body.month) ? body.month : thisMonth();
+  const p = await ensurePlan(user.household_id, month);
+  const section = PLAN_SECTIONS.some(([k]) => k === body.section) ? body.section : 'home';
+  const amount = body.amount === '' || body.amount == null ? 0 : toP(body.amount);
+  if (amount == null || amount < 0) throw bad('المبلغ مش مظبوط');
+  const kind = ['fixed', 'group', 'instalment'].includes(body.kind) ? body.kind : 'fixed';
+  const pos = (await one('SELECT coalesce(max(position),0)+10 AS p FROM plan_items WHERE plan_id=$1 AND parent_id IS NULL', p.id)).p;
+  const months = kind === 'instalment' ? Math.max(1, Math.min(120, Number(body.months) || 1)) : null;
+  const r = await one(`INSERT INTO plan_items (plan_id,section,label,amount,kind,position,remaining_count,remaining_amount)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    p.id, section, str(body.label, 120), amount, kind, pos, months, months ? amount * months : null);
+  return { id: r.id };
+});
+route('PATCH', '/api/plan/items/:id', { owner: true }, async ({ user, params, body }) => {
+  const it = await one(`SELECT i.* FROM plan_items i JOIN plan_months m ON m.id=i.plan_id WHERE i.id=$1 AND m.household_id=$2`,
+    Number(params.id), user.household_id);
+  if (!it) throw new HttpError(404, 'البند مش موجود');
+  if (body.label) await q('UPDATE plan_items SET label=$1 WHERE id=$2', str(body.label, 120), it.id);
+  if ('amount' in body) { const a = body.amount === '' || body.amount == null ? 0 : toP(body.amount); if (a == null || a < 0) throw bad('المبلغ مش مظبوط'); await q('UPDATE plan_items SET amount=$1 WHERE id=$2', a, it.id); }
+  if ('paid' in body) {
+    const paid = body.paid === '' || body.paid == null ? null : toP(body.paid);
+    if (paid != null && (paid < 0 || paid > 1e11)) throw bad('المبلغ المدفوع مش مظبوط');
+    await q('UPDATE plan_items SET paid=$1 WHERE id=$2', paid, it.id);
+  }
+  if ('remaining_count' in body) {
+    const n = Math.max(0, Math.min(120, Number(body.remaining_count) || 0));
+    await q('UPDATE plan_items SET remaining_count=$1, remaining_amount=$2 WHERE id=$3', n, it.amount * n, it.id);
+  }
+  if ('cancelled' in body) await q('UPDATE plan_items SET cancelled=$1 WHERE id=$2', !!body.cancelled, it.id);
+  return { ok: true };
+});
+route('DELETE', '/api/plan/items/:id', { owner: true }, async ({ user, params }) => {
+  const it = await one(`SELECT i.id FROM plan_items i JOIN plan_months m ON m.id=i.plan_id WHERE i.id=$1 AND m.household_id=$2`,
+    Number(params.id), user.household_id);
+  if (!it) throw new HttpError(404, 'البند مش موجود');
+  await q('DELETE FROM plan_items WHERE id=$1', it.id);
+  return { ok: true };
 });
 
 // ---------- files: the household's papers live in Nextcloud, this app is the front door ----------
