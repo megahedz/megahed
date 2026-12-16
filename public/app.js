@@ -275,7 +275,7 @@ async function mediaView() {
   const d = await api('GET', `/api/media?parent=${encodeURIComponent(cur.id)}`);
   const dirs = d.items.filter((i) => i.is_dir); const files = d.items.filter((i) => !i.is_dir);
   shell('media', `
-  <div class="mnav">${stack.length > 1 ? '<button class="link" id="up">‹ رجوع</button>' : '<span style="width:52px"></span>'}<b>${esc(cur.title)}</b><span style="width:52px"></span></div>
+  <div class="mnav">${stack.length > 1 ? '<button class="link" id="up">‹ رجوع</button>' : '<span style="width:52px"></span>'}<b>${esc(cur.title)}</b><button class="link" id="mreport" style="font-size:13px">تقرير</button></div>
   ${!d.ok ? `<div class="warnbox">${esc(d.why)}</div>
     ${d.detail ? `<div class="warnbox" dir="ltr" style="text-align:start">${esc(d.detail)}</div>` : ''}
     ${d.debug ? `<details class="card"><summary>الطلب اللي اتبعت والرد</summary>
@@ -290,6 +290,14 @@ async function mediaView() {
   ${d.ok ? `<div class="sub" style="text-align:center;margin:6px 0 18px">الملفات بتمر من السيرفر، فبتشتغل وإنت في البيت أو بره على تيلسكيل.</div>` : ''}`);
   const up = document.getElementById('up');
   if (up) up.onclick = () => { state.mediaStack = stack.slice(0, -1); render(); };
+  const rep = document.getElementById('mreport');
+  if (rep) rep.onclick = () => act(async () => {
+    const r = await api('GET', '/api/media/report');
+    sheet(`<div class="player"><h2>تقرير الفولدرات</h2>
+      <div class="sub">${nf.format(r.files)} ملف في ${nf.format(r.rows.length)} فولدر${r.truncated ? ' (التقرير طويل، وقف عند حد)' : ''}</div>
+      <div style="max-height:52vh;overflow:auto;margin-top:10px">${r.rows.map((x) => `<div class="row"><div><div class="t">${esc(x.path)}</div><div class="m">${x.error ? 'خطأ: ' + esc(x.error) : `${nf.format(x.files)} ملف · ${sizeAr(x.bytes) || '—'}${x.newest ? ' · أحدث ' + esc(x.newest) : ''}`}</div></div></div>`).join('')}</div>
+      <button class="btn ghost" id="cancelsheet" type="button" style="margin-top:12px">اقفل</button></div>`).querySelector('#cancelsheet').onclick = closeSheet;
+  });
   $app.querySelectorAll('[data-open]').forEach((r) => { r.onclick = () => { state.mediaStack = [...stack, { id: r.dataset.open, title: r.dataset.title }]; render(); }; });
   $app.querySelectorAll('[data-cant]').forEach((r) => { r.onclick = () => toast(r.dataset.cant); });
   $app.querySelectorAll('[data-play]').forEach((r) => {

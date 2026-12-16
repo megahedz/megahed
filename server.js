@@ -813,6 +813,29 @@ route('GET', '/api/media', {}, async ({ query }) => {
   }
 });
 
+// the folder report, open from the phone so he never has to run a command for it: what each folder
+// holds, how much space it takes and how new its newest file is. Read only, nothing is deleted.
+route('GET', '/api/media/report', {}, async () => {
+  if (!dlnaConfigured()) throw new HttpError(503, 'الميديا مش متظبطة على السيرفر');
+  const rows = [];
+  let budget = 120;                     // a folder tree can be huge: stop before it becomes a hang
+  const walk = async (id, path, depth) => {
+    if (depth > 4 || budget-- <= 0) return;
+    let items;
+    try { ({ items } = await dlnaBrowse(id, { count: 500, timeout: 6000 })); }
+    catch (e) { rows.push({ path, error: e.fault ? `${e.fault.code} ${e.fault.description}` : e.message }); return; }
+    const files = items.filter((i) => !i.is_dir);
+    if (files.length) {
+      const dates = files.map((f) => String(f.date || '')).filter(Boolean).sort();
+      rows.push({ path, files: files.length, bytes: files.reduce((n, f) => n + (f.size || 0), 0),
+        newest: dates.length ? dates[dates.length - 1].slice(0, 10) : '' });
+    }
+    for (const d of items.filter((i) => i.is_dir)) await walk(d.id, path + ' / ' + d.title, depth + 1);
+  };
+  await walk('0', 'الميديا', 0);
+  return { ok: true, rows, files: rows.reduce((n, r) => n + (r.files || 0), 0), truncated: budget <= 0 };
+});
+
 // the bytes: streamed, with Range passed through so seeking inside a video works
 route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => {
   const id = decodeURIComponent(params.id);
