@@ -1075,9 +1075,11 @@ const server = http.createServer(async (req, res) => {
     if (r.x.opts.auth !== false) {
       const uid = readToken(cookie(req, 'mh')); user = uid ? await one('SELECT * FROM users WHERE id=$1', uid) : null;
       if (!user) {
-        // the Android shell has no cookie jar: it carries a device token instead
+        // the Android shell carries a device token of its own: as a header, or in the cookie the
+        // shell plants from its own preferences at every launch, so a WebView that forgets its
+        // cookie jar does not sign anyone out
         const h = String(req.headers.authorization || '');
-        const tok = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+        const tok = (h.startsWith('Bearer ') ? h.slice(7).trim() : '') || cookie(req, 'mh_device');
         if (tok) user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1', tok);
       }
       if (!user) throw new HttpError(401, 'سجّل دخول');

@@ -26,7 +26,7 @@ rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 echo "1/6 resources"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml \
-  -R "$OUT/res.zip" -A app/src/main/assets --java "$OUT/gen" --min-sdk-version 23 --target-sdk-version 34 \
+  -R "$OUT/res.zip" --java "$OUT/gen" --min-sdk-version 23 --target-sdk-version 34 \
   --version-code 1 --version-name 1.0 --auto-add-overlay
 
 echo "2/6 java"

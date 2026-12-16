@@ -50,20 +50,17 @@ public class MainActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
-                super.onPageStarted(v, url, icon);
-                // the token goes in before the app's own scripts run, so no request ever leaves without it
-                if (url != null && url.startsWith(base)) v.evaluateJavascript(authScript(), null);
-            }
             @Override public void onPageFinished(WebView v, String url) {
                 super.onPageFinished(v, url);
+                plantToken(base);
                 CookieManager.getInstance().flush();
+                status.setVisibility(View.GONE);
             }
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
-                String u = req.getUrl() == null ? "" : req.getUrl().toString();
-                if (u.startsWith(base)) return false;              // our own app: stay in the shell
-                try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); } catch (Exception ignored) {}
-                return true;                                        // anything else: the phone's browser
+            @Override public void onReceivedError(WebView v, WebResourceRequest req, android.webkit.WebResourceError err) {
+                if (req != null && req.isForMainFrame()) fail(req.getUrl() == null ? "" : req.getUrl().toString(), String.valueOf(err.getDescription()));
+            }
+            @Override public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
+                fail(failingUrl, desc + " (" + code + ")");
             }
         });
         web.setWebChromeClient(new WebChromeClient());
@@ -91,13 +88,11 @@ public class MainActivity extends Activity {
         final String start = tapped == null || tapped.isEmpty() ? "/" : tapped;
         final String remembered = Prefs.of(this).getString("base", "");
         new Thread(() -> {
-            final String picked = Shell.pick(remembered);
-            runOnUiThread(() -> {
-                base = picked;
-                Prefs.of(this).edit().putString("base", picked).apply();
-                status.setVisibility(View.GONE);
-                web.loadUrl(picked + start);
-            });
+            String picked;
+            try { picked = Shell.pick(remembered); }
+            catch (Throwable t) { picked = Shell.OUT; }   // never leave the phone on a white page because a probe failed
+            final String p = picked;
+            runOnUiThread(() -> open(p + start));
         }).start();
     }
 
@@ -107,19 +102,38 @@ public class MainActivity extends Activity {
         if (url != null && !url.isEmpty() && web != null) web.loadUrl(base + url);
     }
 
-    /** the page-side script that carries the phone's token, with the token filled in */
-    private String authScript() {
-        String token = Prefs.of(this).getString("token", "");
+    /** scheme://host:port of the app, which is what a token may be sent to */
+    private static String originOf(String url) {
         try {
-            java.io.InputStream in = getAssets().open("auth.js");
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[4096]; int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
-            return new String(out.toByteArray(), "UTF-8").replace("__MH_TOKEN__", token);
-        } catch (Exception e) {
-            return "";
-        }
+            java.net.URL u = new java.net.URL(url);
+            return u.getProtocol() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
+        } catch (Exception e) { return Shell.OUT; }
+    }
+
+    /** puts the phone's own credential back into the WebView before the app loads */
+    private void plantToken(String origin) {
+        String token = Prefs.of(this).getString("token", "");
+        if (token.isEmpty()) return;
+        CookieManager.getInstance().setCookie(origin, "mh_device=" + token + "; Path=/; Max-Age=31536000; SameSite=Lax");
+        CookieManager.getInstance().flush();
+    }
+
+    private void open(String url) {
+        base = originOf(url);
+        Prefs.of(this).edit().putString("base", base).apply();
+        plantToken(base);
+        status.setText("بيفتح…");
+        status.setVisibility(View.VISIBLE);
+        try { web.loadUrl(url); }
+        catch (Throwable t) { fail(url, String.valueOf(t.getMessage())); }
+    }
+
+    /** says out loud what went wrong, instead of leaving a white screen */
+    private void fail(String url, String why) {
+        if (isFinishing()) return;
+        status.setVisibility(View.VISIBLE);
+        status.setText("مش عارف يفتح البرنامج\n" + url + "\n" + why);
+        web.setVisibility(View.INVISIBLE);
     }
 
     @Override protected void onPause() {
