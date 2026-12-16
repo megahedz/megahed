@@ -4,9 +4,9 @@
        first frame is not a white flash. Once the app is up, MainActivity repaints everything from
        the theme the page actually uses. -->
   <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
-    <item name="android:windowBackground">#0d0c13</item>
-    <item name="android:statusBarColor">#0d0c13</item>
-    <item name="android:navigationBarColor">#0d0c13</item>
+    <item name="android:windowBackground">#04080d</item>
+    <item name="android:statusBarColor">#04080d</item>
+    <item name="android:navigationBarColor">#000000</item>
     <item name="android:windowLightStatusBar">false</item>
     <item name="android:windowLightNavigationBar">false</item>
   </style>

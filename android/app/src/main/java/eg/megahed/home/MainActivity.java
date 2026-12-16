@@ -55,8 +55,8 @@ public class MainActivity extends Activity {
     // the page's own colours (style.css --page-top at the top of the screen, --page at the bottom):
     // the shell paints its window and the system bars with these, so the bands above the header and
     // below the bottom bar are the page's colour in both themes and there is no seam
-    private static final int LIGHT_TOP = 0xFFFBFAFF, LIGHT_PAGE = 0xFFF4F2FB;
-    private static final int DARK_TOP = 0xFF15131F, DARK_PAGE = 0xFF0D0C13;
+    private static final int LIGHT_TOP = 0xFFFBFDFF, LIGHT_PAGE = 0xFFEFF5FC;
+    private static final int DARK_TOP = 0xFF04080D, DARK_PAGE = 0xFF000000;
     private boolean dark;
     private boolean fullscreen = false;    // a video or a photo is filling the screen
     private long lastBack = 0;             // the second press of back that closes the app
