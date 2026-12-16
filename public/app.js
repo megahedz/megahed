@@ -111,9 +111,11 @@ const go = (h) => { if (location.hash === h) render(); else location.hash = h; }
 async function handTokenToShell() {
   if (!window.MHToken || !window.MHToken.set) return;   // a plain browser: nothing to hand over
   try {
-    let t = localStorage.getItem('mh-device-token');
+    // the shell may already hold this phone's token; reuse it so it never drifts from what it sends
+    const held = window.MHToken.get ? String(window.MHToken.get() || '') : '';
+    let t = held || localStorage.getItem('mh-device-token') || '';
     if (!t) { const d = await api('POST', '/api/device/token'); t = d.token; localStorage.setItem('mh-device-token', t); }
-    window.MHToken.set(t);
+    if (t !== held) window.MHToken.set(t);
   } catch (e) { /* the app works in the browser either way */ }
 }
 

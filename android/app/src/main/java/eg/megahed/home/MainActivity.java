@@ -15,6 +15,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -49,9 +50,20 @@ public class MainActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                super.onPageStarted(v, url, icon);
+                // the token goes in before the app's own scripts run, so no request ever leaves without it
+                if (url != null && url.startsWith(base)) v.evaluateJavascript(authScript(), null);
+            }
             @Override public void onPageFinished(WebView v, String url) {
                 super.onPageFinished(v, url);
                 CookieManager.getInstance().flush();
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                String u = req.getUrl() == null ? "" : req.getUrl().toString();
+                if (u.startsWith(base)) return false;              // our own app: stay in the shell
+                try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); } catch (Exception ignored) {}
+                return true;                                        // anything else: the phone's browser
             }
         });
         web.setWebChromeClient(new WebChromeClient());
@@ -95,6 +107,21 @@ public class MainActivity extends Activity {
         if (url != null && !url.isEmpty() && web != null) web.loadUrl(base + url);
     }
 
+    /** the page-side script that carries the phone's token, with the token filled in */
+    private String authScript() {
+        String token = Prefs.of(this).getString("token", "");
+        try {
+            java.io.InputStream in = getAssets().open("auth.js");
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            return new String(out.toByteArray(), "UTF-8").replace("__MH_TOKEN__", token);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     @Override protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
@@ -106,6 +133,7 @@ public class MainActivity extends Activity {
 
     /** The web app hands over its device token once, so the reminder service can ask without a browser. */
     private class Token {
+        @JavascriptInterface public String get() { return Prefs.of(MainActivity.this).getString("token", ""); }
         @JavascriptInterface public void set(final String t) {
             if (t == null || t.isEmpty()) return;
             runOnUiThread(() -> {
