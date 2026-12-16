@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node --no-warnings server.js",
-    "test": "node --no-warnings test/api.test.mjs && node --no-warnings test/backup.test.mjs && node --no-warnings test/nccheck.test.mjs && node --no-warnings test/push.test.mjs",
+    "test": "node --no-warnings test/api.test.mjs && node --no-warnings test/backup.test.mjs && node --no-warnings test/nccheck.test.mjs && node --no-warnings test/push.test.mjs && node --no-warnings test/notify.test.mjs",
     "test:ui": "node --no-warnings test/ui.mjs",
     "export": "node --no-warnings scripts/export.mjs",
     "restore": "node --no-warnings scripts/restore.mjs",

@@ -249,6 +249,32 @@ try {
   await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(500);
   console.log('ok media: folders, files, the player, and an honest word about an mkv');
 
+
+  // الضغط على الإشعار بيفتح الشاشة اللي هو عنها، مش آخر شاشة كانت مفتوحة
+  const tap = async (url) => {
+    await him.evaluate((u) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'route', url: u } })), url);
+    await him.waitForNetworkIdle({ idleTime: 200, timeout: 5000 }).catch(() => {}); await sleep(400);
+  };
+  await nav(him, '#/money'); await sleep(400);            // somewhere else on purpose
+  await tap('/#/adhkar?part=morning');
+  assert.ok((await text(him)).includes('أذكار الصباح'), 'the adhkar notification opens the morning adhkar');
+  await shot(him, '34-tap-adhkar');
+  await tap('/#/habits');
+  assert.ok((await text(him)).includes('المواعيد') && (await text(him)).includes('وردي'), 'the wird reminder opens المواعيد');
+  await shot(him, '35-tap-appointment');
+  await tap('/#/today');
+  assert.ok((await text(him)).includes('الباقي من مصروف البيت'), 'the routine reminder opens الرئيسية');
+  await shot(him, '36-tap-routine');
+  await tap('/#/adhkar?part=evening');
+  assert.ok((await text(him)).includes('أذكار المساء'), 'and the evening one opens the evening set');
+  console.log('ok a notification tap lands on its own screen, whichever screen was open before');
+
+  // وعندها التطبيق مقفول: اللينك نفسه بيفتح على الشاشة الصح
+  await him.goto(base + '/#/adhkar?part=morning', { waitUntil: 'networkidle0' }); await sleep(600);
+  assert.ok((await text(him)).includes('أذكار الصباح'), 'opening the app cold at the notification link lands on the adhkar');
+  await shot(him, '37-deeplink-cold');
+  console.log('ok the same link works when the app was not open at all');
+
   // dark theme by hand, on his phone, and it must stick across a reload
   await click(him, '#theme'); await sleep(450);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the switch turns the theme dark');
@@ -265,6 +291,8 @@ try {
   await nav(him, '#/money'); await sleep(600); await shot(him, '27-month-dark');
   await click(him, '#editsal'); await sleep(400); await shot(him, '30-sheet-month-dark', false); await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(400);
   await nav(him, '#/media'); await sleep(700); await shot(him, '32-media-dark');
+  await nav(him, '#/money'); await sleep(400);
+  await tap('/#/adhkar?part=morning'); await sleep(500); await shot(him, '38-tap-adhkar-dark');
   console.log('ok dark theme by hand, sticks across a reload');
   await dlna.close(); await nav(him, '#/media'); await sleep(900);
   assert.ok((await text(him)).includes('MiniDLNA'), 'with MiniDLNA off the screen says so plainly');

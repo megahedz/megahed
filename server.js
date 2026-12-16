@@ -10,6 +10,7 @@ import { prayerDay } from './lib/solar.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { ncConfigured, ncBase, putFile, getFile, delFile } from './lib/nextcloud.js';
 import { browse as dlnaBrowse, dlnaConfigured } from './lib/minidlna.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload } from './lib/notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -519,7 +520,7 @@ route('POST', '/api/appointments/:id/notes', {}, async ({ user, params, body }) 
     user.household_id, s.id, user.id, text);
   const others = await all('SELECT id FROM users WHERE household_id=$1 AND id<>$2', user.household_id, user.id);
   let devices = 0;
-  for (const o of others) devices += await pushTo(o.id, { title: 'ملاحظة على موعد', body: `${s.title}: ${text}`.slice(0, 140), url: '/#/habits' });
+  for (const o of others) devices += await pushTo(o.id, notePayload(s.title, text));
   // told: how many people the note was addressed to; devices: how many phones it actually reached
   return { id: r.id, told: others.length, devices };
 });
@@ -529,7 +530,7 @@ route('POST', '/api/notes/:id/seen', {}, async ({ user, params }) => {
   if (n.author_id === user.id || n.seen_at) return { ok: true, devices: 0 };
   await q('UPDATE appointment_notes SET seen_at=now(), seen_by=$1 WHERE id=$2', user.id, n.id);
   const s = await one('SELECT title FROM schedules WHERE id=$1', n.schedule_id);
-  const devices = await pushTo(n.author_id, { title: 'ملاحظتك اتشافت', body: `${(s && s.title) || 'موعد'}: ${n.body}`.slice(0, 140), url: '/#/habits' });
+  const devices = await pushTo(n.author_id, seenPayload((s && s.title) || 'موعد', n.body));
   return { ok: true, devices };
 });
 
@@ -931,7 +932,7 @@ async function reminderPass() {
     for (const r of due) {
       const late = hhmmMin(now) - hhmmMin(r.at);
       if (late > ROUTINE_GRACE_MIN) continue; // too late to be useful; a restart at noon must not replay the morning
-      const n = await pushTo(u.id, { title: 'Megahed\'s Home', body: late > 10 ? `${r.title} · كان ${r.at}` : `${r.title} · ${r.at}`, url: '/#/habits' });
+      const n = await pushTo(u.id, routinePayload(r.title, r.at, late > 10));
       await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'routine:' + r.id, day);
       console.log('push sent', 'routine:' + r.id, 'devices', n, new Date().toISOString());
       sent += n;
@@ -945,7 +946,7 @@ async function reminderPass() {
       if (nowMin < at || nowMin >= at + APPT_GRACE_MIN) continue;    // not yet, or too late to be useful
       const told = await one("SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3", u.id, 'appt:' + a.id, day);
       if (told) continue;
-      const n = await pushTo(u.id, { title: 'موعد النهارده', body: nowMin - at > 10 ? `${a.title} · كان ${a.at}` : `${a.title} · ${a.at}`, url: '/#/habits' });
+      const n = await pushTo(u.id, appointmentPayload(a.title, a.at, nowMin - at > 10));
       await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'appt:' + a.id, day);
       console.log('push sent', 'appt:' + a.id, 'devices', n, new Date().toISOString());
       sent += n;
@@ -961,7 +962,7 @@ async function reminderPass() {
       const done = await one("SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3", u.id, 'adhkar:' + part, day);
       if (done) continue;
       // the line is worked out now, not when the reminder was due
-      const n = await pushTo(u.id, { title, body: adhkarLine(part, solar, nowMin), url: '/#/adhkar' });
+      const n = await pushTo(u.id, adhkarPayload(part, adhkarLine(part, solar, nowMin)));
       await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'adhkar:' + part, day);
       console.log('push sent', 'adhkar:' + part, 'devices', n, new Date().toISOString());
       sent += n;
@@ -986,7 +987,7 @@ route('DELETE', '/api/push/subscribe', {}, async ({ user, body }) => {
   return { ok: true, devices: (await one('SELECT count(*)::int c FROM push_subs WHERE user_id=$1', user.id)).c };
 });
 // a test hook and a manual nudge, owner only
-route('POST', '/api/push/test', { owner: true }, async ({ user }) => ({ sent: await pushTo(user.id, { title: "Megahed's Home", body: 'التنبيهات شغالة', url: '/#/habits' }) }));
+route('POST', '/api/push/test', { owner: true }, async ({ user }) => ({ sent: await pushTo(user.id, testPayload()) }));
 
 // --- private backup: the whole household in one file (owner only) ---
 route('GET', '/api/export', { owner: true }, async ({ user, res }) => {

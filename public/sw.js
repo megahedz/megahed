@@ -37,8 +37,13 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || '/';
-  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) { if ('focus' in c) { if ('navigate' in c) c.navigate(url); return c.focus(); } }
-    return clients.openWindow(url);
-  }));
+  e.waitUntil((async () => {
+    const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const mine = list.find((c) => { try { return new URL(c.url).origin === self.location.origin; } catch (err) { return false; } });
+    if (!mine) { await clients.openWindow(url); return; }   // app closed: open straight on that screen
+    // app already open: move it to the screen the notification is about, then bring it forward
+    try { mine.postMessage({ type: 'route', url }); } catch (err) { /* older worker in that tab */ }
+    try { await mine.navigate(url); } catch (err) { /* not controlled by this worker; the message did it */ }
+    try { await mine.focus(); } catch (err) { /* nothing else to do */ }
+  })());
 });

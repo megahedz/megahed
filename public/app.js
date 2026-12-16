@@ -701,7 +701,12 @@ async function accountView() {
 // ---------- router ----------
 async function render() {
   clearInterval(state.poll);
-  const h = location.hash || '#/today'; const name = h.replace('#/', '');
+  // a notification carries its screen, e.g. #/adhkar?part=morning
+  const raw = (location.hash || '#/today').replace(/^#\/?/, '');
+  const [path, qs] = raw.split('?');
+  const name = path || 'today';
+  const params = new URLSearchParams(qs || '');
+  if (name === 'adhkar' && params.get('part')) state.adhkarPart = params.get('part');
   try {
     if (!state.me) { try { state.me = await api('GET', '/api/me'); } catch { state.me = null; } }
     if (!state.me) return authView('login');
@@ -714,6 +719,13 @@ window.addEventListener('hashchange', render);
 
 // ---------- install + self-update ----------
 if ('serviceWorker' in navigator) {
+  // the service worker hands the tap over as a message, so the open app moves to that screen
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.type !== 'route' || !d.url) return;
+    const h = String(d.url).replace(/^.*#/, '#');
+    if (location.hash === h) render(); else location.hash = h;
+  });
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('/sw.js').then((reg) => { setInterval(() => reg.update(), 30 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); }); }).catch(() => {});
   let reloaded = false;
