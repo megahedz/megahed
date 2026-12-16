@@ -117,5 +117,13 @@ sudo docker compose ps
 - النسخة الاحتياطية بتاعة البرنامج (`/api/export`) فيها فهرس الملفات، مش الملفات نفسها. ملفات نكلاود ليها نسخة لوحدها: `deploy/nextcloud/backup.sh`.
 - إعدادات الاتصال في `.env`: `NEXTCLOUD_URL` و`NEXTCLOUD_USER` و`NEXTCLOUD_APP_PASSWORD` و`NEXTCLOUD_DIR`. لو فاضية، الشاشة بتقول «مش متوصل» وباقي البرنامج زي ما هو.
 
+
+## الميديا (MiniDLNA)
+تاب **الميديا** بيقرا اللي على MiniDLNA اللي على السيرفر (بورت ٨٢٠٠) عن طريق ContentDirectory بتاع UPnP، ويعرض الفولدرات والملفات، والملف بيتشغل من عنوان MiniDLNA نفسه (مش بيتعدى على السيرفر).
+- `MINIDLNA_URL` في `.env` (افتراضي `http://192.168.100.8:8200`).
+- الملفات بتشتغل وإنت في البيت، لأن المتصفح بيحمّلها من عنوان الشبكة.
+- الصيغ اللي المتصفح ما بيشغلهاش (mkv وavi وغيرها) بتظهر مكتوب عليها «مش بيتشغل هنا» بدل ما تفتح مشغل فاضي.
+- لو الخدمة واقفة الشاشة بتقول كده، ومعاها أمر إعادة التشغيل.
+
 ## Not in phase 1
 Notifications, schedules, adhkar, wird, coffee counter, her private screen, Nextcloud/server, offline writes (offline the app opens and shows the last data it saw, but adding things needs a connection).

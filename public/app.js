@@ -70,11 +70,12 @@ const ICON = {
   chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   habits: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14.5l2 2 4-4"/></svg>',
   wants: '<svg viewBox="0 0 24 24"><path d="M6 8h12l-1.2 12H7.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>',
+  media: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>',
 };
 function shell(active, inner, { wide } = {}) {
   // الرئيسية sits in the middle of the bar; the chat moved to the header, because six equal slots
   // can never have a true middle one
-  const tabs = [['needs', 'القايمة'], ['habits', 'المواعيد'], ['today', 'الرئيسية'], ['wants', 'الاحتياجات'],
+  const tabs = [['media', 'الميديا'], ['habits', 'المواعيد'], ['today', 'الرئيسية'], ['wants', 'الاحتياجات'],
     ...(state.me.role === 'owner' ? [['money', 'شهري']] : [['chat', 'الشات']])];
   $app.innerHTML = `<header class="top"><h1>Megahed's Home</h1><span class="who"><a href="#/chat" class="who-link chatlink" aria-label="الشات" title="الشات">${ICON.chat}</a><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
   <main>${inner}</main>
@@ -111,7 +112,7 @@ async function todayView() {
   const ps = await pushState(); state.pushOn = ps.on;
   const over = h.remaining != null && h.remaining < 0;
   const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
-  const todays = hb.routines.filter((r) => r.today);
+  const todays = hb.routines.filter((r) => r.today && r.kind !== 'wird'); // الورد بقى في المواعيد
   let adhkarDone = false;
   try {
     const k = `mh-dhikr-${state.me.id}-${new Date().toISOString().slice(0, 10)}-${hb.adhkar}`;
@@ -123,15 +124,15 @@ async function todayView() {
   <section class="card"><h2>الباقي من مصروف البيت</h2>
     ${h.budget == null ? `<div class="big">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
       : `<div class="big ${over ? 'neg' : 'pos'}">${egp(h.remaining)}</div><div class="sub">من ${egp(h.budget)} · اتصرف ${egp(h.spent)}</div><div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>`}
-    <a class="link" href="#/needs" style="display:inline-block;margin-top:10px;padding-inline:0">القايمة ›</a>
+    <a class="link" href="#/needs" style="display:inline-block;margin-top:10px;padding-inline:0">احتياجات الشهر ›</a>
   </section>
   <section class="card"><h2>مواعيد النهارده</h2>
     ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
     <a class="link" href="#/habits" style="display:inline-block;margin-top:10px;padding-inline:0">كل المواعيد ›</a>
   </section>
-  <section class="card"><h2>ورد وحفظ النهارده</h2>
-    ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش ورد النهارده</div>'}
-    <button class="btn alt sm addbtn" id="addroutine" style="margin-top:10px">+ ورد أو حفظ</button>
+  <section class="card"><h2>حفظ النهارده</h2>
+    ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش حفظ النهارده</div>'}
+    <button class="btn alt sm addbtn" id="addroutine" style="margin-top:10px">+ حفظ جديد</button>
     <div class="need ${adhkarDone ? 'done' : ''}"><span class="check ${adhkarDone ? 'on' : ''}" style="display:grid">${adhkarDone ? '✓' : ''}</span>
       <div class="body"><div class="t">أذكار ${hb.adhkar === 'morning' ? 'الصباح' : 'المساء'}</div><div class="m">اضغط تفتح وتعدّ</div></div>
       <a class="link" href="#/adhkar" style="font-size:13px">افتح</a></div>
@@ -158,7 +159,7 @@ async function todayView() {
     const s = sheet(`<form id="sheetform" class="f"><h2>ورد أو حفظ جديد</h2>
       <input name="title" placeholder="اسم الحاجة" required maxlength="120">
       <input name="detail" placeholder="تفاصيل (اختياري)" maxlength="200">
-      <div class="f two"><select name="kind"><option value="wird">ورد</option><option value="quran">حفظ</option><option value="medication">دوا</option><option value="other">تاني</option></select><input name="at" type="time" value="19:00"></div>
+      <div class="f two"><select name="kind"><option value="quran">حفظ</option><option value="medication">دوا</option><option value="other">تاني</option></select><input name="at" type="time" value="19:00"></div>
       ${dayChips()}
       <label class="switch"><span class="lbl">خاص بيك<span class="hint">محدش يشوفه غيرك</span></span><input type="checkbox" name="private"></label>
       <div class="f two"><button class="btn" type="submit">إضافة</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div></form>`);
@@ -177,8 +178,50 @@ async function todayView() {
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
 }
 
+
+// ---------- الميديا: what MiniDLNA has, browsed here and played by the phone ----------
+const MI = {
+  dir: '<svg viewBox="0 0 24 24"><path d="M3 7.5A2 2 0 0 1 5 5.5h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  video: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>',
+  audio: '<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M6 3h7l5 5v13H6z"/><path d="M13 3v5h5"/></svg>',
+};
+const sizeAr = (b) => (!b ? '' : b >= 1e9 ? `${(b / 1e9).toFixed(1)} جيجا` : b >= 1e6 ? `${Math.round(b / 1e6)} ميجا` : `${Math.round(b / 1e3)} كيلو`);
+const durAr = (s) => { const m = String(s || '').match(/(\d+):(\d{2}):(\d{2})/); return m ? `${Number(m[1]) ? Number(m[1]) + ':' : ''}${m[2]}:${m[3]}` : ''; };
+async function mediaView() {
+  const stack = state.mediaStack || [{ id: '0', title: 'الميديا' }];
+  const cur = stack[stack.length - 1];
+  const d = await api('GET', `/api/media?parent=${encodeURIComponent(cur.id)}`);
+  const dirs = d.items.filter((i) => i.is_dir); const files = d.items.filter((i) => !i.is_dir);
+  shell('media', `
+  <div class="mnav">${stack.length > 1 ? '<button class="link" id="up">‹ رجوع</button>' : '<span style="width:52px"></span>'}<b>${esc(cur.title)}</b><span style="width:52px"></span></div>
+  ${!d.ok ? `<div class="warnbox">${esc(d.why)}</div><div class="sub" style="text-align:center;padding:10px 0 20px">لو الخدمة واقفة على السيرفر: <span dir="ltr">sudo systemctl restart minidlna</span> (أو الكونتينر بتاعها لو هي في دوكر).</div>` : ''}
+  ${d.ok && !d.items.length ? '<div class="empty">الفولدر فاضي</div>' : ''}
+  ${dirs.length ? `<section class="card"><h2>فولدرات (${nf.format(dirs.length)})</h2>${dirs.map((i) => `<div class="row mrow" data-open="${esc(i.id)}" data-title="${esc(i.title)}"><div class="mt">${MI.dir}<span>${esc(i.title)}</span></div><span class="pill">فولدر</span></div>`).join('')}</section>` : ''}
+  ${files.length ? `<section class="card"><h2>ملفات (${nf.format(files.length)})</h2>${files.map((i) => `<div class="row mrow ${i.playable ? '' : 'off'}" ${i.playable ? `data-play="${esc(i.id)}"` : `data-cant="${esc(i.why)}"`}>
+    <div class="mt">${MI[i.kind] || MI.file}<span>${esc(i.title)}</span></div>
+    <div class="mm">${i.playable ? `<span class="pill">${i.kind === 'video' ? 'فيديو' : i.kind === 'audio' ? 'صوت' : 'صورة'}</span>` : '<span class="pill gold">مش بيتشغل هنا</span>'}<span class="sub" style="font-size:12px">${[sizeAr(i.size), durAr(i.duration)].filter(Boolean).join(' · ')}</span></div>
+  </div>`).join('')}</section>` : ''}
+  ${d.ok ? `<div class="sub" style="text-align:center;margin:6px 0 18px">الملفات بتتفتح من نكلاود ميديا على الشبكة، فبتشتغل وإنت في البيت.</div>` : ''}`);
+  const up = document.getElementById('up');
+  if (up) up.onclick = () => { state.mediaStack = stack.slice(0, -1); render(); };
+  $app.querySelectorAll('[data-open]').forEach((r) => { r.onclick = () => { state.mediaStack = [...stack, { id: r.dataset.open, title: r.dataset.title }]; render(); }; });
+  $app.querySelectorAll('[data-cant]').forEach((r) => { r.onclick = () => toast(r.dataset.cant); });
+  $app.querySelectorAll('[data-play]').forEach((r) => {
+    r.onclick = () => {
+      const it = files.find((x) => String(x.id) === r.dataset.play); if (!it) return;
+      const tag = it.kind === 'audio' ? 'audio' : it.kind === 'image' ? 'img' : 'video';
+      const s = sheet(`<div class="player"><h2>${esc(it.title)}</h2>
+        <${tag} src="${esc(it.url)}" controls autoplay playsinline ${tag === 'img' ? 'alt=""' : ''}></${tag}>
+        <div class="f two" style="margin-top:12px"><a class="btn alt" href="${esc(it.url)}" target="_blank" rel="noreferrer" style="text-decoration:none;display:grid;place-items:center">افتح في تاب جديد</a><button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div></div>`);
+      s.querySelector('#cancelsheet').onclick = closeSheet;
+    };
+  });
+}
+
 // ---------- المواعيد: appointments only, a note on each one goes to the other phone ----------
-const KIND_OPTS = [['nursery', 'حضانة'], ['training', 'تمرين'], ['other', 'موعد']];
+const KIND_OPTS = [['nursery', 'حضانة'], ['training', 'تمرين'], ['wird', 'ورد'], ['other', 'موعد']];
 function sheet(inner) {
   const w = document.getElementById('sheetwrap');
   w.hidden = false; w.querySelector('.sheet').innerHTML = inner;
@@ -664,7 +707,7 @@ async function render() {
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
     if (name === 'money' && state.me.role !== 'owner') return go('#/today');
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, adhkar: adhkarView, files: filesView, private: privateView, account: accountView }[name] || todayView)();
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, files: filesView, private: privateView, account: accountView }[name] || todayView)();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }
 window.addEventListener('hashchange', render);

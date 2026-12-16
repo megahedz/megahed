@@ -9,6 +9,7 @@ import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/
 import { prayerDay } from './lib/solar.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { ncConfigured, ncBase, putFile, getFile, delFile } from './lib/nextcloud.js';
+import { browse as dlnaBrowse, dlnaConfigured } from './lib/minidlna.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -339,6 +340,13 @@ async function ensureSeed(user) {
     }
     await t.q("INSERT INTO prefs (user_id,key,value) VALUES ($1,'seeded_phase2','1') ON CONFLICT DO NOTHING", user.id);
   });
+  // الورد بقى موعد: ورده السبت ٧ مساءً ووردها السبت ٨ صباحاً، وصف الورد القديم بيتقفل عشان مايبنّهش مرتين
+  const hasWird = await one("SELECT 1 x FROM schedules WHERE household_id=$1 AND user_id=$2 AND kind='wird' AND active", user.household_id, user.id);
+  if (!hasWird) {
+    await q("INSERT INTO schedules (household_id,user_id,kind,title,days,start_time) VALUES ($1,$2,'wird',$3,'{sat}'::text[],$4)",
+      user.household_id, user.id, user.role === 'owner' ? 'وردي' : 'ورد', user.role === 'owner' ? '19:00' : '08:00');
+  }
+  await q("UPDATE routines SET active=false WHERE household_id=$1 AND user_id=$2 AND kind='wird' AND active", user.household_id, user.id);
 }
 
 const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null });
@@ -753,6 +761,37 @@ route('DELETE', '/api/plan/items/:id', { owner: true }, async ({ user, params })
   return { ok: true };
 });
 
+// ---------- الميديا: MiniDLNA on the server, browsed from here, played by the browser itself ----------
+// The server only asks MiniDLNA what is in a folder; the file itself is loaded by the phone from
+// MiniDLNA's own address, so it plays at home and not from outside the house.
+function errCode(e) {
+  const seen = new Set(); const q = [e];
+  while (q.length) {
+    const x = q.shift();
+    if (!x || typeof x !== 'object' || seen.has(x)) continue;
+    seen.add(x);
+    if (typeof x.code === 'string' && x.code) return x.code;
+    for (const k of ['cause', 'errors']) { const v = x[k]; if (Array.isArray(v)) q.push(...v); else if (v) q.push(v); }
+  }
+  return '';
+}
+route('GET', '/api/media', {}, async ({ query }) => {
+  if (!dlnaConfigured()) return { ok: false, why: 'الميديا مش متظبطة: MINIDLNA_URL فاضي في .env.', parent: '0', total: 0, items: [] };
+  const parent = String(query.parent || '0').replace(/[^0-9-]/g, '') || '0';
+  try {
+    const { items, total } = await dlnaBrowse(parent);
+    return { ok: true, parent, total, items };
+  } catch (e) {
+    const c = errCode(e);
+    const why = e.code === 'DLNA_OFF' ? 'الميديا مش متظبطة على السيرفر.'
+      : c === 'ECONNREFUSED' || c === 'EHOSTUNREACH' || c === 'ENETUNREACH' ? 'MiniDLNA مش شغال، أو البورت ٨٢٠٠ مقفول على السيرفر.'
+      : c === 'TimeoutError' || c === 'UND_ERR_CONNECT_TIMEOUT' ? 'MiniDLNA مش بيرد (اتأخر أكتر من ٨ ثواني).'
+      : c === 'ENOTFOUND' ? 'عنوان MiniDLNA مش بيتحل.'
+      : `مش قادر أقرا من MiniDLNA (${e.status || e.code || c || 'خطأ'}).`;
+    return { ok: false, why, parent, total: 0, items: [] };
+  }
+});
+
 // ---------- files: the household's papers live in Nextcloud, this app is the front door ----------
 // Same rule as her private screen: someone else's private file is invisible unless they turned sharing on,
 // and nobody but the owner edits or deletes it.
@@ -875,11 +914,12 @@ async function pushTo(userId, payload) {
 // waking at noon must not get a "thirty minutes before sunrise" notification.
 const ADHKAR_GRACE_MIN = 90;
 const ROUTINE_GRACE_MIN = 120;
+const APPT_GRACE_MIN = 90;
 
 // one pass a minute: anything due today, not done, not already reminded today
 async function reminderPass() {
   if (!VAPID) return 0;
-  const day = cairo(); const dk = dayKey(); const now = hhmm();
+  const day = cairo(); const dk = dayKey(); const now = hhmm(); const nowMin = hhmmMin(now);
   const users = await all('SELECT DISTINCT u.id FROM users u JOIN push_subs p ON p.user_id=u.id');
   let sent = 0;
   for (const u of users) {
@@ -896,8 +936,22 @@ async function reminderPass() {
       console.log('push sent', 'routine:' + r.id, 'devices', n, new Date().toISOString());
       sent += n;
     }
+    // appointments that are on today: the wird and anything else he put on the list
+    const appts = await all(`SELECT s.id, s.title, s.user_id, to_char(s.start_time,'HH24:MI') AS at FROM schedules s
+      WHERE s.household_id=$1 AND s.active AND ('daily' = ANY(s.days) OR $2 = ANY(s.days))`, u.household_id, dk);
+    for (const a of appts) {
+      if (a.user_id && a.user_id !== u.id) continue;                 // hers is hers
+      const at = hhmmMin(a.at);
+      if (nowMin < at || nowMin >= at + APPT_GRACE_MIN) continue;    // not yet, or too late to be useful
+      const told = await one("SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3", u.id, 'appt:' + a.id, day);
+      if (told) continue;
+      const n = await pushTo(u.id, { title: 'موعد النهارده', body: nowMin - at > 10 ? `${a.title} · كان ${a.at}` : `${a.title} · ${a.at}`, url: '/#/habits' });
+      await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'appt:' + a.id, day);
+      console.log('push sent', 'appt:' + a.id, 'devices', n, new Date().toISOString());
+      sent += n;
+    }
     // adhkar: half an hour before sunrise and half an hour before maghrib, worked out for Alexandria each day
-    const solar = solarToday(); const nowMin = hhmmMin(now);
+    const solar = solarToday();
     for (const [part, at, title] of [
       ['morning', solar.morning, 'أذكار الصباح'],
       ['evening', solar.evening, 'أذكار المساء'],

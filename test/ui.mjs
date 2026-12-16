@@ -3,12 +3,14 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import { scratchDb, startServer, fakeNextcloud } from './lib.mjs';
+import { fakeMinidlna } from './fake-minidlna.mjs';
 
 const SHOTS = process.env.SHOTS || '/downloads/mh-shots'; fs.mkdirSync(SHOTS, { recursive: true });
 const db = await scratchDb();
 const port = 3600 + Math.floor(Math.random() * 300);
 const nc = await fakeNextcloud();
-const { srv, base } = await startServer(db.url, port, { NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass });
+const dlna = await fakeMinidlna();
+const { srv, base } = await startServer(db.url, port, { NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass, MINIDLNA_URL: dlna.url });
 const browsers = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let answer = '';
@@ -132,6 +134,7 @@ try {
   await nav(him, '#/habits'); await sleep(500);
   const ht = await text(him);
   assert.ok(ht.includes('المواعيد') && ht.includes('حضانة عبدالله'), 'the appointments screen shows the seeded appointment');
+  assert.ok(ht.includes('وردي'), 'his wird is an appointment now, with his name on it');
   assert.ok(!ht.includes('القهوة') && !ht.includes('ورد وحفظ'), 'and nothing but appointments');
   await shot(him, '15-appointments-him');
   await click(him, '#addap'); await sleep(400);
@@ -182,11 +185,11 @@ try {
   // الرئيسية: the middle tab, and the day's cards
   await nav(him, '#/today'); await sleep(400);
   const tt = await text(him);
-  assert.ok(tt.includes('الباقي من مصروف البيت') && tt.includes('مواعيد النهارده') && tt.includes('ورد وحفظ النهارده') && tt.includes('القهوة'), 'الرئيسية is the four things');
+  assert.ok(tt.includes('الباقي من مصروف البيت') && tt.includes('مواعيد النهارده') && tt.includes('حفظ النهارده') && tt.includes('القهوة'), 'الرئيسية is the four things');
   assert.ok(tt.includes('التنبيهات') && tt.includes('الملفات'), 'and the way in to notifications and files');
   assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'الرئيسية carries no editors');
   const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs a')].map((a) => a.textContent.trim()));
-  assert.deepEqual(tabsTxt, ['القايمة', 'المواعيد', 'الرئيسية', 'الاحتياجات', 'شهري'], 'الرئيسية sits in the middle of the bar');
+  assert.deepEqual(tabsTxt, ['الميديا', 'المواعيد', 'الرئيسية', 'الاحتياجات', 'شهري'], 'الرئيسية sits in the middle of the bar, الميديا took القايمة');
   const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs a.mid'); const b = document.querySelector('nav.tabs a'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
   assert.ok(lifted, 'its icon is lifted above the bar');
   await clickText(him, '[data-coffee]', '+'); await sleep(400);
@@ -231,6 +234,21 @@ try {
   await shot(him, '22-files-him', false);
   console.log('ok files: upload from the phone, the list, and the papers on a need');
 
+
+  // الميديا: what MiniDLNA has, inside the app
+  await nav(him, '#/media'); await sleep(700);
+  const md = await text(him);
+  assert.ok(md.includes('أفلام') && md.includes('حلقة كرتون'), 'the media tab lists what MiniDLNA has');
+  assert.ok(md.includes('مش بيتشغل هنا'), 'an mkv is marked as unplayable instead of a dead player');
+  await shot(him, '31-media-him');
+  await him.evaluate(() => document.querySelector('[data-open]').click()); await sleep(800);
+  assert.ok((await text(him)).includes('أغنية'), 'tapping a folder shows what is inside');
+  await him.evaluate(() => document.querySelector('[data-play]').click()); await sleep(900);
+  assert.ok(await him.evaluate(() => !document.getElementById('sheetwrap').hidden && !!document.querySelector('.player audio, .player video')), 'a playable file opens in the player');
+  await shot(him, '31b-media-player', false);
+  await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(500);
+  console.log('ok media: folders, files, the player, and an honest word about an mkv');
+
   // dark theme by hand, on his phone, and it must stick across a reload
   await click(him, '#theme'); await sleep(450);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the switch turns the theme dark');
@@ -246,7 +264,12 @@ try {
   await nav(him, '#/wants'); await sleep(500); await shot(him, '26-wants-dark');
   await nav(him, '#/money'); await sleep(600); await shot(him, '27-month-dark');
   await click(him, '#editsal'); await sleep(400); await shot(him, '30-sheet-month-dark', false); await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(400);
+  await nav(him, '#/media'); await sleep(700); await shot(him, '32-media-dark');
   console.log('ok dark theme by hand, sticks across a reload');
+  await dlna.close(); await nav(him, '#/media'); await sleep(900);
+  assert.ok((await text(him)).includes('MiniDLNA'), 'with MiniDLNA off the screen says so plainly');
+  await shot(him, '33-media-off', false);
+  console.log('ok with MiniDLNA off the media tab says so instead of showing an empty list');
   await click(him, '#theme'); await click(him, '#theme'); await sleep(300); // back to auto
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'light');
 
@@ -254,7 +277,7 @@ try {
   await him.evaluate(() => navigator.serviceWorker.ready); await sleep(500);
   const mf = await him.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).display); assert.equal(mf, 'standalone');
   await him.setOfflineMode(true); await him.reload({ waitUntil: 'domcontentloaded' }); await sleep(1200);
-  const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('القايمة'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
+  const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('الميديا'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
   console.log('ok installable manifest, service worker, app opens offline');
 } catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally {
-  await nc.close(); for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }
+  await nc.close(); await dlna.close(); for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }

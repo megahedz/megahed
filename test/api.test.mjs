@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import pg from 'pg';
 import { scratchDb, startServer, client, fakeNextcloud } from './lib.mjs';
+import { fakeMinidlna } from './fake-minidlna.mjs';
 import { sslFor, isInternal, isLoopback } from '../lib/ssl.js';
 import { prayerDay } from '../lib/solar.js';
 import { ncConfigured } from '../lib/nextcloud.js';
@@ -12,7 +13,8 @@ const db = await scratchDb();
 const port = 3100 + Math.floor(Math.random() * 500);
 const PUBLIC = 'https://megahed.tail6c6fc1.ts.net:8443';
 const nc = await fakeNextcloud();
-const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass });
+const dlna = await fakeMinidlna();
+const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass, MINIDLNA_URL: dlna.url });
 const him = client(base), her = client(base), anon = client(base);
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const hash = (pw) => { const s = crypto.randomBytes(16); return `${s.toString('hex')}:${crypto.scryptSync(pw, s, 64).toString('hex')}`; };
@@ -106,10 +108,15 @@ try {
   let hb2 = (await him('GET', '/api/habits')).body;
   assert.ok(hb2.all_schedules.some((x) => x.title.includes('حضانة')), 'the nursery is seeded');
   assert.ok(hb2.all_schedules.some((x) => x.title.includes('تمرين أحمد')));
-  assert.ok(hb2.routines.some((r) => r.kind === 'wird' && r.user_id === himId), 'his wird is seeded for him');
-  assert.equal(hb2.routines.find((r) => r.kind === 'wird' && r.user_id === himId).at, '19:00', 'his wird is Saturday 7pm');
-  const herWird = hb2.routines.find((r) => r.kind === 'wird' && r.user_id !== himId);
-  assert.equal(herWird.at, '08:00', 'her wird is Saturday 8am');
+  // الورد بقى موعد مش عادة: ورده السبت ٧ مساءً ووردها السبت ٨ صباحاً
+  const hisWird = hb2.all_schedules.find((x) => x.kind === 'wird' && x.user_id === himId);
+  assert.ok(hisWird, 'his wird is an appointment');
+  assert.equal(hisWird.start, '19:00', 'his wird is Saturday 7pm');
+  assert.deepEqual(hisWird.days, ['sat']);
+  const herWird = hb2.all_schedules.find((x) => x.kind === 'wird' && x.user_id !== himId);
+  assert.ok(herWird, 'her wird is an appointment too');
+  assert.equal(herWird.start, '08:00', 'her wird is Saturday 8am');
+  assert.ok(!hb2.routines.some((r) => r.kind === 'wird'), 'and the wird is no longer a routine');
   const nurseryRow = hb2.all_schedules.find((x) => x.title.includes('حضانة'));
   assert.equal(nurseryRow.start, '08:00'); assert.equal(nurseryRow.end, '13:30'); ok('phase 2 seeds the nursery, the training, his wird at 19:00 and hers at 08:00');
 
@@ -361,5 +368,26 @@ try {
   assert.equal((await her('GET', '/api/plan')).status, 403, 'the plan is his');
   ok('شهري: his lines, the boxes, the instalments, the carry-over and الصافي');
 
+
+  // --- الميديا: MiniDLNA on the server, browsed here ---
+  const media = (await him('GET', '/api/media?parent=0')).body;
+  assert.equal(media.ok, true);
+  assert.ok(media.items.some((i) => i.is_dir && i.title === 'أفلام'), 'folders are listed');
+  const mp4 = media.items.find((i) => i.title.includes('كرتون'));
+  assert.equal(mp4.playable, true); assert.equal(mp4.kind, 'video');
+  assert.ok(mp4.url.startsWith('http://'), 'the app gets a direct link, it does not proxy the file');
+  assert.equal(mp4.duration, '0:03:21.000');
+  const mkv = media.items.find((i) => i.title.includes('قديم'));
+  assert.equal(mkv.playable, false, 'an mkv is not played by the browser');
+  assert.ok(mkv.why.includes('matroska'), 'and the reason names the format');
+  const sub = (await him('GET', '/api/media?parent=64')).body;
+  assert.equal(sub.ok, true);
+  assert.ok(sub.items.some((i) => i.kind === 'audio' && i.playable), 'a folder inside lists its own items');
+  await dlna.close();
+  const off = (await him('GET', '/api/media?parent=0')).body;
+  assert.equal(off.ok, false, 'when MiniDLNA is off the app says so');
+  assert.ok(off.why.includes('MiniDLNA'));
+  ok('media: folders, a playable file, an mkv named as unplayable, and a plain word when it is off');
+
   console.log(`\nall ${n} checks passed`);
-} catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await db.drop(); }
+} catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await dlna.close(); await db.drop(); }

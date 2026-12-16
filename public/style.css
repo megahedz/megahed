@@ -418,3 +418,12 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .row.total{border-top:1px solid var(--line);font-weight:800;margin-top:6px}
 .addbtn{display:block;width:100%;margin-bottom:14px}
 .card .addbtn{margin:12px 0 2px}
+
+/* ---------- الميديا ---------- */
+.mrow{cursor:pointer}
+.mrow.off{opacity:.62}
+.mt{display:flex;align-items:center;gap:10px;min-width:0}
+.mt svg{width:22px;height:22px;flex:0 0 22px;stroke:var(--accent-deep);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.mt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mm{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.player video,.player audio,.player img{width:100%;border-radius:var(--r-sm);background:#000;max-height:56vh;object-fit:contain;display:block}
