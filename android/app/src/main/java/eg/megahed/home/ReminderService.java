@@ -32,7 +32,8 @@ import java.util.Set;
  * that reminder is about, using the same links the web app already understands.
  */
 public class ReminderService extends Service {
-    static final String CHANNEL = "mh-reminders";
+    static final String CHANNEL = "mh-reminders";        // the reminders themselves: high, so they arrive
+    static final String QUIET = "mh-service";             // the line that keeps the service alive: silent and small
     static final int FOREGROUND_ID = 4712;
     private static final long EVERY_MS = 60_000L;
     private Handler handler;
@@ -43,8 +44,12 @@ public class ReminderService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH);
             ch.setShowBadge(true);
+            NotificationChannel quiet = new NotificationChannel(QUIET, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_MIN);
+            quiet.setShowBadge(false);
+            quiet.setSound(null, null);
+            quiet.enableVibration(false);
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.createNotificationChannel(ch);
+            if (nm != null) { nm.createNotificationChannel(ch); nm.createNotificationChannel(quiet); }
         }
         // Android 14 refuses a foreground service that does not name its type, and a throw here
         // would take the whole app down the moment the page hands over its token
@@ -61,17 +66,14 @@ public class ReminderService extends Service {
 
     /** the permanent line that keeps the service alive; the real reminders come through separately */
     private Notification quiet() {
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, QUIET) : new Notification.Builder(this);
         return b.setContentTitle(getString(R.string.rem_title)).setContentText(getString(R.string.rem_text))
             .setSmallIcon(android.R.drawable.ic_popup_reminder).setOngoing(true)
             .setPriority(Notification.PRIORITY_MIN).build();
     }
 
     private void poll() {
-        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        PowerManager.WakeLock lock = pm == null ? null : pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mh:poll");
         try {
-            if (lock != null) lock.acquire(20_000L);
             SharedPreferences p = Prefs.of(this);
             String token = p.getString("token", "");
             if (token.isEmpty()) return;                       // the app has not signed in on this phone yet
@@ -95,8 +97,6 @@ public class ReminderService extends Service {
             if (changed) p.edit().putStringSet("shown", shown).putString("day", day).apply();
         } catch (Exception ignored) {
             // offline, or the server is not up: the next minute tries again
-        } finally {
-            if (lock != null && lock.isHeld()) lock.release();
         }
     }
 
@@ -133,7 +133,10 @@ public class ReminderService extends Service {
         if (nm != null) nm.notify((title + url).hashCode(), b.build());
     }
 
-    @Override public int onStartCommand(Intent intent, int flags, int startId) { return START_STICKY; }
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        return START_STICKY;
+    }
     @Override public void onDestroy() { if (handler != null) handler.removeCallbacks(tick); super.onDestroy(); }
     @Override public IBinder onBind(Intent intent) { return null; }
 }

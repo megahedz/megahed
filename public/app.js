@@ -305,9 +305,34 @@ async function mediaView() {
       const it = files.find((x) => String(x.id) === r.dataset.play); if (!it) return;
       const tag = it.kind === 'audio' ? 'audio' : it.kind === 'image' ? 'img' : 'video';
       const s = sheet(`<div class="player"><h2>${esc(it.title)}</h2>
-        <${tag} src="${esc(it.url)}" controls autoplay playsinline ${tag === 'img' ? 'alt=""' : ''}></${tag}>
-        <div class="f two" style="margin-top:12px"><a class="btn alt" href="${esc(it.url)}" target="_blank" rel="noreferrer" style="text-decoration:none;display:grid;place-items:center">افتح في تاب جديد</a><button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div></div>`);
+        <div class="pstage"><${tag} src="${esc(it.url)}" controls autoplay playsinline ${tag === 'img' ? 'alt=""' : ''}></${tag}></div>
+        <div class="f two" style="margin-top:12px"><button class="btn alt" id="pfull" type="button">ملء الشاشة</button><button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div></div>`);
       s.querySelector('#cancelsheet').onclick = closeSheet;
+      const stage = s.querySelector('.pstage');
+      const setFull = (on) => {
+        stage.classList.toggle('full', on);
+        document.documentElement.classList.toggle('pfull', on);
+        document.getElementById('sheetwrap').classList.toggle('pfull', on);
+        try { if (window.MHPlayer) { on ? window.MHPlayer.enter() : window.MHPlayer.exit(); } } catch { /* a browser has no shell */ }
+        const b = s.querySelector('#pfull'); if (b) b.textContent = on ? 'اقفل ملء الشاشة' : 'ملء الشاشة';
+      };
+      s.querySelector('#pfull').onclick = () => setFull(!stage.classList.contains('full'));
+      // the usual player gesture: swipe up/down on the right half for brightness, on the left for volume
+      let y0 = null, side = 0, done = 0;
+      stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; y0 = t.clientY; side = t.clientX > stage.clientWidth / 2 ? 1 : -1; done = 0; }, { passive: true });
+      stage.addEventListener('touchmove', (e) => {
+        if (y0 == null) return;
+        const dy = y0 - e.touches[0].clientY;
+        if (Math.abs(dy) < 24) return;
+        if (Math.abs(dy) - done < 24) return;
+        done = Math.abs(dy);
+        try {
+          if (!window.MHPlayer) return;
+          if (side > 0) window.MHPlayer.brightness(dy > 0 ? 0.06 : -0.06);
+          else window.MHPlayer.volume(dy > 0 ? 1 : -1);
+        } catch { /* nothing to do outside the app */ }
+      }, { passive: true });
+      stage.addEventListener('touchend', () => { y0 = null; }, { passive: true });
     };
   });
 }

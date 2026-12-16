@@ -31,6 +31,9 @@ import android.webkit.ConsoleMessage;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceResponse;
 import android.widget.FrameLayout;
+import android.widget.Toast;
+import android.media.AudioManager;
+import android.view.WindowManager;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -55,6 +58,8 @@ public class MainActivity extends Activity {
     private static final int LIGHT_TOP = 0xFFFBFAFF, LIGHT_PAGE = 0xFFF4F2FB;
     private static final int DARK_TOP = 0xFF15131F, DARK_PAGE = 0xFF0D0C13;
     private boolean dark;
+    private boolean fullscreen = false;    // a video or a photo is filling the screen
+    private long lastBack = 0;             // the second press of back that closes the app
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -117,6 +122,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "MHLocation");
         web.addJavascriptInterface(new Theme(), "MHTheme");
         web.addJavascriptInterface(new Notify(), "MHNotify");
+        web.addJavascriptInterface(new Player(), "MHPlayer");
         web.addJavascriptInterface(new Token(), "MHToken");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
@@ -300,8 +306,104 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().flush();
     }
 
+    /**
+     * Back walks the app's own screens first. In the middle of a video it leaves fullscreen instead of
+     * leaving the app, and only on the home screen does it ask for a second press within two seconds.
+     */
     @Override public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+        if (fullscreen) { applyFullscreen(false); return; }
+        if (web != null && web.canGoBack()) { web.goBack(); return; }
+        long now = System.currentTimeMillis();
+        if (now - lastBack < 2000) { finishAndClose(); return; }
+        lastBack = now;
+        Toast.makeText(this, "اضغط مرة تانية للخروج", Toast.LENGTH_SHORT).show();
+    }
+
+    /** closing means closing: nothing of the UI is left behind, only the reminder service stays */
+    private void finishAndClose() {
+        try { if (web != null) web.loadUrl("about:blank"); } catch (Throwable ignored) { /* it is going away anyway */ }
+        if (Build.VERSION.SDK_INT >= 21) finishAndRemoveTask(); else finish();
+    }
+
+    /** the system bars go away and the screen turns with the phone while a video is playing */
+    private void applyFullscreen(boolean on) {
+        fullscreen = on;
+        try {
+            if (on) {
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    getWindow().setDecorFitsSystemWindows(false);
+                    WindowInsetsController c = getWindow().getInsetsController();
+                    if (c != null) { c.hide(android.view.WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
+                } else {
+                    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                }
+            } else {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    getWindow().setDecorFitsSystemWindows(true);
+                    WindowInsetsController c = getWindow().getInsetsController();
+                    if (c != null) c.show(android.view.WindowInsets.Type.systemBars());
+                } else {
+                    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                }
+                applyTheme(dark);      // the bars get their colours back
+            }
+        } catch (Throwable t) { say("fullscreen: " + t); }
+    }
+
+    @Override protected void onDestroy() {
+        // the WebView holds the activity, the interfaces hold the activity, and the watchdog holds the
+        // activity for nine more seconds: all of it goes, or the process stays up with nothing on screen
+        try { ui.removeCallbacksAndMessages(null); } catch (Throwable ignored) { }
+        try {
+            if (web != null) {
+                web.stopLoading();
+                web.setWebChromeClient(null);
+                web.setWebViewClient(null);
+                web.removeJavascriptInterface("MHLocation");
+                web.removeJavascriptInterface("MHToken");
+                web.removeJavascriptInterface("MHTheme");
+                web.removeJavascriptInterface("MHNotify");
+                web.removeJavascriptInterface("MHPlayer");
+                web.loadUrl("about:blank");
+                if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
+                web.destroy();
+                web = null;
+            }
+        } catch (Throwable t) { say("destroy: " + t); }
+        super.onDestroy();
+    }
+
+    /** the video and photo viewer: the page asks for the screen, the shell gives it and takes it back */
+    private class Player {
+        @JavascriptInterface public void enter() { runOnUiThread(() -> applyFullscreen(true)); }
+        @JavascriptInterface public void exit() { runOnUiThread(() -> applyFullscreen(false)); }
+        @JavascriptInterface public boolean fullscreen() { return fullscreen; }
+
+        /** a vertical swipe on the right half of the picture: brightness, in the usual player way */
+        @JavascriptInterface public void brightness(final float delta) {
+            runOnUiThread(() -> {
+                try {
+                    WindowManager.LayoutParams lp = getWindow().getAttributes();
+                    lp.screenBrightness = Math.max(0.02f, Math.min(1f, (lp.screenBrightness < 0 ? 0.5f : lp.screenBrightness) + delta));
+                    getWindow().setAttributes(lp);
+                } catch (Throwable t) { say("brightness: " + t); }
+            });
+        }
+
+        /** and on the left half: the phone's own media volume */
+        @JavascriptInterface public void volume(final int steps) {
+            runOnUiThread(() -> {
+                try {
+                    AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, steps > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                } catch (Throwable t) { say("volume: " + t); }
+            });
+        }
     }
 
     /**
