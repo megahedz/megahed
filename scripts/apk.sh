@@ -7,6 +7,10 @@ cd "$(dirname "$0")/.."
 step() { echo; echo "== $* =="; }
 die() { echo "وقفت: $*"; exit 1; }
 
+# نفس القفل اللي النشر الاتوماتيكي بياخده: البناء والنشر ما يشتغلوش في نفس اللحظة
+exec 9>/tmp/megaheds-home-deploy.lock
+flock -w 900 9 || die "فيه نشر شغال دلوقتي، استنى دقيقة وجرب تاني"
+
 step "١/٤ سحب آخر كود"
 git pull --ff-only || die "git pull فشل (فيه تغييرات محلية؟)"
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Megahed's Home - deploy origin/main when it moves
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=@APP_DIR@
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ExecStart=/usr/bin/env bash @APP_DIR@/deploy/autodeploy.sh deploy
+Nice=10

@@ -125,5 +125,13 @@ sudo docker compose ps
 - الصيغ اللي المتصفح ما بيشغلهاش (mkv وavi وغيرها) بتظهر مكتوب عليها «مش بيتشغل هنا» بدل ما تفتح مشغل فاضي.
 - لو الخدمة واقفة الشاشة بتقول كده، ومعاها أمر إعادة التشغيل.
 
+## التحديث الاتوماتيكي
+السيرفر بيحدّث نفسه: `deploy/autodeploy.sh` بيبص على `origin/main` كل دقيقتين (systemd timer للمستخدم)، ولو الكوميت اتغيّر بيعمل `git merge --ff-only` وبعدين `docker compose up -d --build`، وبيسجّل الكوميت اللي نشره والنتيجة. لو مفيش جديد مابيكتبش حاجة.
+- التركيب مرة واحدة: `bash deploy/install-autodeploy.sh` (بيكتب الوحدتين في `~/.config/systemd/user`، ويشغّل التايمر، ويفعّل `enable-linger` بـ sudo عشان يفضل شغال بعد ما تقفل الجلسة).
+- الحالة: `bash deploy/autodeploy.sh status` — اللوج: `bash deploy/autodeploy.sh log 40`.
+- وقف مؤقت: `bash deploy/autodeploy.sh pause` — رجوع: `bash deploy/autodeploy.sh resume`.
+- رجوع لآخر كوميت كان شغال: `bash deploy/rollback.sh` (بينشر ويرجع، وبيوقف الاتوماتيك عشان الكوميت الوحش ما يرجعش، وبيحتفظ بالطريق للرجوع التاني).
+- قفل واحد (`/tmp/megaheds-home-deploy.lock`) بيتشارك مع `scripts/apk.sh`، فمفيش نشر في نص بناء APK. الكوميت اللي فشل ما بيتكررش. أي كوميت فيه ملفات من `android/keys` بيوقف النشر قبل ما يلمس حاجة.
+
 ## Not in phase 1
 Notifications, schedules, adhkar, wird, coffee counter, her private screen, Nextcloud/server, offline writes (offline the app opens and shows the last data it saw, but adding things needs a connection).
