@@ -33,7 +33,11 @@ package eg.megahed.home;
 final class BuildInfo { static final String ID = "$SHA"; static final int CODE = $CODE; }
 JAVA
 
-rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
+# المجلد نفسه بيفضل موجود وبنتفضّي اللي جواه: سيرفر الملفات بيبقى عامِل mount عليه،
+# ولو اتمسح واتعمل تاني بيفضل معلّق على النسخة القديمة الممسوحة ويفضل فاضي
+mkdir -p "$OUT"
+find "$OUT" -mindepth 1 -delete 2>/dev/null || true
+mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
 echo "1/6 resources"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"

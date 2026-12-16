@@ -19,6 +19,9 @@ docker build -f deploy/android/Dockerfile -t mh-android . || die "بناء صو�
 step "٤/٤ بناء الـ APK"
 docker run --rm -v "$PWD":/src mh-android || die "بناء الـ APK فشل"
 
+# الـ mount بيتأكد إن السيرفر شايف الملف الجديد
+docker compose restart apk >/dev/null 2>&1 || true
+
 APK=$(ls -t android/build/megaheds-home-*.apk 2>/dev/null | head -1 || true)
 [ -n "$APK" ] || die "مفيش APK اتطلع في android/build"
 
@@ -31,5 +34,20 @@ echo
 echo "الملف:  $NAME"
 echo "الحجم:  $SIZE بايت"
 echo "نزّله:  http://$BIND:$PORT/$NAME"
+# نتأكد إن اللينك بيرجّع الملف فعلاً، مش قايمة فاضية
+if python3 - "$BIND" "$PORT" "$NAME" <<'PYCHK'
+import sys, urllib.request
+bind, port, name = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    with urllib.request.urlopen(f"http://{bind}:{port}/{name}", timeout=5) as r:
+        size = len(r.read())
+    print(f"السيرفر بيرجّع الملف ({size} بايت)")
+    sys.exit(0 if size > 10000 else 1)
+except Exception as e:
+    print(f"السيرفر مش بيرجّع الملف: {e}")
+    sys.exit(1)
+PYCHK
+then :; else echo "تنبيه: اللينك مش شغال — شغّل: docker compose up -d apk"; fi
+
 echo
 echo "بعد التثبيت اتأكد إن رقم البناء في التطبيق هو نفسه اللي في اسم الملف."
