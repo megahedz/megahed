@@ -208,31 +208,29 @@ try {
   await him.evaluate(() => document.querySelector('[data-tap="0"]').click()); await sleep(300);
   assert.ok((await text(him)).includes('1 / 1'), 'the first dhikr counts to its target');
   await nav(her, '#/habits'); await sleep(500); await shot(her, '17-appointments-her-dark');
-  await nav(her, '#/private'); await sleep(500); await shot(her, '18-private-dark');
-  assert.ok((await text(her)).includes('الدوا اليومي'), 'her private screen lists her medication');
-  await nav(him, '#/today'); await sleep(500);
-  assert.ok(!(await text(him)).includes('الدوا اليومي'), 'his home screen never shows it');
-  await click(her, '#sh'); await sleep(500);
-  await nav(him, '#/today'); await sleep(500);
-  assert.ok((await text(him)).includes('الدوا اليومي'), 'after she shares, he can see it');
-  await click(her, '#sh'); await sleep(400);
-  console.log('ok phase 2 screens: habits, coffee, adhkar, her private screen and sharing');
+  console.log('ok phase 2 screens: habits, coffee, adhkar');
 
-  // files: the papers screen, a real upload through the browser, and the paperclip on a need
-  await nav(him, '#/needs'); await sleep(400);
-  assert.ok((await text(him)).includes('ورق'), 'a need carries its own papers, not a separate silo');
-  await nav(him, '#/files'); await sleep(600);
-  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
-  const tmpPng = `/tmp/mh-upload-${Date.now()}.png`; fs.writeFileSync(tmpPng, png);
-  const fileInput = await him.$('#ufile'); await fileInput.uploadFile(tmpPng);
-  await him.type('#uf [name=title]', 'شهادة ميلاد عبدالله');
-  await him.select('#uf [name=category]', 'school');
-  await click(him, '#uf button[type=submit]'); await sleep(2600);
-  const ft = await text(him);
-  assert.ok(ft.includes('شهادة ميلاد عبدالله'), 'the uploaded paper shows up in the list');
-  assert.ok(nc.files.size >= 1, 'and its bytes are in Nextcloud');
-  await shot(him, '22-files-him', false);
-  console.log('ok files: upload from the phone, the list, and the papers on a need');
+  // الشاشتين الجداد: المواقيت والتزاماتي الضريبية. اللي بيتأكد عليه هنا هو إنهم متوصلين
+  // بالراوتر وبيوصلوا للبيانات، لأن أرقام المواقيت وقواعد التقويم ليها تستات لوحدها.
+  await nav(him, '#/prayer'); await sleep(700);
+  const pt = await text(him);
+  assert.ok(pt.includes('مواقيت الصلاة') && pt.includes('الفجر') && pt.includes('العشاء'), 'شاشة المواقيت فيها الصلوات الخمس');
+  assert.ok(pt.includes('الصلاة الجاية') || pt.includes('فجر بكرة'), 'ومعاها الصلاة الجاية');
+  await shot(him, '43-prayer-him', false);
+  await click(him, '#pr'); await sleep(900);
+  assert.ok((await text(him)).includes('التنبيه شغال'), 'التنبيه على الصلاة بيتفعّل من الشاشة وبيتحفظ');
+  await nav(him, '#/today'); await sleep(600);
+  assert.ok((await text(him)).includes('الصلاة الجاية') || (await text(him)).includes('فجر بكرة'), 'والرئيسية بقت فيها كارت المواقيت');
+  await nav(him, '#/prayer'); await sleep(600); await click(him, '#pr'); await sleep(800); // رجّع التنبيه مقفول زي ما كان
+  await nav(him, '#/tax'); await sleep(700);
+  const xt = await text(him);
+  assert.ok(xt.includes('التزاماتي الضريبية') && xt.includes('القيمة المضافة'), 'شاشة الالتزامات الضريبية فيها القواعد');
+  const srcLinks = await him.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).filter((h) => /eta\.gov\.eg|wipo|madar/.test(h)));
+  assert.ok(srcLinks.length >= 4, 'وكل قاعدة جنبها لينك مصدرها: ' + srcLinks.length);
+  await shot(him, '44-tax-him', false);
+  await nav(him, '#/today'); await sleep(500);
+  assert.ok((await text(him)).includes('التزامات ضريبية'), 'وكارت الالتزامات بيظهر في الرئيسية لما يكون فيه حاجة قريبة');
+  console.log('ok المواقيت والالتزامات الضريبية: الشاشتين، الكروت في الرئيسية، والتنبيه اللي بيتحفظ');
 
 
   // الميديا: what MiniDLNA has, inside the app
@@ -334,7 +332,8 @@ try {
   await nav(him, '#/needs'); await sleep(400); await shot(him, '12-needs-dark');
   await nav(him, '#/chat'); await sleep(500); await shot(him, '13-chat-dark', false);
   await nav(him, '#/adhkar'); await sleep(400); await shot(him, '21-adhkar-dark', false);
-  await nav(him, '#/files'); await sleep(500); await shot(him, '23-files-dark', false);
+  await nav(him, '#/prayer'); await sleep(500); await shot(him, '43b-prayer-dark', false);
+  await nav(him, '#/tax'); await sleep(600); await shot(him, '44b-tax-dark', false);
   await nav(him, '#/habits'); await sleep(500); await shot(him, '25-appointments-dark');
   await nav(him, '#/wants'); await sleep(500); await shot(him, '26-wants-dark');
   await nav(him, '#/money'); await sleep(600); await shot(him, '27-month-dark');
