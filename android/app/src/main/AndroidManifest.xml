@@ -13,6 +13,7 @@
   <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <!-- الصفحة بتتفتح من عنوان الشبكة في البيت (http) ومن عنوان تيلسكيل بره (https)،
        فالشبكة مسموحة نص صريح للعنوان المحلي بس، مش لكل حاجة -->
@@ -36,5 +37,15 @@
 
     <service android:name=".LocationService" android:exported="false"
       android:foregroundServiceType="location" />
+
+    <!-- التذكيرات بتوصل من أندرويد نفسه، لأن الويب فيو مالوش Web Push -->
+    <service android:name=".ReminderService" android:exported="false"
+      android:foregroundServiceType="dataSync" />
+
+    <receiver android:name=".BootReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
   </application>
 </manifest>

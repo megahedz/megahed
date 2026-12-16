@@ -409,5 +409,30 @@ try {
   assert.deepEqual((await him('GET', '/api/menu')).body.links.map((l) => l.label), ['الجروب'], 'the one he removed is gone');
   ok('the drawer: his own buttons are saved on the server, validated, and only his');
 
+  // --- التذكيرات اللي التطبيق بيسألها بنفسه: نفس اللي الويب بيبعته، ومن غير كوكي ---
+  const tok = (await him('POST', '/api/device/token')).body.token;
+  assert.ok(tok && tok.length >= 32, 'a device token is issued to the signed-in phone');
+  const cairoNow = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+  const cairoBack = (mins) => { const d = new Date(Date.now() - mins * 60000); return new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d); };
+  const fresh = (await him('POST', '/api/schedules', { title: 'كشف الأسنان', kind: 'other', days: ['daily'], start: cairoBack(5) })).body.id;
+  const stale = (await him('POST', '/api/schedules', { title: 'موعد بدري', kind: 'other', days: ['daily'], start: cairoBack(200) })).body.id;
+  const noAuth = await fetch(base + '/api/reminders/due');
+  assert.equal(noAuth.status, 401, 'without a token the reminder list is closed');
+  const badAuth = await fetch(base + '/api/reminders/due', { headers: { Authorization: 'Bearer nonsense' } });
+  assert.equal(badAuth.status, 401, 'a made-up token is refused');
+  const dueRes = await fetch(base + '/api/reminders/due', { headers: { Authorization: 'Bearer ' + tok } });
+  assert.equal(dueRes.status, 200, 'the phone reads the list with its token, no cookie');
+  const due = (await dueRes.json()).items;
+  assert.ok(Array.isArray(due) && due.length > 0, 'something is due at this hour');
+  assert.ok(due.some((i) => i.key === 'appt:' + fresh && i.url === '/#/habits'), 'an appointment five minutes ago is due, and opens المواعيد');
+  assert.ok(!due.some((i) => i.key === 'appt:' + stale), 'one from three hours ago is not replayed');
+  for (const i of due) {
+    assert.ok(/^[a-z]+:/.test(i.key) && i.title && i.body, 'every item carries its key, title and body');
+    assert.ok(/^\/#\/[a-z]+/.test(i.url), 'and a screen to open: ' + i.url);
+    if (i.key.startsWith('adhkar:')) assert.ok(i.url === '/#/adhkar?part=' + i.key.split(':')[1], 'adhkar opens its own half of the day');
+    if (i.key.startsWith('routine:')) assert.ok(i.url === '/#/today', 'a routine opens الرئيسية');
+  }
+  ok('the reminders the Android shell asks for: token only, nothing stale, and each one opens its own screen');
+
   console.log(`\nall ${n} checks passed`);
 } catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await dlna.close(); await db.drop(); }

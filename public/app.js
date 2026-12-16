@@ -107,6 +107,16 @@ function shell(active, inner, { wide } = {}) {
 }
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 
+// ---------- the Android shell: give it a device token once, so its service can fetch reminders ----------
+async function handTokenToShell() {
+  if (!window.MHToken || !window.MHToken.set) return;   // a plain browser: nothing to hand over
+  try {
+    let t = localStorage.getItem('mh-device-token');
+    if (!t) { const d = await api('POST', '/api/device/token'); t = d.token; localStorage.setItem('mh-device-token', t); }
+    window.MHToken.set(t);
+  } catch (e) { /* the app works in the browser either way */ }
+}
+
 // ---------- the side drawer ----------
 function openDrawer() {
   const d = document.getElementById('drawer'); if (!d) return;
@@ -794,6 +804,7 @@ async function render() {
     if (name === 'login' || name === '') return go('#/today');
     if (name === 'money' && state.me.role !== 'owner') return go('#/today');
     await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, files: filesView, private: privateView, account: accountView }[name] || todayView)();
+    handTokenToShell();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }
 window.addEventListener('hashchange', render);

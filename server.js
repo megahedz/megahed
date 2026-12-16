@@ -943,59 +943,65 @@ const ADHKAR_GRACE_MIN = 90;
 const ROUTINE_GRACE_MIN = 120;
 const APPT_GRACE_MIN = 90;
 
-// one pass a minute: anything due today, not done, not already reminded today
+// What is due for this user right now. One place, so Web Push and the Android shell can never
+// disagree about it: same key, same day, same grace. Delivery is the caller's business.
+async function dueFor(user, ctx = {}) {
+  const day = ctx.day || cairo(); const dk = ctx.dk || dayKey();
+  const now = ctx.now || hhmm(); const nowMin = ctx.nowMin ?? hhmmMin(now);
+  const solar = ctx.solar || solarToday();
+  const items = [];
+  const routines = await all(`SELECT r.id, r.title, to_char(r.at_time,'HH24:MI') AS at FROM routines r
+    WHERE r.user_id=$1 AND r.active AND r.at_time IS NOT NULL AND to_char(r.at_time,'HH24:MI') <= $2
+      AND ('daily' = ANY(r.days) OR $3 = ANY(r.days))
+      AND NOT EXISTS (SELECT 1 FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$4)`, user.id, now, dk, day);
+  for (const r of routines) {
+    const late = nowMin - hhmmMin(r.at);
+    if (late > ROUTINE_GRACE_MIN) continue; // too late to be useful; waking at noon must not replay the morning
+    items.push({ key: 'routine:' + r.id, day, ...routinePayload(r.title, r.at, late > 10) });
+  }
+  // appointments on today: the wird and anything else on the list; hers stays hers
+  const appts = await all(`SELECT s.id, s.title, s.user_id, to_char(s.start_time,'HH24:MI') AS at FROM schedules s
+    WHERE s.household_id=$1 AND s.active AND ('daily' = ANY(s.days) OR $2 = ANY(s.days))`, user.household_id, dk);
+  for (const a of appts) {
+    if (a.user_id && a.user_id !== user.id) continue;
+    const at = hhmmMin(a.at);
+    if (nowMin < at || nowMin >= at + APPT_GRACE_MIN) continue;
+    items.push({ key: 'appt:' + a.id, day, ...appointmentPayload(a.title, a.at, nowMin - at > 10) });
+  }
+  // adhkar: half an hour before sunrise and half an hour before maghrib, for Alexandria
+  for (const part of ['morning', 'evening']) {
+    const target = hhmmMin(part === 'morning' ? solar.morning : solar.evening);
+    if (nowMin < target || nowMin >= target + ADHKAR_GRACE_MIN) continue;
+    items.push({ key: 'adhkar:' + part, day, ...adhkarPayload(part, adhkarLine(part, solar, nowMin)) });
+  }
+  return items;
+}
+
+// one pass a minute: push whatever is due and not already pushed today
 async function reminderPass() {
   if (!VAPID) return 0;
-  const day = cairo(); const dk = dayKey(); const now = hhmm(); const nowMin = hhmmMin(now);
-  const users = await all('SELECT DISTINCT u.id FROM users u JOIN push_subs p ON p.user_id=u.id');
+  const users = await all('SELECT DISTINCT u.* FROM users u JOIN push_subs p ON p.user_id=u.id');
   let sent = 0;
   for (const u of users) {
-    const due = await all(`SELECT r.id, r.title, r.kind, to_char(r.at_time,'HH24:MI') AS at FROM routines r
-      WHERE r.user_id=$1 AND r.active AND r.at_time IS NOT NULL AND to_char(r.at_time,'HH24:MI') <= $2
-        AND ('daily' = ANY(r.days) OR $3 = ANY(r.days))
-        AND NOT EXISTS (SELECT 1 FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$4)
-        AND NOT EXISTS (SELECT 1 FROM push_log g WHERE g.user_id=$1 AND g.key='routine:'||r.id AND g.day=$4)`, u.id, now, dk, day);
-    for (const r of due) {
-      const late = hhmmMin(now) - hhmmMin(r.at);
-      if (late > ROUTINE_GRACE_MIN) continue; // too late to be useful; a restart at noon must not replay the morning
-      const n = await pushTo(u.id, routinePayload(r.title, r.at, late > 10));
-      await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'routine:' + r.id, day);
-      console.log('push sent', 'routine:' + r.id, 'devices', n, new Date().toISOString());
-      sent += n;
-    }
-    // appointments that are on today: the wird and anything else he put on the list
-    const appts = await all(`SELECT s.id, s.title, s.user_id, to_char(s.start_time,'HH24:MI') AS at FROM schedules s
-      WHERE s.household_id=$1 AND s.active AND ('daily' = ANY(s.days) OR $2 = ANY(s.days))`, u.household_id, dk);
-    for (const a of appts) {
-      if (a.user_id && a.user_id !== u.id) continue;                 // hers is hers
-      const at = hhmmMin(a.at);
-      if (nowMin < at || nowMin >= at + APPT_GRACE_MIN) continue;    // not yet, or too late to be useful
-      const told = await one("SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3", u.id, 'appt:' + a.id, day);
+    for (const it of await dueFor(u)) {
+      const told = await one('SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3', u.id, it.key, it.day);
       if (told) continue;
-      const n = await pushTo(u.id, appointmentPayload(a.title, a.at, nowMin - at > 10));
-      await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'appt:' + a.id, day);
-      console.log('push sent', 'appt:' + a.id, 'devices', n, new Date().toISOString());
-      sent += n;
-    }
-    // adhkar: half an hour before sunrise and half an hour before maghrib, worked out for Alexandria each day
-    const solar = solarToday();
-    for (const [part, at, title] of [
-      ['morning', solar.morning, 'أذكار الصباح'],
-      ['evening', solar.evening, 'أذكار المساء'],
-    ]) {
-      const target = hhmmMin(at);
-      if (nowMin < target || nowMin >= target + ADHKAR_GRACE_MIN) continue; // a restart still reminds him, but only for so long
-      const done = await one("SELECT 1 x FROM push_log WHERE user_id=$1 AND key=$2 AND day=$3", u.id, 'adhkar:' + part, day);
-      if (done) continue;
-      // the line is worked out now, not when the reminder was due
-      const n = await pushTo(u.id, adhkarPayload(part, adhkarLine(part, solar, nowMin)));
-      await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, 'adhkar:' + part, day);
-      console.log('push sent', 'adhkar:' + part, 'devices', n, new Date().toISOString());
+      const n = await pushTo(u.id, { title: it.title, body: it.body, url: it.url });
+      await q('INSERT INTO push_log (user_id,key,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', u.id, it.key, it.day);
+      console.log('push sent', it.key, 'devices', n, new Date().toISOString());
       sent += n;
     }
   }
   return sent;
 }
+
+// the Android shell's own way in: a token once, then it asks for what is due while the app is closed
+route('POST', '/api/device/token', {}, async ({ user }) => {
+  const token = crypto.randomBytes(24).toString('hex');
+  await q('INSERT INTO device_tokens (user_id, token) VALUES ($1,$2)', user.id, token);
+  return { token };
+});
+route('GET', '/api/reminders/due', {}, async ({ user }) => ({ now: hhmm(), items: await dueFor(user) }));
 
 route('GET', '/api/push/key', {}, async ({ user }) => ({
   key: VAPID ? VAPID.publicKey : null,
@@ -1059,7 +1065,16 @@ const server = http.createServer(async (req, res) => {
       if (r.x.opts.raw) body = raw;
       else { try { body = raw.length ? JSON.parse(raw.toString()) : {}; } catch { throw bad('JSON غلط'); } } }
     let user = null;
-    if (r.x.opts.auth !== false) { const uid = readToken(cookie(req, 'mh')); user = uid ? await one('SELECT * FROM users WHERE id=$1', uid) : null; if (!user) throw new HttpError(401, 'سجّل دخول'); }
+    if (r.x.opts.auth !== false) {
+      const uid = readToken(cookie(req, 'mh')); user = uid ? await one('SELECT * FROM users WHERE id=$1', uid) : null;
+      if (!user) {
+        // the Android shell has no cookie jar: it carries a device token instead
+        const h = String(req.headers.authorization || '');
+        const tok = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+        if (tok) user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1', tok);
+      }
+      if (!user) throw new HttpError(401, 'سجّل دخول');
+    }
     if (r.x.opts.owner && user.role !== 'owner') throw new HttpError(403, 'ده مش متاح لحسابك');
     const out = await r.x.fn({ req, res, body, user, query: Object.fromEntries(url.searchParams), params: r.m.groups || {}, ip });
     if (res.headersSent) return; // a route that streams a file has already answered

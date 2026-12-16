@@ -3,6 +3,7 @@ package eg.megahed.home;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
@@ -23,6 +24,7 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private WebView web;
     private TextView status;
+    private String base = Shell.OUT;
     private static final int REQ_LOCATION = 11;
 
     @Override protected void onCreate(Bundle saved) {
@@ -43,6 +45,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(), "MHLocation");
+        web.addJavascriptInterface(new Token(), "MHToken");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
         // a quiet line while the shell works out which address answers
@@ -58,18 +61,43 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
         }
 
+        // a notification was tapped: open the screen it is about, not the last one
+        String tapped = getIntent() == null ? null : getIntent().getStringExtra("url");
+
         // which address answers is decided off the main thread, then the app is loaded
+        final String start = tapped == null || tapped.isEmpty() ? "/" : tapped;
         new Thread(() -> {
-            final String base = Shell.pick();
+            final String picked = Shell.pick();
             runOnUiThread(() -> {
+                base = picked;
+                Prefs.of(this).edit().putString("base", picked).apply();
                 status.setVisibility(View.GONE);
-                web.loadUrl(base + "/");
+                web.loadUrl(picked + start);
             });
         }).start();
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String url = intent == null ? null : intent.getStringExtra("url");
+        if (url != null && !url.isEmpty() && web != null) web.loadUrl(base + url);
+    }
+
     @Override public void onBackPressed() {
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    /** The web app hands over its device token once, so the reminder service can ask without a browser. */
+    private class Token {
+        @JavascriptInterface public void set(final String t) {
+            if (t == null || t.isEmpty()) return;
+            runOnUiThread(() -> {
+                SharedPreferences p = Prefs.of(MainActivity.this);
+                p.edit().putString("token", t).putString("base", base).apply();
+                Intent s = new Intent(MainActivity.this, ReminderService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
+            });
+        }
     }
 
     /** The way the web app asks for a position later, once the sharing screens exist. */
