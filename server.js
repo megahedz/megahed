@@ -16,6 +16,8 @@ import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPay
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
+// رقم الكوميت اللي الصورة دي اتبنت منه، بييجي من docker compose وقت الإنشاء
+const BUILD_SHA = String(process.env.MH_BUILD_SHA || '').trim().slice(0, 40);
 const SECRET = process.env.SESSION_SECRET || '';
 const SETUP_CODE = process.env.SETUP_CODE || '';
 const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
@@ -1211,7 +1213,9 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/healthz') {
       try { await q('SELECT 1'); } catch (e) { console.error('healthz db check failed:', e.message); res.writeHead(503); return res.end('db'); }
-      res.writeHead(200); return res.end('ok');
+      // اللي جوه الحاوية بس هو اللي يعرف هو مبني من أنهي كوميت: بيتحط وقت الإنشاء، مش بيتقري من الشجرة
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+      return res.end(BUILD_SHA ? `ok ${BUILD_SHA}` : 'ok');
     }
     if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/auth/')) { if (req.method === 'GET' && serveStatic(req, res, url.pathname, url.search)) return; res.writeHead(404); return res.end('not found'); }
     const r = routes.map((x) => ({ x, m: x.method === req.method ? x.re.exec(url.pathname) : null })).find((y) => y.m);

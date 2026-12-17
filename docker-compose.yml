@@ -9,6 +9,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      # رقم الكوميت اللي الحاوية دي اتبنت منه. النشر بيقارن بيه عشان يعرف الحاوية شغالة على
+      # الكود الجديد فعلًا ولا لسه على القديم، حتى لو حد عمل git pull بإيده.
+      MH_BUILD_SHA: "${MH_BUILD_SHA:-}"
     extra_hosts:
       - "host.docker.internal:host-gateway"   # so the app can reach Nextcloud on the host (deploy/nextcloud)
     ports:

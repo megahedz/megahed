@@ -28,6 +28,16 @@ ts() { date '+%Y-%m-%d %H:%M:%S'; }
 log() { printf '%s %s\n' "$(ts)" "$*" | tee -a "$LOG"; }
 short() { git rev-parse --short "$1" 2>/dev/null || echo "$1"; }
 
+# اللي الحاوية شغالة عليه فعلًا: بيتقرا من /healthz جوه الحاوية، مش من الشجرة.
+# لو الحاوية قديمة ومابتقولش رقمها، بيرجع فاضي وبنمشي على سجل النشر بس.
+running_sha() {
+  local cid out
+  cid=$(docker compose ps -q app 2>/dev/null || true)
+  [ -n "$cid" ] || return 0
+  out=$(docker exec "$cid" node -e 'process.stdout.write(process.env.MH_BUILD_SHA||"")' 2>/dev/null || true)
+  printf '%s' "$out" | tr -d '[:space:]' | cut -c1-40
+}
+
 # the app container is up only when its own healthcheck says so
 wait_healthy() {
   local i st cid
@@ -65,6 +75,8 @@ case $cmd in
     git fetch --quiet origin "$BRANCH" 2>/dev/null || true
     echo "اللي على GitHub:   $(short "origin/$BRANCH") - $(git log -1 --pretty=%s "origin/$BRANCH" 2>/dev/null || echo '?')"
     echo "آخر نشر ناجح:      $(cat "$STATE/last-deploy" 2>/dev/null || echo 'لسه مفيش')"
+    rsha=$(running_sha || true)
+    echo "الحاوية شغالة على:  ${rsha:-مش بتقول (نسخة قديمة)}"
     echo "اللي قبله للرجوع:  $(cat "$PREV" 2>/dev/null || echo 'لسه مفيش')"
     [ -f "$FAILED" ] && echo "كوميت فشل:         $(cat "$FAILED") (مش هيعيده)"
     echo "آخر APK اتبني من:   $(cat "$STATE/apk-commit" 2>/dev/null || echo 'لسه مفيش')"
@@ -100,8 +112,19 @@ if ! git fetch --quiet origin "$BRANCH"; then
 fi
 remote=$(git rev-parse "origin/$BRANCH")
 head=$(git rev-parse HEAD)
-[ "$remote" = "$head" ] && return 0               # nothing new: no noise in the log
 [ "$remote" = "$(cat "$FAILED" 2>/dev/null || true)" ] && return 0   # already failed on this one
+# متى ننشر؟ مش بس لما origin/main يتحرك. تلات حاجات بتفرق:
+#   ١. origin/main اتغيّر عن آخر نشر ناجح سجّلناه
+#   ٢. الشجرة نفسها اتحركت لوحدها (حد عمل git pull بإيده) — الكوميت اللي في الشجرة مش هو اللي سجّلناه
+#   ٣. الحاوية نفسها بتقول إنها مبنية من كوميت تاني
+# كده pull يدوي أو نشر نصّه خلص مايفضلوش مخفيين.
+deployed=$(cat "$STATE/last-deploy" 2>/dev/null || true)
+running=$(running_sha)
+need=0
+[ "$remote" != "$deployed" ] && need=1
+[ "$head" != "$deployed" ] && need=1
+[ -n "$running" ] && [ "$running" != "$(short "$head")" ] && need=1
+if [ "$need" = 0 ]; then return 0; fi        # مفيش جديد فعلًا: مفيش دوشة في اللوج
 
 # الملفات المتولّدة من البناء (زي Build.java اللي build.sh بيكتبه) مش تعديلاته: لو وقفنا عليها
 # النشر هيتقفل للأبد بعد أول بناء APK. فبنبص على الملفات المتتبعة بس — أي تعديل حقيقي بإيده
@@ -118,14 +141,21 @@ if [ -n "$(git ls-tree -r --name-only "$remote" android/keys 2>/dev/null)" ]; th
   return 1
 fi
 
-log "بننشر $(short "$remote") (كان $(short "$head")): $(git log -1 --pretty=%s "$remote")"
-echo "$head" > "$PREV"
-if ! git merge --ff-only "origin/$BRANCH" >/dev/null 2>&1; then
+if [ "$remote" != "$head" ]; then
+  log "بننشر $(short "$remote") (كان $(short "$head")): $(git log -1 --pretty=%s "$remote")"
+  echo "$head" > "$PREV"
+fi
+if [ "$remote" != "$head" ] && ! git merge --ff-only "origin/$BRANCH" >/dev/null 2>&1; then
   git merge --abort >/dev/null 2>&1 || true
   log "فشل: git merge --ff-only رفض (غالبًا ملف غير متتبع هيتكتب فوقه). الكوميت مش متسجل كفاشل، وهحاول تاني في الدورة الجاية."
   return 1
 fi
 
+if [ "$remote" = "$head" ]; then
+  log "الكود على $(short "$head") بس ${deployed:+آخر نشر مسجل كان $(git rev-parse --short "$deployed")}${deployed:-مفيش نشر مسجل}${running:+، والحاوية شغالة على $running}: بنعيد البناء عشان يطابق"
+fi
+# رقم الكوميت بيتحط في الحاوية وقت إنشائها، فبعد كده /healthz بيقول الحاوية دي مبنية من إيه
+export MH_BUILD_SHA=$(git rev-parse --short HEAD)
 if out=$(docker compose up -d --build 2>&1); then
   if wait_healthy; then
     log "تم: شغال على $(git rev-parse --short HEAD)"

@@ -12,7 +12,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export MH_DEPLOY_LOCK=$T/lock MH_APP_DIR=$T/app MH_BRANCH=main XDG_STATE_HOME=$T/state
-export DOCKER_LOG=$T/docker.log DOCKER_FAIL=$T/docker.fail DOCKER_RUN_FAIL=$T/docker.runfail
+export DOCKER_LOG=$T/docker.log DOCKER_FAIL=$T/docker.fail DOCKER_RUN_FAIL=$T/docker.runfail DOCKER_RUNNING_SHA=$T/docker.running
 mkdir -p "$T/bin"
 cat > "$T/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -24,6 +24,8 @@ case "${1:-} ${2:-}" in
   "compose ps") echo cid123 ;;
   "inspect -f") echo healthy ;;
 esac
+if [ "${1:-}" = exec ]; then printf '%s' "$(cat "$DOCKER_RUNNING_SHA" 2>/dev/null || true)"; exit 0; fi
+if [ "${1:-} ${2:-}" = "compose up" ] && [ -z "${DOCKER_FAIL_UP:-}" ]; then printf '%s' "${MH_BUILD_SHA:-}" > "$DOCKER_RUNNING_SHA"; fi
 # docker run: the real image writes the APK into the mounted source tree, so the fake does too
 if [ "${1:-}" = run ]; then
   if [ -f "$DOCKER_RUN_FAIL" ]; then echo "ERROR: the apk build died" >&2; exit 1; fi
@@ -68,6 +70,10 @@ first=$(head_sha)
 git -C "$T/other" pull -q origin main
 
 # --- nothing moved: silent, and nothing is built --------------------------------------------------
+# جهاز اتنشر عليه قبل كده: فيه سجل نشر، والحاوية بتقول إنها مبنية من نفس الكوميت
+mkdir -p "$XDG_STATE_HOME/megaheds-home"
+git -C "$MH_APP_DIR" rev-parse HEAD > "$XDG_STATE_HOME/megaheds-home/last-deploy"
+git -C "$MH_APP_DIR" rev-parse --short HEAD > "$DOCKER_RUNNING_SHA"
 [ "$(run deploy)" = 0 ] || fail "the quiet check should exit 0: $(cat "$T/out")"
 [ "$(logsize)" = 0 ] || fail "nothing moved but the log grew: $(cat "$XDG_STATE_HOME/megaheds-home/deploy.log")"
 say "nothing moved: quiet, no build"
@@ -85,7 +91,7 @@ say "moved: pulled, rebuilt, logged, previous commit kept"
 # --- same commit again: no second build -----------------------------------------------------------
 : > "$DOCKER_LOG"
 [ "$(run deploy)" = 0 ] || fail "the second run should exit 0"
-[ -s "$DOCKER_LOG" ] && fail "it rebuilt the same commit again"
+grep -q "compose up" "$DOCKER_LOG" && fail "it rebuilt the same commit again"
 say "same commit: no second build"
 
 # --- a build that fails is not retried in a loop --------------------------------------------------
@@ -189,6 +195,35 @@ before=$(runs)
 [ "$(run deploy)" = 0 ] || fail "دورة تانية فشلت"
 [ "$(runs)" = "$before" ] || fail "بنى APK تاني من غير أي تغيير في android/"
 say "مفيش تغيير في android: مفيش بناء APK تاني"
+
+# --- pull بإيده على السيرفر: الشجرة اتحركت من غير نشر مسجّل، لازم يعيد البناء --------------------
+git -C "$T/other" pull -q --rebase origin main 2>/dev/null || git -C "$T/other" pull -q origin main
+echo "manual pull" >> "$T/other/file.txt"
+git -C "$T/other" add -A && git -C "$T/other" commit -qm "manual pull target" && git -C "$T/other" push -q origin main
+git -C "$MH_APP_DIR" pull -q --ff-only origin main          # كأنه عمل pull بإيده: الشجرة بقت على آخر كوميت
+[ "$(head_sha)" = "$(git -C "$T/other" rev-parse HEAD)" ] || fail "الإعداد غلط: الشجرة ماطلعتش على آخر كوميت"
+: > "$DOCKER_LOG"
+[ "$(run deploy)" = 0 ] || fail "deploy failed: $(cat "$T/out")"
+grep -q "بنعيد البناء" "$XDG_STATE_HOME/megaheds-home/deploy.log" || fail "pull يدوي ماعملش نشر: $(tail -3 "$XDG_STATE_HOME/megaheds-home/deploy.log")"
+grep -q "compose up -d --build" "$DOCKER_LOG" || fail "مابنىش بعد الـ pull اليدوي"
+[ "$(cat "$DOCKER_RUNNING_SHA")" = "$(git -C "$MH_APP_DIR" rev-parse --short HEAD)" ] || fail "رقم الكوميت مادخلش الحاوية"
+[ "$(cat "$XDG_STATE_HOME/megaheds-home/last-deploy")" = "$(head_sha)" ] || fail "آخر نشر ناجح ماتسجلش"
+say "pull يدوي: بيتلقط ويتعاد البناء، والحاوية بتعرف هي مبنية من أنهي كوميت"
+
+# وبعد كده الدورة الساكتة تفضل ساكتة
+before=$(logsize); : > "$DOCKER_LOG"
+[ "$(run deploy)" = 0 ] || fail "quiet run failed"
+[ "$(logsize)" = "$before" ] || fail "لسه بيكتب في اللوج من غير جديد"
+grep -q "compose up" "$DOCKER_LOG" && fail "لسه بيعيد البناء من غير سبب"
+say "بعد ما الحاوية والكوميت اتطابقوا: الدورة الساكتة ساكتة"
+
+# --- الحاوية على كود قديم والملفات على الجديد: يعيد البناء حتى لو origin ما اتحركش ---------------
+printf '%s' "deadbee" > "$DOCKER_RUNNING_SHA"
+: > "$DOCKER_LOG"
+[ "$(run deploy)" = 0 ] || fail "deploy failed: $(cat "$T/out")"
+grep -q "compose up -d --build" "$DOCKER_LOG" || fail "الحاوية القديمة ماتصلحتش"
+[ "$(cat "$DOCKER_RUNNING_SHA")" = "$(git -C "$MH_APP_DIR" rev-parse --short HEAD)" ] || fail "لسه على الكود القديم"
+say "الحاوية اللي بتقول رقم غلط: بيتعاد بناؤها"
 
 commit_push server-only
 before=$(runs)
