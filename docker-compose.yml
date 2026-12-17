@@ -45,13 +45,15 @@ services:
       retries: 12
       start_period: 10s
 
-  # سيرفر ملفات الـ APK: على الشبكة المحلية بس، مش على تيلسكيل ومش على 443
+  # سيرفر ملفات الـ APK: بيسمع على كل العناوين زي البرنامج (الشبكة المحلية وتيلسكيل)،
+  # عشان ينزّل الـ APK من الموبايل وهو بره البيت. مش على الإنترنت العام: الفانل بيتوجّه
+  # على 8090 بس. اللي بيتقدّم هنا ملفات android/build للقراءة بس، ومفيش مفاتيح جواها.
   apk:
     image: python:3-alpine
     restart: unless-stopped
     command: python3 -m http.server 80 --directory /apk
     ports:
-      - "${APK_BIND:-192.168.100.8}:${APK_PORT:-8091}:80"
+      - "${APK_BIND:-0.0.0.0}:${APK_PORT:-8091}:80"
     volumes:
       - ./android/build:/apk:ro
 

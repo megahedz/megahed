@@ -177,6 +177,7 @@ sudo docker compose ps
 - الحالة: `bash deploy/apk-autobuild.sh status` — اللوج: `bash deploy/apk-autobuild.sh log 40`.
 - وقف الاتنين بأمر واحد: `bash deploy/autodeploy.sh pause` (النشر والـ APK)، والرجوع `resume`. ولو عايز توقف الـ APK لوحده: `bash deploy/apk-autobuild.sh pause`.
 - الصفحة من الديسك من غير بناء: `bash deploy/apk-autobuild.sh index`.
+- الـ APK بيتقدّم على 8091 على كل العناوين زي البرنامج: من الشبكة المحلية (`http://192.168.100.8:8091`) ومن تيلسكيل (`http://100.x.x.x:8091`). مش على الإنترنت العام، لأن الفانل بيتوجّه على 8090 بس. اللي بيتقدّم ملفات `android/build` للقراءة بس، ومفيش أي مفاتيح جواها (`android/keys` مش في الفولدر ده).
 
 ## Not in phase 1
 Notifications, schedules, adhkar, wird, coffee counter, her private screen, Nextcloud/server, offline writes (offline the app opens and shows the last data it saw, but adding things needs a connection).
