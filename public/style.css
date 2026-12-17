@@ -571,3 +571,17 @@ html.pfull{overflow:hidden}
 .mgroup:first-of-type{margin-top:0}
 .mgh{font-size:13px;font-weight:700;color:var(--ink2);padding-bottom:4px;border-bottom:1px solid var(--line)}
 .row.now .t,.row.now b{color:var(--accent)}
+
+/* ---------- شريط «دلوقتي» ---------- */
+/* تلات أرقام في سطر واحد على ٣٦٠، والخبر تحته سطرين. مفيش تمرير أفقي ولا أرقام بتتكسر */
+.lstrip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:2px}
+.lstat{background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--r-sm);padding:10px 8px;text-align:center;min-width:0}
+.lv{font-size:20px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15;color:var(--ink)}
+.lv small{font-size:12px;font-weight:700;color:var(--ink2)}
+.lt{font-size:11.5px;color:var(--ink2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.la{font-size:10.5px;color:var(--ink2);opacity:.85;margin-top:3px;font-variant-numeric:tabular-nums}
+.lnews{margin-top:12px;border-top:1px solid var(--line2);padding-top:10px}
+.lnh{font-size:12px;font-weight:700;color:var(--ink2);margin-bottom:4px}
+.lni{display:block;font-size:13.5px;line-height:1.5;color:var(--ink);text-decoration:none;margin-top:4px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lni:first-of-type{font-weight:600}

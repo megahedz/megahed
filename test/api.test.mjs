@@ -14,7 +14,7 @@ const port = 3100 + Math.floor(Math.random() * 500);
 const PUBLIC = 'https://megahed.tail6c6fc1.ts.net:8443';
 const nc = await fakeNextcloud();
 const dlna = await fakeMinidlna();
-const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass, MINIDLNA_URL: dlna.url });
+const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass, MINIDLNA_URL: dlna.url, LIVE_INTERVAL_MINUTES: '0' });
 const him = client(base), her = client(base), anon = client(base);
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const hash = (pw) => { const s = crypto.randomBytes(16); return `${s.toString('hex')}:${crypto.scryptSync(pw, s, 64).toString('hex')}`; };
@@ -451,6 +451,31 @@ try {
   ok('الإشعار الضريبي: بيطلع في اليوم اللي اختاره، ويفتح التقويم، واللي اتقفل ما بيبعتش');
 
   ok('الالتزامات الضريبية: قواعد بمصادرها، تنبيه قبلها بكام يوم، وإقفال اللي خلص، وحساب المدام بره');
+
+  // --- شريط «دلوقتي»: مفيش رقم مخترع، والقيمة القديمة بتفضل بوقتها لو المصدر وقع ---
+  const live = (await him('GET', '/api/live')).body;
+  assert.deepEqual(live.items.map((i) => i.key), ['weather', 'fx', 'gold', 'moe'], 'أربع تلاتات بترتيبهم');
+  for (const i of live.items) {
+    assert.equal(i.ok, false, `${i.key}: لسه ما اتسحبتش`);
+    assert.equal(i.value, null, `${i.key}: مفيش قيمة مخترعة ولا صفر`);
+    assert.ok(i.error && i.title && i.source, `${i.key}: بيقول إنها مش متاحة وليه`);
+  }
+  // زي ما السحب بتاع الساعة بيكتب: قيمة قديمة شوية، لازم تتعرض بوقتها وتتحسب قديمة
+  const liveDb = new pg.Client({ connectionString: db.url, ssl: false }); await liveDb.connect();
+  const put = (ok, body) => liveDb.query(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ('weather', $1::jsonb, now() - interval '130 minutes', $2, $3)
+    ON CONFLICT (key) DO UPDATE SET body=COALESCE(excluded.body, live_cache.body), ok=excluded.ok, error=excluded.error`,
+    [body == null ? null : JSON.stringify(body), ok, ok ? null : 'HTTP 500']);
+  await put(true, { value: 17, unit: '°', text: 'غائم جزئيًا', at: '2026-12-17T09:00' });
+  let w = (await him('GET', '/api/live')).body.items.find((i) => i.key === 'weather');
+  assert.equal(w.value, 17); assert.equal(w.text, 'غائم جزئيًا');
+  assert.ok(w.age_minutes >= 129, 'الشريط بيقول القيمة دي من امتى');
+  assert.equal(w.stale, true, 'وأقدم من ساعة وربع بتبان قديمة');
+  await put(false, null);   // المصدر وقع: القيمة القديمة بتفضل
+  w = (await him('GET', '/api/live')).body.items.find((i) => i.key === 'weather');
+  assert.equal(w.value, 17, 'المصدر وقع والقيمة القديمة لسه معروضة');
+  assert.equal(w.stale, true, 'وبوقتها، مش كأنها جديدة');
+  await liveDb.query("DELETE FROM live_cache WHERE key='weather'"); await liveDb.end();
+  ok('شريط دلوقتي: مفيش رقم مخترع، والقيمة القديمة بتفضل بوقتها لو المصدر وقع');
 
   console.log(`\nall ${n} checks passed`);
 } catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await dlna.close(); await db.drop(); }

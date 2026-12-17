@@ -206,6 +206,7 @@ async function todayView() {
   const read = (() => { try { return JSON.parse(localStorage.getItem(dkey) || '{}'); } catch { return {}; } })();
   shell('today', `
   <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${esc(hb.day_name)} ${monthName(t.month)}</div>
+  <section class="card" id="livecard"><h2>دلوقتي</h2><div class="empty">بيجيب…</div></section>
   <section class="card"><h2>مواعيد النهارده</h2>
     ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
     <a class="link" href="#/habits" style="display:inline-block;margin-top:10px;padding-inline:0">كل المواعيد ›</a>
@@ -245,6 +246,7 @@ async function todayView() {
     ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
   </section>`);
   bindTicks($app);
+  loadLive();
   $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
   document.getElementById('addroutine').onclick = () => {
     const s = sheet(`<form id="sheetform" class="f"><h2>ورد أو حفظ جديد</h2>
@@ -623,6 +625,46 @@ async function moneyView() {
     onSubmit: (v) => api('POST', '/api/accounts', { name: v.name, kind: v.kind, balance: norm(v.balance) || '0' }),
   });
   $app.querySelectorAll('[data-aedit]').forEach((b) => { b.onclick = () => { const a = m.accounts.find((x) => String(x.id) === b.dataset.aedit); const v = prompt('الرصيد الجديد', a.balance); if (v !== null) act(async () => { await api('PATCH', `/api/accounts/${a.id}`, { balance: norm(v) }); render(); }); }; });
+}
+
+// ---------- شريط «دلوقتي»: حرارة وأخبار ودولار ودهب، بيتسحب على السيرفر كل ساعة ----------
+// الكارت بيترسم فاضي وبعدين يتملى، فالرئيسية ما بتستناش أي موقع بره. القيمة اللي مصدرها وقع
+// بتفضل معروضة مع وقتها، واللي ما اتسحبتش ولا مرة بتقول «مش متاح» مش صفر.
+const liveAge = (m) => {
+  if (m == null) return '';
+  if (m < 2) return 'الآن';
+  if (m < 60) return `قبل ${m} دقيقة`;
+  const h = Math.round(m / 60);
+  return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : `قبل ${h} ساعة`;
+};
+function liveStrip(d) {
+  const card = document.getElementById('livecard');
+  if (!card) return;
+  if (!d || !d.items || !d.items.length) { card.innerHTML = '<h2>دلوقتي</h2><div class="empty">الشريط مش متاح دلوقتي</div>'; return; }
+  const by = Object.fromEntries(d.items.map((i) => [i.key, i]));
+  const stat = (i) => {
+    if (!i) return '';
+    const shown = i.ok
+      ? `<div class="lv">${nf.format(i.value)}${i.unit === '°' ? '°' : i.unit === 'ج' ? ' <small>ج</small>' : ''}</div>
+         <div class="lt">${esc(i.text)}</div>
+         <div class="la">${i.stale ? 'آخر تحديث ' : ''}${esc(liveAge(i.age_minutes))}</div>`
+      : `<div class="lv">—</div><div class="lt">مش متاح</div><div class="la">${esc(i.source)}</div>`;
+    return `<div class="lstat" title="${esc(i.note || i.source)}">${shown}</div>`;
+  };
+  const news = by.moe;
+  const newsLine = news && news.ok && news.items && news.items.length
+    ? `<div class="lnews"><div class="lnh">أخبار وزارة التربية والتعليم</div>
+        <a class="lni" href="${esc(news.items[0].link)}" target="_blank" rel="noreferrer">${esc(news.items[0].title)}</a>
+        <div class="la">${news.stale ? 'آخر تحديث ' : ''}${esc(liveAge(news.age_minutes))} · ${esc(news.source)}${news.feed ? ` · <a href="${esc(news.feed)}" target="_blank" rel="noreferrer">كل الأخبار</a>` : ''}</div></div>`
+    : `<div class="lnews"><div class="lnh">أخبار وزارة التربية والتعليم</div><div class="la">مش متاح دلوقتي</div></div>`;
+  card.innerHTML = `<h2>دلوقتي</h2>
+    <div class="lstrip">${stat(by.weather)}${stat(by.fx)}${stat(by.gold)}</div>
+    ${newsLine}
+    <div class="sub" style="margin-top:8px">بيتحدث كل ساعة على السيرفر، فالشريط بيفضل شغال والنت مقطوع.</div>`;
+}
+async function loadLive() {
+  try { liveStrip(await api('GET', '/api/live')); }
+  catch { liveStrip(null); }
 }
 
 // ---------- التزاماتي الضريبية: كارت في الرئيسية لما يكون فيه حاجة قريبة، وشاشة كاملة ----------

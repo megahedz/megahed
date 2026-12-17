@@ -10,6 +10,7 @@ import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/
 import { prayerDay } from './lib/solar.js';
 import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js';
 import { RULES as TAX_RULES, occurrences as taxOccurrences, daysBetween, dueLine } from './lib/tax.js';
+import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, taxPayload } from './lib/notify.js';
@@ -489,6 +490,58 @@ route('GET', '/api/prayer', {}, async ({ user, query }) => {
   const day = prayerOfDay(now, okDate(query.day) ? query.day : cairo());
   const p = await prayerPrefs(user.id);
   return { ...day, remind: p.remind, lead: p.lead, method: 'الهيئة المصرية العامة للمساحة', city: 'إسكندرية' };
+});
+
+// ---------- شريط «دلوقتي»: حرارة وأخبار ودولار ودهب، بتتسحب على السيرفر كل ساعة ----------
+// الموبايل بيقرا من هنا بس. القيمة اللي مصدرها وقع بتفضل معروضة بوقتها، واللي ما اتسحبتش
+// ولا مرة بتطلع «مش متاح» من غير رقم. مفيش مفتاح ولا حساب في أي مصدر من دول.
+const LIVE_EVERY_MS = 60 * 60e3;      // كل ساعة
+const LIVE_OFF = process.env.LIVE_INTERVAL_MINUTES === '0';   // الاختبارات: من غير أي طلب لبره
+const LIVE_STALE_MIN = 75;            // أقدم من كده معناها إن آخر سحب فشل
+
+async function liveRefresh() {
+  const got = await fetchLive();
+  for (const key of LIVE_KEYS) {
+    const r = got[key];
+    if (r.ok) await q(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1,$2::jsonb, now(), true, NULL)
+      ON CONFLICT (key) DO UPDATE SET body=excluded.body, fetched_at=now(), ok=true, error=NULL`, key, JSON.stringify(r.body));
+    // فشل: بنسجّل الخطأ بس، والقيمة القديمة ووقتها بيفضلوا زي ما هما
+    else await q(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1, NULL, NULL, false, $2)
+      ON CONFLICT (key) DO UPDATE SET ok=false, error=excluded.error`, key, r.error);
+  }
+  return got;
+}
+
+async function liveData() {
+  const rows = await all(`SELECT key, body, ok, error, to_char(fetched_at, 'YYYY-MM-DD"T"HH24:MI:SSOF') AS at,
+    EXTRACT(EPOCH FROM (now() - fetched_at))/60 AS age FROM live_cache`);
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const items = LIVE_KEYS.map((key) => {
+    const src = LIVE_SOURCES[key];
+    const row = byKey.get(key);
+    const hasValue = !!(row && row.body);
+    const age = row && row.age != null ? Math.max(0, Math.round(Number(row.age))) : null;
+    return {
+      key, title: src.title, source: src.source, note: src.note || '',
+      value: hasValue ? row.body.value : null,
+      unit: hasValue ? row.body.unit || '' : '',
+      text: hasValue ? row.body.text || '' : '',
+      items: hasValue ? row.body.items || null : null,
+      feed: hasValue ? row.body.feed || null : null,
+      at: hasValue ? row.at : null,
+      age_minutes: age,
+      stale: age == null || age > LIVE_STALE_MIN,
+      ok: hasValue,
+      error: hasValue ? null : (row ? row.error : 'لسه ما اتسحبتش'),
+    };
+  });
+  return { items, every_minutes: Math.round(LIVE_EVERY_MS / 60000), stale_after_minutes: LIVE_STALE_MIN };
+}
+route('GET', '/api/live', {}, async ({ user }) => {
+  const data = await liveData();
+  // أول ما البرنامج يقوم أو لو الشريط فاضي: سحب في الخلفية، والرد باللي موجود دلوقتي
+  if (!LIVE_OFF && data.items.some((i) => i.stale)) liveRefresh().catch((e) => console.error('live refresh failed:', e.message));
+  return data;
 });
 
 // ---------- الالتزامات الضريبية: قواعد lib/tax.js، وإعداداته هو لكل التزام ----------
@@ -1192,6 +1245,11 @@ migrate()
   .then(() => setupPush())
   .then(() => {
     server.listen(PORT, () => console.log(`Megahed's Home on :${PORT} (assets ${VERSION}, postgres ${DB.host}/${DB.database}, ${DB.tls ? 'TLS' : 'no TLS'})`));
+    // الشريط: سحب بعد الإقلاع بقليل، وبعد كده كل ساعة. لو السحب فشل، المحاولة الجاية بعد ساعة
+    if (!LIVE_OFF) {
+      setTimeout(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), 5000).unref();
+      setInterval(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), LIVE_EVERY_MS).unref();
+    }
     if (process.env.PUSH_INTERVAL_MINUTES !== '0') {
       const every = Math.max(1, Number(process.env.PUSH_INTERVAL_MINUTES || 1)) * 60e3;
       setTimeout(() => reminderPass().catch((e) => console.error('reminder pass failed:', e.message)), 8000).unref();
