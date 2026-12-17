@@ -12,7 +12,7 @@ import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js'
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload } from './lib/notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -293,6 +293,8 @@ route('GET', '/api/messages', {}, async ({ user, query }) => {
   const rows = after
     ? await all('SELECT m.*, n.title need_title FROM messages m LEFT JOIN needs n ON n.id=m.need_id WHERE m.household_id=$1 AND m.id>$2 ORDER BY m.id', hid, after)
     : await all('SELECT * FROM (SELECT m.*, n.title need_title FROM messages m LEFT JOIN needs n ON n.id=m.need_id WHERE m.household_id=$1 ORDER BY m.id DESC LIMIT 100) s ORDER BY id', hid);
+  // reading the chat is the signal: whatever is in front of him now does not need a notification
+  if (rows.length) await setPref(user.id, 'chat_seen', rows[rows.length - 1].id);
   return { messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, body: m.body, ts: m.ts, need_id: m.need_id, need_title: m.need_title })), people: await userMap(hid) };
 });
 route('POST', '/api/messages', {}, async ({ user, body }) => {
@@ -1157,6 +1159,13 @@ async function dueFor(user, ctx = {}) {
     if (nowMin < target || nowMin >= target + ADHKAR_GRACE_MIN) continue;
     items.push({ key: 'adhkar:' + part, day, ...adhkarPayload(part, adhkarLine(part, solar, nowMin)) });
   }
+  // a message from the other side, one per message: the shell remembers what it already showed, and
+  // opening the chat moves chat_seen past it, so nothing repeats and nothing arrives for an open chat
+  const seen = Number(await pref(user.id, 'chat_seen', 0)) || 0;
+  const unread = await one(`SELECT m.id, m.body, u.name AS who FROM messages m JOIN users u ON u.id = m.user_id
+    WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3 ORDER BY m.id DESC LIMIT 1`, user.household_id, user.id, seen);
+  if (unread) items.push({ key: 'msg:' + unread.id, day, ...messagePayload(unread.who, unread.body) });
+
   // prayer: at the time (or a few minutes before, if he set that), only when he turned it on
   const pr = await prayerPrefs(user.id);
   if (pr.remind) {

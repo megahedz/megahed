@@ -343,6 +343,21 @@ try {
   ok('شهري: his lines, the boxes, the instalments, the carry-over and الصافي');
 
 
+  // --- رسالة جديدة من الطرف التاني: إشعار واحد، مرة واحدة، ومش لرسايله هو ---
+  const dueMsgs = async (cl) => (await cl('GET', '/api/reminders/due')).body.items.filter((i) => i.key.startsWith('msg:'));
+  assert.deepEqual(await dueMsgs(him), [], 'nothing to say before she writes');
+  const herMsg = (await her('POST', '/api/messages', { body: 'جبت اللبن' })).body.id;
+  const first = await dueMsgs(him);
+  assert.equal(first.length, 1, 'her message raises one notification');
+  assert.equal(first[0].key, 'msg:' + herMsg, 'and it is keyed by the message, so it cannot repeat');
+  assert.equal(first[0].url, '/#/chat', 'and it opens the chat');
+  assert.deepEqual(await dueMsgs(her), [], 'her own message never notifies her');
+  await him('GET', '/api/messages');                       // he opens the chat
+  assert.deepEqual(await dueMsgs(him), [], 'opening the chat stops it for that message');
+  const nextMsg = (await her('POST', '/api/messages', { body: 'وخلّصت الفاتورة' })).body.id;
+  assert.deepEqual((await dueMsgs(him)).map((i) => i.key), ['msg:' + nextMsg], 'the next message is its own notification');
+  ok('chat: a message from the other side notifies once, and never for his own words');
+
   // --- شهري واحد للبيت: نفس الصفوف للحسابين، وأي تعديل من واحد بيبان للتاني ---
   const herMonth = (await her('GET', '/api/me')).body.month;
   assert.equal((await her('GET', '/api/plan?month=' + herMonth)).status, 200, 'the monthly plan opens for her too');
