@@ -108,9 +108,11 @@ const needOut = (n) => ({ id: n.id, title: n.title, est: fromP(n.est), actual: f
   added_by: n.added_by, bought_by: n.bought_by, bought_at: n.bought_at, month: n.month });
 const userMap = async (hid) => Object.fromEntries((await all('SELECT id,name FROM users WHERE household_id=$1', hid)).map((u) => [u.id, u.name]));
 
-async function adjust(client, accountId, userId, delta) { await client.q('UPDATE accounts SET balance = balance + $1 WHERE id=$2 AND user_id=$3', delta, accountId, userId); }
+async function adjust(client, accountId, delta) { await client.q('UPDATE accounts SET balance = balance + $1 WHERE id=$2', delta, accountId); }
+// the money screen is the household's, not one person's: his rows and hers are the same rows
+const hhIds = async (user) => (await all('SELECT id FROM users WHERE household_id=$1', user.household_id)).map((r) => r.id);
 const accDelta = (acc, amount) => (acc.kind === 'card' ? amount : -amount); // card balance = amount owed
-const myAccount = async (uid, id) => { const a = await one('SELECT * FROM accounts WHERE id=$1 AND user_id=$2', Number(id), uid); if (!a) throw new HttpError(404, 'الحساب مش موجود'); return a; };
+const myAccount = async (ids, id) => { const a = await one('SELECT * FROM accounts WHERE id=$1 AND user_id = ANY($2::int[])', Number(id), ids); if (!a) throw new HttpError(404, 'الحساب مش موجود'); return a; };
 
 // ---------- routes ----------
 const routes = [];
@@ -172,56 +174,57 @@ route('POST', '/api/invite', { owner: true }, async ({ user }) => {
 });
 
 // --- his money (owner only, own rows only) ---
-route('GET', '/api/money', { owner: true }, async ({ user, query }) => {
+route('GET', '/api/money', {}, async ({ user, query }) => {
   const month = okMonth(query.month) ? query.month : thisMonth();
-  const accounts = (await all('SELECT * FROM accounts WHERE user_id=$1 ORDER BY id', user.id)).map((a) => ({ id: a.id, name: a.name, kind: a.kind, balance: fromP(a.balance) }));
-  const salaries = (await all('SELECT id, amount, to_char(date,\'YYYY-MM-DD\') AS date, account_id FROM salaries WHERE user_id=$1 AND month=$2 ORDER BY date DESC, id DESC', user.id, month)).map((s) => ({ id: s.id, amount: fromP(s.amount), date: s.date, account_id: s.account_id }));
-  const expenses = (await all('SELECT id, amount, to_char(date,\'YYYY-MM-DD\') AS date, category, note, account_id FROM expenses WHERE user_id=$1 AND substr(date::text,1,7)=$2 ORDER BY date DESC, id DESC', user.id, month)).map((e) => ({ id: e.id, amount: fromP(e.amount), date: e.date, category: e.category, note: e.note, account_id: e.account_id }));
+  const ids = await hhIds(user);
+  const accounts = (await all('SELECT * FROM accounts WHERE user_id = ANY($1::int[]) ORDER BY id', ids)).map((a) => ({ id: a.id, name: a.name, kind: a.kind, balance: fromP(a.balance) }));
+  const salaries = (await all('SELECT id, amount, to_char(date,\'YYYY-MM-DD\') AS date, account_id FROM salaries WHERE user_id = ANY($1::int[]) AND month=$2 ORDER BY date DESC, id DESC', ids, month)).map((s) => ({ id: s.id, amount: fromP(s.amount), date: s.date, account_id: s.account_id }));
+  const expenses = (await all('SELECT id, amount, to_char(date,\'YYYY-MM-DD\') AS date, category, note, account_id FROM expenses WHERE user_id = ANY($1::int[]) AND substr(date::text,1,7)=$2 ORDER BY date DESC, id DESC', ids, month)).map((e) => ({ id: e.id, amount: fromP(e.amount), date: e.date, category: e.category, note: e.note, account_id: e.account_id }));
   const by = { house: 0, car: 0, card: 0, other: 0 };
   for (const e of expenses) by[e.category] += e.amount;
   const cash = accounts.filter((a) => a.kind !== 'card').reduce((s, a) => s + a.balance, 0);
   const owed = accounts.filter((a) => a.kind === 'card').reduce((s, a) => s + a.balance, 0);
   return { month, accounts, salaries, expenses, by_category: by, total_spent: expenses.reduce((s, e) => s + e.amount, 0), salary_total: salaries.reduce((s, x) => s + x.amount, 0), balance_total: cash, card_owed: owed };
 });
-route('POST', '/api/accounts', { owner: true }, async ({ user, body }) => {
+route('POST', '/api/accounts', {}, async ({ user, body }) => {
   const kind = ['bank', 'cash', 'card', 'invest'].includes(body.kind) ? body.kind : null; if (!kind) throw bad('نوع الحساب غلط');
   const bal = toP(body.balance ?? 0); if (bal == null || bal < 0) throw bad('الرصيد مش مظبوط');
   const r = await one('INSERT INTO accounts (user_id,name,kind,balance) VALUES ($1,$2,$3,$4) RETURNING id', user.id, str(body.name, 60), kind, bal);
   return { id: r.id };
 });
-route('PATCH', '/api/accounts/:id', { owner: true }, async ({ user, params, body }) => {
-  const a = await myAccount(user.id, params.id); const bal = toP(body.balance); if (bal == null || bal < 0) throw bad('الرصيد مش مظبوط');
+route('PATCH', '/api/accounts/:id', {}, async ({ user, params, body }) => {
+  const a = await myAccount(await hhIds(user), params.id); const bal = toP(body.balance); if (bal == null || bal < 0) throw bad('الرصيد مش مظبوط');
   await q('UPDATE accounts SET balance=$1 WHERE id=$2', bal, a.id); return { ok: true };
 });
-route('DELETE', '/api/accounts/:id', { owner: true }, async ({ user, params }) => {
-  const a = await myAccount(user.id, params.id);
+route('DELETE', '/api/accounts/:id', {}, async ({ user, params }) => {
+  const a = await myAccount(await hhIds(user), params.id);
   if (await one('SELECT 1 x FROM expenses WHERE account_id=$1', a.id) || await one('SELECT 1 x FROM salaries WHERE account_id=$1', a.id)) throw bad('الحساب عليه حركات، مينفعش يتمسح');
   await q('DELETE FROM accounts WHERE id=$1', a.id); return { ok: true };
 });
 route('POST', '/api/salary', { owner: true }, async ({ user, body }) => {
-  const a = await myAccount(user.id, body.account_id); if (a.kind === 'card') throw bad('المرتب مبيدخلش على كريديت كارد');
+  const a = await myAccount(await hhIds(user), body.account_id); if (a.kind === 'card') throw bad('المرتب مبيدخلش على كريديت كارد');
   const amount = money(body.amount); const date = okDate(body.date) ? body.date : cairo(); const month = okMonth(body.month) ? body.month : date.slice(0, 7);
   return tx(async (t) => {
     const r = await t.one('INSERT INTO salaries (user_id,account_id,month,amount,date) VALUES ($1,$2,$3,$4,$5) RETURNING id', user.id, a.id, month, amount, date);
-    await adjust(t, a.id, user.id, amount); return { id: r.id };
+    await adjust(t, a.id, amount); return { id: r.id };
   });
 });
 route('DELETE', '/api/salary/:id', { owner: true }, async ({ user, params }) => {
   const s = await one('SELECT * FROM salaries WHERE id=$1 AND user_id=$2', Number(params.id), user.id); if (!s) throw new HttpError(404, 'مش موجود');
   await tx(async (t) => { await t.q('DELETE FROM salaries WHERE id=$1', s.id); await adjust(t, s.account_id, user.id, -s.amount); }); return { ok: true };
 });
-route('POST', '/api/expenses', { owner: true }, async ({ user, body }) => {
-  const a = await myAccount(user.id, body.account_id); const category = ['house', 'car', 'card', 'other'].includes(body.category) ? body.category : null; if (!category) throw bad('التصنيف غلط');
+route('POST', '/api/expenses', {}, async ({ user, body }) => {
+  const a = await myAccount(await hhIds(user), body.account_id); const category = ['house', 'car', 'card', 'other'].includes(body.category) ? body.category : null; if (!category) throw bad('التصنيف غلط');
   const amount = money(body.amount); const date = okDate(body.date) ? body.date : cairo();
   return tx(async (t) => {
     const r = await t.one('INSERT INTO expenses (user_id,account_id,amount,date,category,note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', user.id, a.id, amount, date, category, String(body.note || '').slice(0, 200));
-    await adjust(t, a.id, user.id, accDelta(a, amount)); return { id: r.id };
+    await adjust(t, a.id, accDelta(a, amount)); return { id: r.id };
   });
 });
-route('DELETE', '/api/expenses/:id', { owner: true }, async ({ user, params }) => {
-  const e = await one('SELECT * FROM expenses WHERE id=$1 AND user_id=$2', Number(params.id), user.id); if (!e) throw new HttpError(404, 'مش موجود');
+route('DELETE', '/api/expenses/:id', {}, async ({ user, params }) => {
+  const e = await one('SELECT * FROM expenses WHERE id=$1 AND user_id = ANY($2::int[])', Number(params.id), await hhIds(user)); if (!e) throw new HttpError(404, 'مش موجود');
   const a = await one('SELECT * FROM accounts WHERE id=$1', e.account_id);
-  await tx(async (t) => { await t.q('DELETE FROM expenses WHERE id=$1', e.id); await adjust(t, a.id, user.id, -accDelta(a, e.amount)); }); return { ok: true };
+  await tx(async (t) => { await t.q('DELETE FROM expenses WHERE id=$1', e.id); await adjust(t, a.id, -accDelta(a, e.amount)); }); return { ok: true };
 });
 
 // --- shared household (budget, needs, recurring, chat) ---
@@ -854,11 +857,11 @@ async function planOut(hid, month) {
     has_prev: !!(await one('SELECT 1 x FROM plan_months WHERE household_id=$1 AND month < $2 LIMIT 1', hid, month)),
   };
 }
-route('GET', '/api/plan', { owner: true }, async ({ user, query }) => {
+route('GET', '/api/plan', {}, async ({ user, query }) => {
   const month = okMonth(query.month) ? query.month : thisMonth();
   return planOut(user.household_id, month);
 });
-route('POST', '/api/plan/salary', { owner: true }, async ({ user, body }) => {
+route('POST', '/api/plan/salary', {}, async ({ user, body }) => {
   const month = okMonth(body.month) ? body.month : thisMonth();
   const p = await ensurePlan(user.household_id, month);
   const amount = body.amount === '' || body.amount == null ? 0 : toP(body.amount);
@@ -866,7 +869,7 @@ route('POST', '/api/plan/salary', { owner: true }, async ({ user, body }) => {
   await q('UPDATE plan_months SET salary=$1 WHERE id=$2', amount, p.id);
   return { ok: true, salary: fromP(amount) };
 });
-route('POST', '/api/plan/items', { owner: true }, async ({ user, body }) => {
+route('POST', '/api/plan/items', {}, async ({ user, body }) => {
   const month = okMonth(body.month) ? body.month : thisMonth();
   const p = await ensurePlan(user.household_id, month);
   const section = PLAN_SECTIONS.some(([k]) => k === body.section) ? body.section : 'home';
@@ -880,7 +883,7 @@ route('POST', '/api/plan/items', { owner: true }, async ({ user, body }) => {
     p.id, section, str(body.label, 120), amount, kind, pos, months, months ? amount * months : null);
   return { id: r.id };
 });
-route('PATCH', '/api/plan/items/:id', { owner: true }, async ({ user, params, body }) => {
+route('PATCH', '/api/plan/items/:id', {}, async ({ user, params, body }) => {
   const it = await one(`SELECT i.* FROM plan_items i JOIN plan_months m ON m.id=i.plan_id WHERE i.id=$1 AND m.household_id=$2`,
     Number(params.id), user.household_id);
   if (!it) throw new HttpError(404, 'البند مش موجود');
@@ -898,7 +901,7 @@ route('PATCH', '/api/plan/items/:id', { owner: true }, async ({ user, params, bo
   if ('cancelled' in body) await q('UPDATE plan_items SET cancelled=$1 WHERE id=$2', !!body.cancelled, it.id);
   return { ok: true };
 });
-route('DELETE', '/api/plan/items/:id', { owner: true }, async ({ user, params }) => {
+route('DELETE', '/api/plan/items/:id', {}, async ({ user, params }) => {
   const it = await one(`SELECT i.id FROM plan_items i JOIN plan_months m ON m.id=i.plan_id WHERE i.id=$1 AND m.household_id=$2`,
     Number(params.id), user.household_id);
   if (!it) throw new HttpError(404, 'البند مش موجود');

@@ -71,10 +71,12 @@ try {
   const e = m.expenses.find((x) => x.note === 'بنزين'); await him('DELETE', `/api/expenses/${e.id}`);
   m = (await him('GET', '/api/money?month=2026-12')).body; assert.equal(m.accounts.find((a) => a.id === a1).balance, 21000); ok('deleting an expense restores the balance');
 
-  // privacy: she never sees or touches his money, through any endpoint
-  for (const u of ['/api/money', '/api/accounts']) assert.equal((await her('GET', u)).status === 403 || (await her('POST', u, {})).status === 403, true);
-  assert.equal((await her('POST', '/api/expenses', { account_id: a1, amount: '1', category: 'house' })).status, 403);
-  assert.equal((await her('DELETE', `/api/accounts/${a1}`)).status, 403);
+  // one money screen for the household: she sees his rows, and hers reach him
+  const herOwn = (await her('GET', '/api/money')).body;
+  assert.equal(herOwn.expenses.length, (await him('GET', '/api/money')).body.expenses.length, 'the same rows for both of them');
+  assert.ok(herOwn.accounts.some((a) => a.id === a1), 'his account is on her screen');
+  assert.equal((await her('POST', '/api/expenses', { account_id: a1, amount: '1', category: 'house', date: '2026-12-30' })).status, 200, 'and she can spend from it');
+  assert.equal((await her('DELETE', `/api/accounts/${a1}`)).status, 400, 'an account with movements is not deleted, by either of them');
   assert.equal((await her('GET', '/api/export')).status, 403, 'she cannot dump the household file either');
   const herToday = (await her('GET', '/api/today')).body; assert.equal(herToday.money, undefined);
   assert.ok(!JSON.stringify(herToday).includes('20000') && !JSON.stringify(herToday).includes('البنك'));
@@ -335,10 +337,28 @@ try {
   assert.equal(cc2.remaining_amount, 1665);
   assert.equal(p4.salary, 0, 'the new month starts without a salary of its own');
   assert.ok(p4.sections.find((s) => s.key === 'mine').rows.some((r) => r.label === 'مكواة' && r.remaining_count === 3));
-  // her account cannot open the plan, his can
-  assert.equal((await her('GET', '/api/plan')).status, 403, 'the plan is his');
+  // the plan is the household's now: she opens the same one he does
+  assert.equal((await her('GET', '/api/plan')).status, 200, 'the plan opens for her too');
+  assert.deepEqual((await her('GET', '/api/plan')).body, (await him('GET', '/api/plan')).body, 'and it is the same plan, row for row');
   ok('شهري: his lines, the boxes, the instalments, the carry-over and الصافي');
 
+
+  // --- شهري واحد للبيت: نفس الصفوف للحسابين، وأي تعديل من واحد بيبان للتاني ---
+  const herMonth = (await her('GET', '/api/me')).body.month;
+  assert.equal((await her('GET', '/api/plan?month=' + herMonth)).status, 200, 'the monthly plan opens for her too');
+  const herAcc = await her('POST', '/api/accounts', { name: 'كاش', kind: 'cash', balance: '0' });
+  assert.equal(herAcc.status, 200, 'she opens an account, and it is the household\'s');
+  assert.equal((await her('POST', '/api/expenses', { amount: '150', category: 'house', date: new Date().toISOString().slice(0, 10), account_id: herAcc.body.id })).status, 200, 'she records an expense');
+  const herMoney = (await her('GET', '/api/money?month=' + herMonth)).body;
+  const hisMoney = (await him('GET', '/api/money?month=' + herMonth)).body;
+  assert.ok(hisMoney.expenses.some((e) => e.amount === 150), 'he sees the expense she just added');
+  assert.ok(herMoney.accounts.some((a) => a.id === a1), 'and she sees his account');
+  const sharedRow = hisMoney.expenses.find((e) => e.amount === 150);
+  assert.equal((await him('DELETE', '/api/expenses/' + sharedRow.id)).status, 200, 'he can delete what she added');
+  assert.ok(!(await her('GET', '/api/money?month=' + herMonth)).body.expenses.some((e) => e.amount === 150), 'and it is gone from her screen too');
+  assert.equal((await her('POST', '/api/plan/salary', { month: herMonth, amount: '1000' })).status, 200, 'she sets the salary on the same plan');
+  assert.equal((await him('GET', '/api/plan?month=' + herMonth)).body.salary, 1000, 'and he sees the salary she set');
+  ok('شهري: one screen for the household, both accounts see and change the same rows');
 
   // --- الميديا: MiniDLNA on the server, browsed and streamed through it ---
   const media = (await him('GET', '/api/media?parent=0')).body;
