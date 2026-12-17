@@ -7,3 +7,5 @@ data/
 android/build/
 android/keys/
 android/app/src/main/java/eg/megahed/home/BuildInfo.java
+# الاسم القديم اللي كان build.sh بيكتبه، ممكن يكون لسه موجود على السيرفر من بناء قديم
+android/app/src/main/java/eg/megahed/home/Build.java

@@ -132,9 +132,36 @@ say "lock: skipped while another build holds it"
 before=$(logsize)
 echo "his own edit" >> "$MH_APP_DIR/file.txt"
 [ "$(run deploy)" = 0 ] || fail "a dirty run should exit 0"
-grep -q "تغييرات محلية" "$XDG_STATE_HOME/megaheds-home/deploy.log" || fail "a dirty tree was not reported"
+grep -q "تعديلات محلية في ملفات متتبعة" "$XDG_STATE_HOME/megaheds-home/deploy.log" || fail "a dirty tree was not reported"
 git -C "$MH_APP_DIR" checkout -q -- file.txt
 say "dirty tree: refused and said so"
+
+# --- ملفات البناء المتولّدة مايوقفش النشر، والتعديل بإيده هو اللي بيوقفه ---------------------------
+# ده اللي كان بيقفل النشر على السيرفر بعد أول بناء APK: build.sh بيكتب Build.java في الشجرة
+mkdir -p "$MH_APP_DIR/android/app/src/main/java/eg/megahed/home"
+echo "// generated" > "$MH_APP_DIR/android/app/src/main/java/eg/megahed/home/Build.java"
+echo "leftover" > "$MH_APP_DIR/some-untracked-file.txt"
+commit_push six
+[ "$(run deploy)" = 0 ] || fail "ملف متولّد وقف النشر: $(cat "$T/out")"
+[ "$(head_sha)" = "$(git -C "$T/other" rev-parse HEAD)" ] || fail "النشر اتخطّى بسبب ملف غير متتبع"
+[ -f "$MH_APP_DIR/android/app/src/main/java/eg/megahed/home/Build.java" ] || fail "الملف المتولّد اتشال"
+rm -f "$MH_APP_DIR/some-untracked-file.txt"
+say "ملفات متولّدة/غير متتبعة: مابتوقفش النشر، والتعديل في ملف متتبع لسه بيوقفه"
+
+# --- لو كوميت جاي فيه ملف بنفس اسم ملف غير متتبع عنده: بيقول كده بوضوح ومش بيعلّمه فاشل ----------
+git -C "$T/other" pull -q --rebase origin main 2>/dev/null || git -C "$T/other" pull -q origin main
+echo "from the repo" > "$T/other/blocked.txt"
+git -C "$T/other" add -A && git -C "$T/other" commit -qm "adds blocked.txt" && git -C "$T/other" push -q origin main
+echo "his own untracked copy" > "$MH_APP_DIR/blocked.txt"
+before=$(head_sha)
+[ "$(run deploy)" != 0 ] || fail "المفروض الدورة تفشل لما الدمج يترفض"
+grep -q "git merge --ff-only رفض" "$XDG_STATE_HOME/megaheds-home/deploy.log" || fail "سبب رفض الدمج مش واضح في اللوج"
+[ ! -f "$XDG_STATE_HOME/megaheds-home/failed-commit" ] || fail "الكوميت اتعلّم فاشل وهو مش فاشل، كان هيتقفل للأبد"
+[ "$(head_sha)" = "$before" ] || fail "HEAD اتحرك رغم رفض الدمج"
+rm -f "$MH_APP_DIR/blocked.txt"
+[ "$(run deploy)" = 0 ] || fail "بعد ما الملف اتشال المفروض ينشر: $(cat "$T/out")"
+[ "$(head_sha)" = "$(git -C "$T/other" rev-parse HEAD)" ] || fail "بعد ما الملف اتشال ماعملش نشر"
+say "دمج مرفوض: بيقول السبب، ومايعلّمش الكوميت فاشل، وبيعدّي أول ما العايق يتشال"
 
 # --- الـ APK بيبني لوحده لما android/ يتغيّر بس ----------------------------------------------------
 ST=$XDG_STATE_HOME/megaheds-home

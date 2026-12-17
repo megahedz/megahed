@@ -93,15 +93,22 @@ if ! flock -n 9; then
   return 0
 fi
 
-cd "$APP_DIR"
-git fetch --quiet origin "$BRANCH"
+cd "$APP_DIR" || { log "مش لاقي مجلد البرنامج: $APP_DIR"; return 1; }
+if ! git fetch --quiet origin "$BRANCH"; then
+  log "فشل: مش عارف أجيب origin/$BRANCH (الشبكة؟) — هجرب تاني في الدورة الجاية"
+  return 1
+fi
 remote=$(git rev-parse "origin/$BRANCH")
 head=$(git rev-parse HEAD)
 [ "$remote" = "$head" ] && return 0               # nothing new: no noise in the log
 [ "$remote" = "$(cat "$FAILED" 2>/dev/null || true)" ] && return 0   # already failed on this one
 
-if [ -n "$(git status --porcelain)" ]; then
-  log "اتخطّى: فيه تغييرات محلية في $APP_DIR - النشر بيقف لحد ما تتشال"
+# الملفات المتولّدة من البناء (زي Build.java اللي build.sh بيكتبه) مش تعديلاته: لو وقفنا عليها
+# النشر هيتقفل للأبد بعد أول بناء APK. فبنبص على الملفات المتتبعة بس — أي تعديل حقيقي بإيده
+# في ملف من ضمن المشروع لسه بيوقف النشر زي الأول، وده اللي بيحميه.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  log "اتخطّى: فيه تعديلات محلية في ملفات متتبعة في $APP_DIR - النشر بيقف لحد ما تتشال"
+  log "التعديلات: $(git status --porcelain --untracked-files=no | head -n 5 | tr '\n' ' ')"
   return 0
 fi
 # the signing keys live on his server only. If a commit ever starts tracking them, stop before
@@ -113,7 +120,11 @@ fi
 
 log "بننشر $(short "$remote") (كان $(short "$head")): $(git log -1 --pretty=%s "$remote")"
 echo "$head" > "$PREV"
-git merge --ff-only "origin/$BRANCH" >/dev/null
+if ! git merge --ff-only "origin/$BRANCH" >/dev/null 2>&1; then
+  git merge --abort >/dev/null 2>&1 || true
+  log "فشل: git merge --ff-only رفض (غالبًا ملف غير متتبع هيتكتب فوقه). الكوميت مش متسجل كفاشل، وهحاول تاني في الدورة الجاية."
+  return 1
+fi
 
 if out=$(docker compose up -d --build 2>&1); then
   if wait_healthy; then
