@@ -583,6 +583,15 @@ html.pfull{overflow:hidden}
 .gv small{font-size:11px;font-weight:600;color:var(--ink2)}
 .gnote{font-size:11.5px;color:var(--ink2);margin-top:8px;line-height:1.5}
 
+/* الميديا ككروت: صورة من جوّه الفولدر، والاسم تحتها. الصور بتتحمّل بس لما تبان على الشاشة */
+.mgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+.mcard{display:block;padding:0;border:0;background:transparent;text-align:center;font:inherit;color:inherit;cursor:pointer}
+.mcover,.mnoimg{width:100%;aspect-ratio:1;border-radius:16px;object-fit:cover;display:block;background:var(--accent-soft)}
+.mnoimg{display:grid;place-items:center;color:var(--accent)}
+.mnoimg svg{width:34px;height:34px}
+.mname{display:block;font-size:13px;margin-top:6px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mcard:active .mcover{opacity:.85}
+
 /* كارت الغسيل: قرار واحد كبير، والسبب تحته، وأرقام الطقس في سطر، وبعده سطرين بيت */
 .card.washcard{margin:0 0 12px}
 .whead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}

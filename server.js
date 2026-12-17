@@ -923,6 +923,34 @@ function errCode(e) {
 // the page never sees MiniDLNA's address: every file plays through this server, so it works over the
 // Tailscale address from outside the house and MiniDLNA keeps its port on the LAN only
 const mediaUrl = (id) => `/api/media/file/${encodeURIComponent(id)}`;
+const thumbUrl = (id) => `/api/media/thumb/${encodeURIComponent(id)}`;
+
+// كوفر لكل فولدر: صورة واحدة من جوّه، مش كل حاجة. النداء الواحد بيدوّر على أول ٨ عناصر بس،
+// والنتيجة بتتحفظ ١٠ دقايق، ففتح الصفحة تاني ما بيرجعش يزنّ على MiniDLNA ولا على اللابتوب.
+const coverCache = new Map();
+const COVER_TTL = 10 * 60e3;
+const COVER_MAX = 500;
+async function coverOf(id) {
+  const hit = coverCache.get(id);
+  if (hit && Date.now() - hit.at < COVER_TTL) return hit.cover;
+  let cover = null;
+  try {
+    const { items } = await dlnaBrowse(id, { count: 8, timeout: 5000 });
+    const img = items.find((i) => !i.is_dir && (i.kind === 'image' || String(i.mime || '').startsWith('image/')));
+    if (img) cover = { id: img.id, title: img.title, small: !!img.thumb };
+  } catch { cover = null; }                     // فولدر مش مقروء: كارت من غير صورة، مفيش خطأ
+  if (coverCache.size > COVER_MAX) coverCache.clear();
+  coverCache.set(id, { cover, at: Date.now() });
+  return cover;
+}
+// بهدوء: ٣ فولدرات في نفس الوقت بالكتير
+async function coversFor(ids) {
+  const out = new Map(); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(3, ids.length) }, async () => {
+    while (i < ids.length) { const k = i++; out.set(ids[k], await coverOf(ids[k])); }
+  }));
+  return out;
+}
 route('GET', '/api/media', {}, async ({ query }) => {
   if (!dlnaConfigured()) return { ok: false, why: 'الميديا مش متظبطة: MINIDLNA_URL فاضي في .env.', parent: '0', total: 0, items: [] };
   // MiniDLNA's own object ids are kept as they are: they can hold $ and spaces, and rewriting them
@@ -930,7 +958,15 @@ route('GET', '/api/media', {}, async ({ query }) => {
   const parent = String(query.parent || '0').trim().slice(0, 200) || '0';
   try {
     const { items, total } = await dlnaBrowse(parent);
-    return { ok: true, parent, total, items: items.map((i) => (i.is_dir ? i : { ...i, url: mediaUrl(i.id) })) };
+    // الفولدرات بتاخد كوفر من جوّاها، والملفات بتاخد لينكات السيرفر بتاعها
+    const dirs = items.filter((i) => i.is_dir);
+    const covers = dirs.length ? await coversFor(dirs.slice(0, 24).map((d) => d.id)) : new Map();
+    return {
+      ok: true, parent, total,
+      items: items.map((i) => (i.is_dir
+        ? { ...i, cover: covers.get(i.id) ? { ...covers.get(i.id), url: thumbUrl(covers.get(i.id).id) } : null }
+        : { ...i, url: mediaUrl(i.id), thumb: i.thumb ? thumbUrl(i.id) : null })),
+    };
   } catch (e) {
     const c = errCode(e);
     const why = e.code === 'DLNA_OFF' ? 'الميديا مش متظبطة على السيرفر.'
@@ -968,6 +1004,28 @@ route('GET', '/api/media/report', {}, async () => {
   };
   await walk('0', 'الميديا', 0);
   return { ok: true, rows, files: rows.reduce((n, r) => n + (r.files || 0), 0), truncated: budget <= 0 };
+});
+
+// كوفر الفولدر: نفس مسار الملف بس بيطلب النسخة الصغيرة لو موجودة، وبيتخزن في الموبايل ساعة
+route('GET', '/api/media/thumb/:id', {}, async ({ params, req, res }) => {
+  const id = decodeURIComponent(params.id);
+  let got;
+  try { got = await dlnaStream(id, { thumb: true, timeout: 15000 }); }
+  catch (e) {
+    if (e.code === 'DLNA_NOFILE') throw new HttpError(404, e.message);
+    if (e.code === 'DLNA_OFF') throw new HttpError(503, 'الميديا مش متظبطة على السيرفر');
+    throw new HttpError(502, e.message || 'مش قادر أجيب الصورة من MiniDLNA');
+  }
+  const up = got.res;
+  const headers = {
+    'Content-Type': up.headers.get('content-type') || got.item.mime || 'image/jpeg',
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  const len = up.headers.get('content-length'); if (len) headers['Content-Length'] = len;
+  res.writeHead(200, headers);
+  if (!up.body) return res.end();
+  Readable.fromWeb(up.body).pipe(res);
 });
 
 // the bytes: streamed, with Range passed through so seeking inside a video works

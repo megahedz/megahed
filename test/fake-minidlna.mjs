@@ -9,14 +9,19 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 const BYTES = Buffer.alloc(1024 * 1024);
 for (let i = 0; i < BYTES.length; i++) BYTES[i] = i % 251;
 
+const TN = Buffer.from('this-is-the-small-thumbnail-jpeg');
+const FULL = Buffer.from('this-is-the-big-original-jpeg');
 const OBJECTS = {
   0: { dir: true, title: 'الميديا' },
   64: { dir: true, title: 'أفلام', parent: '0' },
+  // فولدر صور: العنصر بيعرض نسختين، الأصل وJPEG_TN الصغيرة، زي ما MiniDLNA بيعمل لما بيعمل ثامبنيل
+  300: { dir: true, title: 'صور الرحلات', parent: '0' },
+  301: { title: 'شط البحر.jpg', parent: '300', path: '/MediaItems/301.jpg', mime: 'image/jpeg', size: FULL.length, thumbPath: '/MediaItems/301_tn.jpg', thumbSize: TN.length },
   100: { title: 'حلقة كرتون.mp4', parent: '0', path: '/MediaItems/100.mp4', mime: 'video/mp4', size: BYTES.length, duration: '0:03:21.000' },
   101: { title: 'فيلم قديم.mkv', parent: '0', path: '/MediaItems/101.mkv', mime: 'video/x-matroska', size: 734003200, duration: '1:32:10.000' },
   200: { title: 'أغنية.mp3', parent: '64', path: '/MediaItems/200.mp3', mime: 'audio/mpeg', size: 4194304, duration: '0:04:02.000' },
 };
-const CHILDREN = { 0: ['64', '100', '101'], 64: ['200'] };
+const CHILDREN = { 0: ['64', '300', '100', '101'], 64: ['200'], 300: ['301'] };
 
 export async function fakeMinidlna() {
   let requests = 0;
@@ -27,10 +32,14 @@ export async function fakeMinidlna() {
     const url = new URL(req.url, 'http://x');
 
     // the files themselves
-    const media = Object.entries(OBJECTS).find(([, o]) => o.path && o.path === url.pathname);
+    const media = Object.entries(OBJECTS).find(([, o]) => (o.path && o.path === url.pathname) || (o.thumbPath && o.thumbPath === url.pathname));
     if (media) {
       const [, o] = media;
-      const data = o.path.endsWith('.mp4') ? BYTES : Buffer.from('not really a video');
+      const isTn = o.thumbPath && o.thumbPath === url.pathname;
+      const data = isTn ? TN
+        : o.path.endsWith('.mp4') ? BYTES
+        : o.path.endsWith('.jpg') ? FULL
+        : Buffer.from('not really a video');
       const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
       if (m) {
         const start = m[1] ? Number(m[1]) : 0;
@@ -66,8 +75,10 @@ export async function fakeMinidlna() {
     const origin = 'http://10.255.255.1:8200';
     const one = (id, o) => (o.dir
       ? `<container id="${id}" parentID="${o.parent || '0'}" restricted="1"><dc:title>${esc(o.title)}</dc:title><upnp:class>object.container.storageFolder</upnp:class></container>`
-      : `<item id="${id}" parentID="${o.parent || '0'}" restricted="1"><dc:title>${esc(o.title)}</dc:title><upnp:class>object.item.${o.mime.startsWith('video') ? 'videoItem' : 'audioItem'}</upnp:class>` +
-        `<res protocolInfo="http-get:*:${o.mime}:*" size="${o.size}" duration="${o.duration || ''}">${origin}${o.path}</res></item>`);
+      : `<item id="${id}" parentID="${o.parent || '0'}" restricted="1"><dc:title>${esc(o.title)}</dc:title><upnp:class>object.item.${o.mime.startsWith('video') ? 'videoItem' : o.mime.startsWith('image') ? 'imageItem' : 'audioItem'}</upnp:class>` +
+        `<res protocolInfo="http-get:*:${o.mime}:*" size="${o.size}" duration="${o.duration || ''}">${origin}${o.path}</res>` +
+        (o.thumbPath ? `<res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN" size="${o.thumbSize}">${origin}${o.thumbPath}</res>` : '') +
+        `</item>`);
     const ids = flag === 'BrowseMetadata' ? [objectId] : (CHILDREN[objectId] || []);
     const didl = ids.map((id) => one(id, OBJECTS[id])).join('');
     const xml = `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>` +

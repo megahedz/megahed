@@ -231,13 +231,25 @@ try {
   assert.ok(md.includes('أفلام') && md.includes('حلقة كرتون'), 'the media tab lists what MiniDLNA has');
   assert.ok(md.includes('مش بيتشغل هنا'), 'an mkv is marked as unplayable instead of a dead player');
   await shot(him, '31-media-him');
-  await him.evaluate(() => document.querySelector('[data-open]').click()); await sleep(800);
+  // الفولدرات بقت كروت، والكارت اللي جواه صورة بياخد كوفر منها، من النسخة الصغيرة لو موجودة
+  const cards = await him.evaluate(() => [...document.querySelectorAll('.mcard')].map((c) => ({
+    title: c.dataset.title, img: c.querySelector('img') ? c.querySelector('img').getAttribute('src') : null,
+  })));
+  assert.ok(cards.length >= 2, 'الفولدرات ظهرت ككروت: ' + JSON.stringify(cards));
+  const withPic = cards.find((c) => c.title === 'صور الرحلات');
+  assert.ok(withPic && withPic.img && withPic.img.startsWith('/api/media/thumb/'), 'كارت الفولدر اللي فيه صور بياخد كوفر: ' + JSON.stringify(withPic));
+  const coverBytes = await him.evaluate(async (u) => (await (await fetch(u)).text()), withPic.img);
+  assert.equal(coverBytes, 'this-is-the-small-thumbnail-jpeg', 'الكوفر بياخد النسخة الصغيرة (JPEG_TN) مش الأصل');
+  const noPic = cards.find((c) => c.title === 'أفلام');
+  assert.ok(noPic && !noPic.img, 'وفولدر مفيهوش صور بيبقى كارت من غير صورة');
+  // والملفات نفسها لسه بتفتح عادي زي الأول
+  await him.evaluate(() => document.querySelector('[data-open="64"]').click()); await sleep(800);
   assert.ok((await text(him)).includes('أغنية'), 'tapping a folder shows what is inside');
   await him.evaluate(() => document.querySelector('[data-play]').click()); await sleep(900);
   assert.ok(await him.evaluate(() => !document.getElementById('sheetwrap').hidden && !!document.querySelector('.player audio, .player video')), 'a playable file opens in the player');
   await shot(him, '31b-media-player', false);
   await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(500);
-  console.log('ok media: folders, files, the player, and an honest word about an mkv');
+  console.log('ok media: folders as cards with a real cover, the small thumbnail, files, and the player');
 
 
   // الضغط على الإشعار بيفتح الشاشة اللي هو عنها، مش آخر شاشة كانت مفتوحة
