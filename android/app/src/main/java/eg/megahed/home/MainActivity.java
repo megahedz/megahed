@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private static final int LIGHT_TOP = 0xFFFBFDFF, LIGHT_PAGE = 0xFFEFF5FC;
     private static final int DARK_TOP = 0xFF04080D, DARK_PAGE = 0xFF000000;
     private boolean dark;
+    private boolean authRetried = false;    // one silent retry with the device token per launch
     private boolean fullscreen = false;    // a video or a photo is filling the screen
     private long lastBack = 0;             // the second press of back that closes the app
 
@@ -114,7 +115,12 @@ public class MainActivity extends Activity {
             }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse res) {
                 if (req == null || !req.isForMainFrame()) return;
-                say("HTTP " + res.getStatusCode() + " " + req.getUrl());
+                int code = res.getStatusCode();
+                say("HTTP " + code + " " + req.getUrl());
+                // the server answers a refused request with a line of JSON, and that is not a screen:
+                // the app asks again with the phone's own token, and if that is refused too it says so
+                // in Arabic instead of showing the server's words
+                if (code == 401 || code == 403) relogin(code);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -256,6 +262,30 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * The session is gone or was refused. The phone's own token is the thing that gets it back, so it
+     * is handed over once more; if the server refuses that too, the screen says so in plain Arabic.
+     */
+    private void relogin(int code) {
+        final String token = Prefs.of(this).getString("token", "");
+        if (!token.isEmpty() && !authRetried) {
+            authRetried = true;
+            say("session refused (" + code + "): asking again with the device token");
+            runOnUiThread(() -> {
+                loaded = false;
+                try { web.postUrl(base + "/auth/device", ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                catch (Throwable t) { say("postUrl threw: " + t); }
+            });
+            return;
+        }
+        runOnUiThread(() -> {
+            web.setVisibility(View.INVISIBLE);
+            status.setVisibility(View.VISIBLE);
+            status.setText("الجلسة انتهت على الجهاز ده.\nاقفل التطبيق وافتحه تاني، أو سجّل دخول من جديد.\n(shell " + BuildInfo.ID + " · " + code + ")");
+            status.setOnClickListener((v) -> { authRetried = false; open(base + "/"); });
+        });
+    }
+
+    /**
      * A load that failed is not the end: the next address in the list is tried, so a phone whose
      * Tailscale name does not resolve still reaches the app over the network it can reach.
      */
@@ -282,6 +312,7 @@ public class MainActivity extends Activity {
         Prefs.of(this).edit().putString("base", base).apply();
         tried = url;
         loaded = false;
+        authRetried = false;
         try { startPath = new java.net.URL(url).getPath() + (new java.net.URL(url).getQuery() == null ? "" : "?" + new java.net.URL(url).getQuery()); } catch (Exception ignored) { startPath = "/"; }
         if (fallbacks.isEmpty()) fallbacks.addAll(Shell.after(base));
         status.setText("بيفتح… " + BuildInfo.ID);

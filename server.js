@@ -1280,7 +1280,9 @@ const server = http.createServer(async (req, res) => {
     if (!r) throw new HttpError(404, 'مش موجود');
     const ctype = (req.headers['content-type'] || '').split(';')[0];
     if (req.method !== 'GET' && !r.x.opts.raw && ctype !== 'application/json' && ctype !== 'application/x-www-form-urlencoded') throw bad('نوع الطلب غلط');
-    if (req.method !== 'GET' && !originOk(req)) throw new HttpError(403, 'ممنوع');
+    // /auth/device is a navigation POST from the phone shell, which carries no page origin (and the
+    // device token itself is the credential), so the CSRF origin check does not apply to it
+    if (req.method !== 'GET' && url.pathname !== '/auth/device' && !originOk(req)) throw new HttpError(403, 'ممنوع');
     let body = {}; if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       const limit = r.x.opts.maxBytes || 50e3;
       const chunks = []; let size = 0;
