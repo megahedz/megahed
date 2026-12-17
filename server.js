@@ -9,11 +9,10 @@ import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
 import { prayerDay } from './lib/solar.js';
 import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js';
-import { RULES as TAX_RULES, occurrences as taxOccurrences, daysBetween, dueLine } from './lib/tax.js';
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, taxPayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload } from './lib/notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -312,7 +311,6 @@ route('GET', '/api/today', {}, async ({ user }) => {
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null };
   if (user.role === 'owner') {
-    // الالتزامات الضريبية بقت في شاشتها لوحدها (#/tax)؛ الرئيسية ما بتحملهاش خلاص
     const sal = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM salaries WHERE user_id=$1 AND month=$2', user.id, month);
     const sp = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM expenses WHERE user_id=$1 AND substr(date::text,1,7)=$2', user.id, month);
     out.money = { balance_total: fromP(accs.filter((a) => a.kind !== 'card').reduce((s, a) => s + num(a.balance), 0)), card_owed: fromP(accs.filter((a) => a.kind === 'card').reduce((s, a) => s + num(a.balance), 0)),
@@ -559,6 +557,8 @@ async function liveData() {
       text: hasValue ? row.body.text || '' : '',
       items: hasValue ? row.body.items || null : null,
       feed: hasValue ? row.body.feed || null : null,
+      // أرقام إضافية زي جرامات الدهب: بتتبعت زي ما اتسحبت، من غير أي حساب في المتصفح
+      extra: hasValue ? Object.fromEntries(Object.entries(row.body).filter(([k]) => !['items', 'feed', 'text', 'unit', 'value'].includes(k))) : null,
       at: hasValue ? row.at : null,
       age_minutes: age,
       stale: age == null || age > LIVE_STALE_MIN,
@@ -577,44 +577,6 @@ route('GET', '/api/live', {}, async ({ user }) => {
   // أول ما البرنامج يقوم أو لو الشريط فاضي: سحب في الخلفية، والرد باللي موجود دلوقتي
   if (!LIVE_OFF && data.items.some((i) => i.stale)) liveRefresh().catch((e) => console.error('live refresh failed:', e.message));
   return data;
-});
-
-// ---------- الالتزامات الضريبية: قواعد lib/tax.js، وإعداداته هو لكل التزام ----------
-// شغله: ضريبة القيمة المضافة، المرتبات، الخصم والإضافة، والتسوية والإقرار السنوي. التواريخ
-// قانونية وعليها مصدرها، واللي بيتبدّل هو التنبيه قبلها بكام يوم، أو إقفال التزام مش عليه.
-async function taxData(user, today = cairo()) {
-  const prefs = new Map((await all('SELECT key, enabled, lead FROM tax_prefs WHERE user_id=$1', user.id)).map((r) => [r.key, r]));
-  const done = new Set((await all(`SELECT key, to_char(due,'YYYY-MM-DD') AS due FROM tax_done WHERE user_id=$1`, user.id)).map((d) => `${d.key}|${d.due}`));
-  const items = taxOccurrences(shiftDate(today, -21), shiftDate(today, 120)).map((o) => {
-    const p = prefs.get(o.key) || {};
-    const lead = p.lead ?? o.lead;
-    return { ...o, lead, enabled: p.enabled ?? true, days: daysBetween(today, o.due), due_line: dueLine(daysBetween(today, o.due)), done: done.has(`${o.key}|${o.due}`) };
-  });
-  const rules = TAX_RULES.map((r) => {
-    const p = prefs.get(r.key) || {};
-    return { key: r.key, title: r.title, short: r.short, every: r.every, basis: r.basis, sources: r.sources, lead: p.lead ?? r.lead, enabled: p.enabled ?? true };
-  });
-  return { today, items, rules };
-}
-route('GET', '/api/tax', { owner: true }, async ({ user }) => taxData(user));
-route('PATCH', '/api/tax/rules/:key', { owner: true }, async ({ user, params, body }) => {
-  if (!TAX_RULES.some((r) => r.key === params.key)) throw bad('التزام مش معروف');
-  const cur = await one('SELECT * FROM tax_prefs WHERE user_id=$1 AND key=$2', user.id, params.key);
-  const enabled = 'enabled' in body ? body.enabled === true : (cur ? cur.enabled : true);
-  let lead = 'lead' in body ? Math.trunc(Number(body.lead)) : (cur ? cur.lead : TAX_RULES.find((r) => r.key === params.key).lead);
-  if (!Number.isFinite(lead) || lead < 0 || lead > 90) throw bad('التنبيه قبلها بكام يوم؟ من ٠ لـ ٩٠');
-  await q(`INSERT INTO tax_prefs (user_id,key,enabled,lead) VALUES ($1,$2,$3,$4)
-           ON CONFLICT (user_id,key) DO UPDATE SET enabled=excluded.enabled, lead=excluded.lead`, user.id, params.key, enabled, lead);
-  return { ok: true, enabled, lead };
-});
-// خلصت الالتزام ده لده الشهر: بيتقفل في القايمة ومايتكررش تنبيهه
-route('POST', '/api/tax/done', { owner: true }, async ({ user, body }) => {
-  const key = String(body.key || '');
-  if (!TAX_RULES.some((r) => r.key === key)) throw bad('التزام مش معروف');
-  const due = okDate(body.due) ? body.due : null; if (!due) throw bad('الميعاد مش مظبوط');
-  if (body.done === false) { await q('DELETE FROM tax_done WHERE user_id=$1 AND key=$2 AND due=$3', user.id, key, due); return { ok: true, done: false }; }
-  await q('INSERT INTO tax_done (user_id,key,due) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', user.id, key, due);
-  return { ok: true, done: true };
 });
 
 route('GET', '/api/adhkar', {}, ({ query }) => {
@@ -1118,15 +1080,6 @@ async function dueFor(user, ctx = {}) {
       const target = hhmmMin(times[key]) - pr.lead;
       if (nowMin < target || nowMin >= target + PRAYER_GRACE_MIN) continue;
       items.push({ key: 'prayer:' + key, day, ...prayerPayload(name, times[key]) });
-    }
-  }
-  // a tax deadline announces itself at his own lead time, and again on the day
-  if (user.role === 'owner') {
-    const tax = await taxData(user, day);
-    for (const it of tax.items) {
-      if (!it.enabled || it.done) continue;
-      if (it.days !== it.lead && it.days !== 0) continue;
-      items.push({ key: `tax:${it.key}:${it.due}`, day, ...taxPayload(it.title, it.due, it.days) });
     }
   }
   return items;

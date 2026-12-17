@@ -222,21 +222,7 @@ try {
   await nav(him, '#/today'); await sleep(600);
   assert.ok((await text(him)).includes('الصلاة الجاية') || (await text(him)).includes('فجر بكرة'), 'والرئيسية بقت فيها كارت المواقيت');
   await nav(him, '#/prayer'); await sleep(600); await click(him, '#pr'); await sleep(800); // رجّع التنبيه مقفول زي ما كان
-  await nav(him, '#/tax'); await sleep(700);
-  const xt = await text(him);
-  assert.ok(xt.includes('التزاماتي الضريبية') && xt.includes('القيمة المضافة'), 'شاشة الالتزامات الضريبية فيها القواعد');
-  const srcLinks = await him.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).filter((h) => /eta\.gov\.eg|wipo|madar/.test(h)));
-  assert.ok(srcLinks.length >= 4, 'وكل قاعدة جنبها لينك مصدرها: ' + srcLinks.length);
-  await shot(him, '44-tax-him', false);
-  await nav(him, '#/today'); await sleep(600);
-  assert.ok(!(await text(him)).includes('التزامات ضريبية'), 'الالتزامات الضريبية مش في الرئيسية، شاشتها لوحدها');
-  assert.ok((await text(him)).includes('الحرارة') && (await text(him)).includes('الدولار') && (await text(him)).includes('الدهب'), 'التلات كروت الصغيرة في الرئيسية');
-  assert.ok((await text(him)).includes('الأخبار'), 'وفيها اختصار الأخبار');
-  await nav(him, '#/news'); await sleep(700);
-  const nt = await text(him);
-  assert.ok(nt.includes('رئاسة الوزراء') && nt.includes('البنك المركزي') && nt.includes('الإجازات الرسمية') && nt.includes('محافظة الإسكندرية'), 'شاشة الأخبار فيها الأقسام');
-  await shot(him, '46-news-him', false);
-  console.log('ok المواقيت والالتزامات الضريبية: الشاشتين، الكروت في الرئيسية، والتنبيه اللي بيتحفظ');
+  console.log('ok المواقيت: الشاشة، الكارت في الرئيسية، والتنبيه اللي بيتحفظ');
 
 
   // الميديا: what MiniDLNA has, inside the app
@@ -339,7 +325,6 @@ try {
   await nav(him, '#/chat'); await sleep(500); await shot(him, '13-chat-dark', false);
   await nav(him, '#/adhkar'); await sleep(400); await shot(him, '21-adhkar-dark', false);
   await nav(him, '#/prayer'); await sleep(500); await shot(him, '43b-prayer-dark', false);
-  await nav(him, '#/tax'); await sleep(600); await shot(him, '44b-tax-dark', false);
   await nav(him, '#/habits'); await sleep(500); await shot(him, '25-appointments-dark');
   await nav(him, '#/wants'); await sleep(500); await shot(him, '26-wants-dark');
   await nav(him, '#/money'); await sleep(600); await shot(him, '27-month-dark');

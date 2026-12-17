@@ -74,16 +74,16 @@ const ICON = {
   today: pi('house'), habits: pi('calendar-dots'), wants: pi('bag-simple'), money: pi('wallet'),
   media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
   account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
-  prayer: pi('mosque'), tax: pi('receipt'), news: pi('newspaper'),
+  prayer: pi('mosque'), news: pi('newspaper'),
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 const MENU_SCREENS = [
   ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
-  ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['tax', 'التزاماتي الضريبية'], ['media', 'الميديا'], ['adhkar', 'الأذكار'],
+  ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['adhkar', 'الأذكار'],
   ['chat', 'الشات'], ['account', 'الحساب'],
 ];
 function shell(active, inner, { wide } = {}) {
-  const screens = MENU_SCREENS.filter(([k]) => (k !== 'money' && k !== 'tax') || state.me.role === 'owner');
+  const screens = MENU_SCREENS.filter(([k]) => k !== 'money' || state.me.role === 'owner');
   // الرئيسية sits in the middle of the bar, and the bar keeps five slots for both of them, because a
   // lifted middle tab only looks right with two either side. The chat is its own floating button.
   const tabs = [['media', 'الميديا'], ['habits', 'المواعيد'], ['today', 'الرئيسية'], ['wants', 'الاحتياجات'],
@@ -206,7 +206,9 @@ async function todayView() {
   const read = (() => { try { return JSON.parse(localStorage.getItem(dkey) || '{}'); } catch { return {}; } })();
   shell('today', `
   <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${esc(hb.day_name)} ${monthName(t.month)}</div>
-  <div class="minis">${miniCard('mini-weather', 'الحرارة')}${miniCard('mini-fx', 'الدولار')}${miniCard('mini-gold', 'الدهب')}</div>
+  <div class="minis two">${miniCard('mini-weather', 'الحرارة')}${miniCard('mini-fx', 'الدولار')}</div>
+  <section class="card goldcard" id="goldcard"><div class="ghead"><b>الدهب</b><span class="mage">بيجيب…</span></div>
+    <div class="ggrid" id="goldgrid"></div></section>
   <section class="card" id="mininews"><div class="nhead"><b>الأخبار</b></div><div class="msub">بيجيب…</div></section>
   <section class="card"><h2>مواعيد النهارده</h2>
     ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
@@ -664,13 +666,36 @@ function fillMini(id, i) {
 }
 function liveCards(d) {
   const by = Object.fromEntries(((d && d.items) || []).map((i) => [i.key, i]));
-  fillMini('mini-weather', by.weather); fillMini('mini-fx', by.fx); fillMini('mini-gold', by.gold);
+  fillMini('mini-weather', by.weather); fillMini('mini-fx', by.fx);
+  fillGold(by.gold);
   const news = document.getElementById('mininews');
   if (!news) return;
   const top = d && d.top_news;
   news.innerHTML = `<div class="nhead"><b>الأخبار</b><a class="link" href="#/news" style="font-size:13px">كل الأخبار ›</a></div>
     ${top ? `<a class="ntop" href="#/news">${esc(top.title)}</a><div class="mage">${esc(top.section)} · ${esc(top.publisher)} · ${esc(sincePublished(top.published))}</div>`
       : '<div class="msub">مفيش أخبار متاحة دلوقتي</div>'}`;
+}
+// الدهب: كارت كامل، الأونصة بالدولار وبعدها الجرامات والجنيه، كلهم من نفس الأونصة
+function fillGold(g) {
+  const box = document.getElementById('goldcard');
+  if (!box) return;
+  const grid = document.getElementById('goldgrid');
+  const head = box.querySelector('.ghead .mage');
+  if (!g || !g.ok || !g.extra) {
+    grid.innerHTML = '<div class="gempty">مش متاح دلوقتي</div>';
+    head.textContent = g ? g.source : '';
+    return;
+  }
+  const x = g.extra;
+  const row = (label, value, unit) => `<div class="grow"><span class="gl">${label}</span><span class="gv">${nf.format(value)} <small>${unit}</small></span></div>`;
+  grid.innerHTML = `
+    ${x.ounce_usd ? row('الأونصة عالميًا', x.ounce_usd, '$') : ''}
+    ${row('جرام 24', x.gram24, 'ج')}
+    ${row('جرام 21', x.gram21, 'ج')}
+    ${row('جرام 18', x.gram18, 'ج')}
+    ${row('الجنيه الذهب (٨ جرام عيار 21)', x.pound, 'ج')}
+    <div class="gnote">محسوبة من سعر الأونصة العالمية بالجنيه، مش سعر الصاغة في مصر.</div>`;
+  head.textContent = `${g.stale ? 'آخر تحديث ' : ''}${liveAge(g.age_minutes)}`;
 }
 async function loadLive() {
   try { liveCards(await api('GET', '/api/live')); } catch { liveCards(null); }
@@ -691,79 +716,6 @@ async function newsView() {
   <div class="sub" style="margin:2px 2px 10px">بيتحدث كل ساعة على السيرفر، وكل خبر مكتوب تحته مصدره ووقت نشره.</div>
   ${d.sections.map(sec).join('')}
   <div class="sub" style="text-align:center;margin:4px 0 22px">المصدر: جوجل نيوز (آر إس إس)، من غير مفتاح ولا حساب.</div>`);
-}
-
-// ---------- التزاماتي الضريبية: كارت في الرئيسية لما يكون فيه حاجة قريبة، وشاشة كاملة ----------
-// الكارت بيظهر بس لما فيه التزام جاي في خلال ٣ أسابيع أو حاجة فاتت ولسه، عشان الرئيسية ما تبقاش زحمة
-const taxLine = (i) => `<div class="row" style="border:0;padding:4px 0"><div><div class="t">${esc(i.short)}</div><div class="m">${esc(i.period)} · ${esc(i.due)}</div></div>
-  <span class="due ${i.days < 0 ? 'past' : i.days <= 3 ? 'soon' : i.days <= 7 ? 'near' : ''}">${esc(i.due_line)}</span></div>`;
-function taxCard(t) {
-  if (!t.tax) return '';
-  const soon = (t.tax.soon || []).filter((i) => i.days <= 21);
-  const late = t.tax.overdue || [];
-  if (!soon.length && !late.length) return '';
-  return `<section class="card"><h2>التزامات ضريبية</h2>
-    ${late.map(taxLine).join('')}${soon.map(taxLine).join('')}
-    <a class="link" href="#/tax" style="display:inline-block;margin-top:10px;padding-inline:0">التقويم كله ›</a>
-  </section>`;
-}
-async function taxView() {
-  const d = await api('GET', '/api/tax');
-  const next = d.items.find((i) => !i.done && i.days >= 0) || null;
-  const late = d.items.filter((i) => !i.done && i.days < 0);
-  const later = d.items.filter((i) => !i.done && i.days > 60);
-  const upcoming = d.items.filter((i) => !i.done && i.days >= 0 && i.days <= 60 && (!next || i !== next));
-  const done = d.items.filter((i) => i.done);
-  // الشهور كعنوان، والبند تحته: قايمة واحدة طويلة بتتقرا بسرعة
-  const byMonth = {};
-  for (const i of upcoming) (byMonth[i.due.slice(0, 7)] ||= []).push(i);
-  const row = (i) => `<div class="taxrow ${i.done ? 'gone' : ''}">
-    <div class="row" style="border:0;padding:0">
-      <div><div class="t">${esc(i.title)}</div><div class="m">${esc(i.period)} · ${esc(i.due)}</div></div>
-      <div style="display:flex;align-items:center;gap:10px"><span class="due ${i.days < 0 ? 'past' : i.days <= 3 ? 'soon' : i.days <= 7 ? 'near' : ''}">${esc(i.done ? 'خلص' : i.due_line)}</span>
-      <button class="link" data-done="${esc(i.key)}" data-due="${esc(i.due)}" data-state="${i.done ? '0' : '1'}">${i.done ? 'رجّع' : 'خلصت'}</button></div>
-    </div>
-  </div>`;
-  shell('tax', `
-  <div class="mnav"><a class="link" href="#/today" style="font-size:14px">‹ الرئيسية</a><b>التزاماتي الضريبية</b><span style="width:52px"></span></div>
-  ${next ? `<section class="card"><h2>أقرب ميعاد</h2>
-    <div class="pnext"><span class="who" style="font-size:20px">${esc(next.title)}</span></div>
-    <div class="sub" style="margin-top:4px">${esc(next.period)} · ${esc(next.due)} · <b class="due ${next.days <= 3 ? 'soon' : next.days <= 7 ? 'near' : ''}">${esc(next.due_line)}</b></div>
-    <div class="taxsrc">${esc(next.basis)} · <a href="${esc(next.sources[0].url)}" target="_blank" rel="noreferrer">${esc(next.sources[0].title)}</a></div>
-    <button class="btn alt sm" data-done="${esc(next.key)}" data-due="${esc(next.due)}" data-state="1" style="margin-top:10px">خلصته</button>
-  </section>` : ''}
-  ${late.length ? `<section class="card"><h2>فات ولسه</h2>${late.map(row).join('')}</section>` : ''}
-  <section class="card"><h2>اللي جاي</h2>
-    ${Object.keys(byMonth).length ? Object.entries(byMonth).map(([m, list]) => `<div class="mgroup"><div class="mgh">${monthName(m)}</div>${list.map(row).join('')}</div>`).join('')
-      : '<div class="empty">مفيش استحقاقات تانية في الفترة الجاية</div>'}
-    ${later.length ? `<div class="sub" style="margin-top:12px">وفيه ${nf.format(later.length)} استحقاق بعد كده، آخرهم ${esc(later[later.length - 1].title)} في ${esc(later[later.length - 1].due)}.</div>` : ''}
-  </section>
-  ${done.length ? `<section class="card"><h2>خلصت</h2>${done.slice(0, 8).map(row).join('')}</section>` : ''}
-  <section class="card"><h2>إعدادات التنبيه</h2>
-    <div class="sub">لكل التزام: تقفله ولا تفتحه، وقبله بكام يوم. البرنامج بيفكّرك بس، مابيقدّمش إقرار ولا بيسدد حاجة.</div>
-    ${d.rules.map((r) => `<div class="taxrow">
-      <label class="switch"><span class="lbl">${esc(r.short)}</span><input type="checkbox" data-on="${esc(r.key)}" ${r.enabled ? 'checked' : ''}></label>
-      <div class="sub">${esc(r.basis)}</div>
-      <div class="leads"><span class="lbl">قبلها بـ</span><select data-lead="${esc(r.key)}">${[0, 1, 3, 5, 7, 10, 14, 21, 30].map((n) => `<option value="${n}" ${Number(r.lead) === n ? 'selected' : ''}>${n === 0 ? 'يوم الميعاد' : n + ' يوم'}</option>`).join('')}</select></div>
-      <div class="taxsrc">${r.sources.map((s, i) => `${i ? ' · ' : ''}<a href="${esc(s.url)}" target="_blank" rel="noreferrer">${esc(s.title)}</a>`).join('')}</div>
-    </div>`).join('')}
-  </section>
-  <section class="card"><h2>قبل ما تعتمد عليه</h2>
-    <div class="sub">التواريخ دي مواعيد قانونية من مصلحة الضرائب ونصوص القانون، وكل واحدة جنبها مصدرها. شركتك ممكن بتقدّم قبلها بمدة (مراجعة، توقيع، بوابة)، فظبّط التنبيه على اللي يريحك.</div>
-  </section>`);
-  $app.querySelectorAll('[data-done]').forEach((b) => {
-    b.onclick = () => act(async () => {
-      await api('POST', '/api/tax/done', { key: b.dataset.done, due: b.dataset.due, done: b.dataset.state === '1' });
-      toast(b.dataset.state === '1' ? 'اتقفل' : 'رجع');
-      render();
-    });
-  });
-  $app.querySelectorAll('[data-on]').forEach((c) => {
-    c.onchange = () => act(async () => { await api('PATCH', `/api/tax/rules/${c.dataset.on}`, { enabled: c.checked }); render(); });
-  });
-  $app.querySelectorAll('[data-lead]').forEach((sel) => {
-    sel.onchange = () => act(async () => { await api('PATCH', `/api/tax/rules/${sel.dataset.lead}`, { lead: Number(sel.value) }); toast('اتحفظ'); render(); });
-  });
 }
 
 // ---------- مواقيت الصلاة: الخمس صلوات والشروق، والتنبيه اختياري ----------
@@ -947,8 +899,8 @@ async function render() {
     if (!state.me) { try { state.me = await api('GET', '/api/me'); } catch { state.me = null; } }
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
-    if ((name === 'money' || name === 'tax') && state.me.role !== 'owner') return go('#/today');
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, tax: taxView, news: newsView }[name] || todayView)();
+    if (name === 'money' && state.me.role !== 'owner') return go('#/today');
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, news: newsView }[name] || todayView)();
     handTokenToShell();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }

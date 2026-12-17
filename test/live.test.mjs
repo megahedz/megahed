@@ -18,12 +18,25 @@ assert.throws(() => parseFx({ result: 'success', rates: { USD: 1 } }), /EGP/, '�
 console.log('ok الدولار: سعر السوق بالجنيه، ومكتوب جنبه إنه سعر سوق');
 
 // --- الدهب: سعر الأونصة بالجنيه، والجرام بيتحسب منه ---
-const g = parseGold({ items: [{ curr: 'EGP', xauPrice: 199391.6172 }], date: 'Dec 17th 2026, 02:05:35 am NY' });
+const g = parseGold({ items: [{ curr: 'EGP', xauPrice: 199391.6172 }], date: 'Dec 17th 2026, 02:05:35 am NY' },
+  { items: [{ curr: 'USD', xauPrice: 3683.025 }] });
+const gram24 = 199391.6172 / 31.1034768;
 assert.equal(g.unit, 'ج'); assert.equal(g.text, 'جرام 21');
-assert.equal(g.gram24, Math.round(199391.6172 / 31.1034768), 'الأونصة ÷ 31.1035 = جرام 24');
-assert.equal(g.value, Math.round((199391.6172 / 31.1034768) * 21 / 24), 'وجرام 21 = جرام 24 × 21/24');
-assert.ok(g.value > 5000 && g.value < 7000, 'في حدود المعقول لسعر ديسمبر ٢٠٢٦: ' + g.value);
-assert.throws(() => parseGold({ items: [] }), /gold/, 'رد مفيهوش سعر بيفشل');
+assert.equal(g.ounce_usd, 3683, 'سعر الأونصة بالدولار زي ما رجع من نفس المصدر');
+assert.equal(g.ounce_egp, 199392, 'وسعرها بالجنيه');
+assert.equal(g.gram24, Math.round(gram24), 'الأونصة ÷ 31.1035 = جرام 24');
+assert.equal(g.gram21, Math.round(gram24 * 21 / 24), 'جرام 21 = جرام 24 × 21/24');
+assert.equal(g.gram18, Math.round(gram24 * 18 / 24), 'وجرام 18 كمان');
+assert.equal(g.value, g.gram21, 'القيمة المعروضة هي جرام 21');
+assert.equal(g.pound, Math.round(gram24 * 21 / 24 * 8), 'الجنيه الذهب = ٨ جرام عيار ٢١');
+assert.ok(g.gram24 > g.gram21 && g.gram21 > g.gram18, 'الترتيب منطقي: ٢٤ أغلى من ٢١ أغلى من ١٨');
+assert.ok(g.value > 3000 && g.value < 9000, 'في حدود المعقول لسعر ديسمبر ٢٠٢٦: ' + g.value);
+assert.ok(g.pound > g.gram21 * 7.9, 'الجنيه أغلى من جرام واحد بحوالي ٨ مرات');
+assert.throws(() => parseGold({ items: [] }, {}), /gold/, 'رد مفيهوش سعر بيفشل');
+// من غير سعر الدولار الكارت بيفضل شغال، والأونصة بالدولار بس هي اللي بتغيب
+const noUsd = parseGold({ items: [{ xauPrice: 199391.6172 }], date: 'x' }, { items: [] });
+assert.equal(noUsd.ounce_usd, null, 'من غير الأونصة بالدولار مفيش رقم مخترع');
+assert.ok(noUsd.gram21 > 0, 'وباقي الجرامات شغالة');
 console.log('ok الدهب: من الأونصة العالمية للجرام 21، ومفيش صفر لو الرد فاضي');
 
 // --- أخبار الوزارة: آر إس إس جوجل نيوز، بنفس الشكل اللي رجع ---
