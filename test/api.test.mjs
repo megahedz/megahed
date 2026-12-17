@@ -120,6 +120,33 @@ try {
   const nurseryRow = hb2.all_schedules.find((x) => x.title.includes('حضانة'));
   assert.equal(nurseryRow.start, '08:00'); assert.equal(nurseryRow.end, '13:30'); ok('phase 2 seeds the nursery, the training, his wird at 19:00 and hers at 08:00');
 
+  // --- «اسقي الزرع»: تذكير كل ٥ أيام، بيتحط لوحده مرة واحدة، ومش بيتكرر ولا بيتكتب فوقه ---
+  const plants = hb2.routines.filter((r) => r.title === 'اسقي الزرع');
+  assert.equal(plants.length, 1, 'الزرع بيتحط لوحده مرة واحدة بس');
+  assert.equal(plants[0].every_days, 5, 'كل ٥ أيام مش كل أسبوع');
+  assert.equal(plants[0].at, '14:00', 'الساعة ٢ بعد الضهر');
+  assert.equal(plants[0].today, true, 'وبدا من النهارده');
+  await him('GET', '/api/today'); await him('GET', '/api/habits');
+  assert.equal((await him('GET', '/api/habits')).body.routines.filter((r) => r.title === 'اسقي الزرع').length, 1, 'وفتح البرنامج تاني مش بيعمل نسخة تانية');
+  // تذكير تاني بدأ من يوم وكل ٥ أيام: النهارده مش دوره، ولو عدّى ٥ أيام بييجي
+  const rdb = new pg.Client({ connectionString: db.url, ssl: false }); await rdb.connect();
+  const odd = (await rdb.query(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,every_days,every_from)
+    SELECT household_id, id, 'other', 'كل ٥ من امبارح', '', '{}'::text[], '08:00', 5, current_date - 1 FROM users WHERE id=$1 RETURNING id`, [himId])).rows[0].id;
+  const oddRow = (await him('GET', '/api/habits')).body.routines.find((r) => r.id === odd);
+  assert.equal(oddRow.today, false, 'لسه فاضل ٤ أيام على دوره');
+  await rdb.query('UPDATE routines SET every_from = current_date - 5 WHERE id=$1', [odd]);
+  const oddRow2 = (await him('GET', '/api/habits')).body.routines.find((r) => r.id === odd);
+  assert.equal(oddRow2.today, true, 'وبعد ٥ أيام بالظبط بيرجع');
+  // ومن الفورم: كل كام يوم بدل أيام الأسبوع
+  const every3 = (await him('POST', '/api/routines', { title: 'تغيير الملاية', kind: 'other', every_days: 3, at: '07:30' })).body.id;
+  const e3 = (await him('GET', '/api/habits')).body.routines.find((r) => r.id === every3);
+  assert.equal(e3.every_days, 3); assert.deepEqual(e3.days, [], 'مفيش أيام أسبوع مع «كل كام يوم»'); assert.equal(e3.today, true);
+  await him('PATCH', `/api/routines/${every3}`, { every_days: null, days: ['sat'] });
+  const e3b = (await him('GET', '/api/habits')).body.routines.find((r) => r.id === every3);
+  assert.equal(e3b.every_days, null, 'وينفع ترجعه لأيام الأسبوع تاني'); assert.deepEqual(e3b.days, ['sat']);
+  await rdb.query('DELETE FROM routines WHERE id = ANY($1::int[])', [[odd, every3]]); await rdb.end();
+  ok('«اسقي الزرع» كل ٥ أيام: بيتحط مرة واحدة، والعدّ بيتحسب من يوم بدايته، وينفع يتغيّر لأيام أسبوع');
+
   assert.ok(!JSON.stringify(hb2.routines).includes('الدوا اليومي'), 'her private items never reach his habits list');
   assert.ok(!JSON.stringify((await him('GET', '/api/today')).body).includes('الدوا اليومي'), 'nor his Today');
   assert.ok(!JSON.stringify((await him('GET', '/api/habits')).body).includes('حفظك'), 'nor her memorisation');
@@ -380,6 +407,10 @@ try {
   assert.ok(Array.isArray(due) && due.length > 0, 'something is due at this hour');
   assert.ok(due.some((i) => i.key === 'appt:' + fresh && i.url === '/#/habits'), 'an appointment five minutes ago is due, and opens المواعيد');
   assert.ok(!due.some((i) => i.key === 'appt:' + stale), 'one from three hours ago is not replayed');
+  const every5 = (await him('POST', '/api/routines', { title: 'تذكير كل ٥', kind: 'other', every_days: 5, at: cairoBack(5) })).body.id;
+  const dueNow = (await (await fetch(base + '/api/reminders/due', { headers: { Authorization: 'Bearer ' + tok } })).json()).items;
+  assert.ok(dueNow.some((i) => i.key === 'routine:' + every5), 'تذكير «كل ٥ أيام» بيوصل في وقته زي أي تذكير تاني');
+  await him('DELETE', `/api/routines/${every5}`);
   for (const i of due) {
     assert.ok(/^[a-z]+:/.test(i.key) && i.title && i.body, 'every item carries its key, title and body');
     assert.ok(/^\/#\/[a-z]+/.test(i.url), 'and a screen to open: ' + i.url);
@@ -419,7 +450,9 @@ try {
   const put = (ok, body) => liveDb.query(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ('weather', $1::jsonb, now() - interval '130 minutes', $2, $3)
     ON CONFLICT (key) DO UPDATE SET body=COALESCE(excluded.body, live_cache.body), ok=excluded.ok, error=excluded.error`,
     [body == null ? null : JSON.stringify(body), ok, ok ? null : 'HTTP 500']);
-  await put(true, { value: 17, unit: '°', text: 'غائم جزئيًا', at: '2026-12-17T09:00' });
+  await put(true, { value: 17, unit: '°', text: 'غائم جزئيًا', at: '2026-12-17T09:00',
+    wash: { verdict: 'اوعي تنشر', reason: 'في مطر متوقع الساعة 4 بعد الضهر (60%)', lines: ['الزرع مش محتاج ميه النهارده، في مطر جاي.', 'التراب هيرجع تاني، سيح المكنسة لبكرة.'],
+      temp_min: 15, temp_max: 18, humidity: 58, wind: 16, rain_pct: 60, rain_at: 16 } });
   // والدهب بيوصل للمتصفح بأرقامه كلها جاهزة، من غير أي حساب في المتصفح
   const goldDb = new pg.Client({ connectionString: db.url, ssl: false }); await goldDb.connect();
   await goldDb.query(`INSERT INTO live_cache (key, body, fetched_at, ok) VALUES ('gold', $1::jsonb, now(), true)
@@ -430,6 +463,8 @@ try {
   await goldDb.query("DELETE FROM live_cache WHERE key='gold'"); await goldDb.end();
   let w = (await him('GET', '/api/live')).body.items.find((i) => i.key === 'weather');
   assert.equal(w.value, 17); assert.equal(w.text, 'غائم جزئيًا');
+  assert.equal(w.extra.wash.verdict, 'اوعي تنشر', 'قرار الغسيل بيوصل للمتصفح جاهز، مش بيتحسب في المتصفح');
+  assert.equal(w.extra.wash.rain_at, 16, 'ومعاه الساعة اللي المطر جاي فيها');
   assert.ok(w.age_minutes >= 129, 'الشريط بيقول القيمة دي من امتى');
   assert.equal(w.stale, true, 'وأقدم من ساعة وربع بتبان قديمة');
   await put(false, null);   // المصدر وقع: القيمة القديمة بتفضل

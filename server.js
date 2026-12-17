@@ -320,6 +320,7 @@ route('GET', '/api/today', {}, async ({ user }) => {
 });
 
 // ---------- phase 2: appointments, wird and memorisation, adhkar, coffee, her private screen ----------
+const PLANT_TITLE = 'اسقي الزرع';
 const DAY_KEYS = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'];
 const DAY_AR = { sat: 'السبت', sun: 'الأحد', mon: 'الاتنين', tue: 'الثلاثاء', wed: 'الأربعاء', thu: 'الخميس', fri: 'الجمعة', daily: 'كل يوم' };
 const dayKey = (d = new Date()) => new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(d).slice(0, 3).toLowerCase();
@@ -332,6 +333,12 @@ const dayList = (v) => {
   return [...new Set(ok)];
 };
 const onDay = (days, day) => days.includes('daily') || days.includes(day);
+// «كل كام يوم»: بيبدأ من اليوم اللي اتعمل فيه وبيرجع كل N يوم بالظبط، مش أيام أسبوع.
+const dayDiff = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000);
+const everyNDue = (r, day) => !!(r.every_days && r.every_from && day && dayDiff(day, r.every_from) >= 0 && dayDiff(day, r.every_from) % r.every_days === 0);
+const routineOn = (r, day, dk) => (r.every_days ? everyNDue(r, day) : onDay(r.days, dk));
+// كل كام يوم: رقم صحيح من ١ لـ ٣٦٥، وأي حاجة تانية بترجع null (يعني النظام القديم بأيام الأسبوع)
+const everyDays = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 && n <= 365 ? n : null; };
 const pref = async (uid, key, def = null) => { const r = await one('SELECT value FROM prefs WHERE user_id=$1 AND key=$2', uid, key); return r ? r.value : def; };
 const setPref = (uid, key, value) => q('INSERT INTO prefs (user_id,key,value) VALUES ($1,$2,$3) ON CONFLICT (user_id,key) DO UPDATE SET value=excluded.value', uid, key, String(value));
 
@@ -343,6 +350,12 @@ const adhkarPart = () => { const t = solarToday(); const now = hhmm(); return no
 // Household items are seeded once; personal items once per person, so a wife who joins later still gets hers.
 async function ensureSeed(user) {
   await q("INSERT INTO prefs (user_id,key,value) VALUES ($1,'coffee_limit','4') ON CONFLICT DO NOTHING", user.id);
+  // «اسقي الزرع» كل ٥ أيام، الساعة ٢ بعد الضهر. بيتحط مرة واحدة وخلاص: لو موجود — حتى لو هو قافله
+  // أو غيّر وقته — مش بنلمسه ومش بنعمل نسخة تانية منه.
+  if (user.role === 'owner' && !(await one('SELECT 1 x FROM routines WHERE user_id=$1 AND title=$2', user.id, PLANT_TITLE))) {
+    await q(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,every_days,every_from)
+      VALUES ($1,$2,'other',$3,'كل ٥ أيام','{}'::text[],'14:00',5,$4::date)`, user.household_id, user.id, PLANT_TITLE, cairo());
+  }
   if (await pref(user.id, 'seeded_phase2')) return;
   await tx(async (t) => {
     await t.q('SELECT pg_advisory_xact_lock(hashtext($1))', 'seed:' + user.household_id);
@@ -375,13 +388,13 @@ async function ensureSeed(user) {
 }
 
 const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null });
-const routineOut = (r, day) => ({ id: r.id, user_id: r.user_id, who: r.who, kind: r.kind, title: r.title, detail: r.detail, days: r.days, at: r.at, private: !!r.private, done: !!r.done, today: onDay(r.days, day) });
+const routineOut = (r, day, dk) => ({ id: r.id, user_id: r.user_id, who: r.who, kind: r.kind, title: r.title, detail: r.detail, days: r.days, at: r.at, private: !!r.private, done: !!r.done, every_days: r.every_days || null, every_from: r.every_from || null, today: routineOn(r, day, dk) });
 
 async function habitData(user, day) {
   const hid = user.household_id; const dk = dayKey();
   const schedules = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who
     FROM schedules s LEFT JOIN users u ON u.id=s.user_id WHERE s.household_id=$1 AND s.active ORDER BY s.start_time, s.id`, hid);
-  const rows = await all(`SELECT r.*, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
+  const rows = await all(`SELECT r.*, to_char(r.every_from,'YYYY-MM-DD') AS every_from, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
       (SELECT l.done FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$2) AS done
     FROM routines r JOIN users u ON u.id=r.user_id WHERE r.household_id=$1 AND r.active ORDER BY r.user_id, r.at_time NULLS LAST, r.id`, hid, day);
   const sharing = {};
@@ -391,7 +404,7 @@ async function habitData(user, day) {
       if (sharing[r.user_id] === undefined) sharing[r.user_id] = (await pref(r.user_id, 'share_private')) === '1';
       if (!sharing[r.user_id]) continue;
     }
-    routines.push(routineOut(r, dk));
+    routines.push(routineOut(r, day, dk));
   }
   const coffee = await one('SELECT cups FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
   const limit = Number(await pref(user.id, 'coffee_limit', '4'));
@@ -421,7 +434,7 @@ route('PATCH', '/api/schedules/:id', {}, async ({ user, params, body }) => {
   if (body.title) await q('UPDATE schedules SET title=$1 WHERE id=$2', str(body.title, 120), s.id);
   if (body.start) await q('UPDATE schedules SET start_time=$1 WHERE id=$2', clock(body.start), s.id);
   if ('end' in body) await q('UPDATE schedules SET end_time=$1 WHERE id=$2', body.end ? clock(body.end) : null, s.id);
-  if (body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', dayList(body.days), s.id);
+  if (body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', [dayList(body.days), s.id]);
   if ('place' in body) await q('UPDATE schedules SET place=$1 WHERE id=$2', String(body.place || '').slice(0, 80), s.id);
   return { ok: true };
 });
@@ -432,16 +445,23 @@ route('DELETE', '/api/schedules/:id', {}, async ({ user, params }) => {
 
 route('POST', '/api/routines', {}, async ({ user, body }) => {
   const kind = ['wird', 'quran', 'medication', 'other'].includes(body.kind) ? body.kind : 'other';
-  const r = await one(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,private) VALUES ($1,$2,$3,$4,$5,$6::text[],$7,$8) RETURNING id`,
-    user.household_id, user.id, kind, str(body.title, 120), String(body.detail || '').slice(0, 200), dayList(body.days), body.at ? clock(body.at) : null, body.private === true);
+  // «كل كام يوم» بديل عن أيام الأسبوع: اليوم اللي اتعمل فيه هو البداية، ومنه بيتحسب كل N يوم
+  const every = everyDays(body.every_days);
+  const r = await one(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,private,every_days,every_from) VALUES ($1,$2,$3,$4,$5,$6::text[],$7,$8,$9,$10) RETURNING id`,
+    user.household_id, user.id, kind, str(body.title, 120), String(body.detail || '').slice(0, 200), every ? [] : dayList(body.days), body.at ? clock(body.at) : null, body.private === true,
+    every, every ? cairo() : null);
   return { id: r.id };
 });
 route('PATCH', '/api/routines/:id', {}, async ({ user, params, body }) => {
-  const r = await one('SELECT * FROM routines WHERE id=$1 AND household_id=$2 AND user_id=$3', Number(params.id), user.household_id, user.id);
+  const r = await one(`SELECT *, to_char(every_from,'YYYY-MM-DD') AS every_from FROM routines WHERE id=$1 AND household_id=$2 AND user_id=$3`, Number(params.id), user.household_id, user.id);
   if (!r) throw new HttpError(404, 'مش موجود'); // only the owner may change a routine, shared or not
   if (body.title) await q('UPDATE routines SET title=$1 WHERE id=$2', str(body.title, 120), r.id);
   if ('detail' in body) await q('UPDATE routines SET detail=$1 WHERE id=$2', String(body.detail || '').slice(0, 200), r.id);
-  if (body.days) await q('UPDATE routines SET days=$1::text[] WHERE id=$2', dayList(body.days), r.id);
+  if ('every_days' in body) {
+    const every = everyDays(body.every_days);
+    await q('UPDATE routines SET every_days=$1, every_from=$2 WHERE id=$3', every, every ? (r.every_from || cairo()) : null, r.id);
+  }
+  if (body.days && !everyDays(body.every_days)) await q('UPDATE routines SET days=$1::text[] WHERE id=$2', [dayList(body.days), r.id]);
   if ('at' in body) await q('UPDATE routines SET at_time=$1 WHERE id=$2', body.at ? clock(body.at) : null, r.id);
   if ('private' in body) await q('UPDATE routines SET private=$1 WHERE id=$2', body.private === true, r.id);
   return { ok: true };
@@ -623,7 +643,7 @@ route('PATCH', '/api/appointments/:id', {}, async ({ user, params, body }) => {
   if (body.kind && SCHED_KINDS.includes(body.kind)) await q('UPDATE schedules SET kind=$1 WHERE id=$2', body.kind, s.id);
   if (body.start) await q('UPDATE schedules SET start_time=$1 WHERE id=$2', clock(body.start), s.id);
   if ('end' in body) await q('UPDATE schedules SET end_time=$1 WHERE id=$2', body.end ? clock(body.end) : null, s.id);
-  if (body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', dayList(body.days), s.id);
+  if (body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', [dayList(body.days), s.id]);
   if ('place' in body) await q('UPDATE schedules SET place=$1 WHERE id=$2', String(body.place || '').slice(0, 80), s.id);
   if ('user_id' in body) await q('UPDATE schedules SET user_id=$1 WHERE id=$2', body.user_id ? Number(body.user_id) : null, s.id);
   return { ok: true };
@@ -1050,7 +1070,9 @@ async function dueFor(user, ctx = {}) {
   const items = [];
   const routines = await all(`SELECT r.id, r.title, to_char(r.at_time,'HH24:MI') AS at FROM routines r
     WHERE r.user_id=$1 AND r.active AND r.at_time IS NOT NULL AND to_char(r.at_time,'HH24:MI') <= $2
-      AND ('daily' = ANY(r.days) OR $3 = ANY(r.days))
+      AND (CASE WHEN r.every_days IS NOT NULL AND r.every_from IS NOT NULL
+                THEN ($4::date >= r.every_from AND (($4::date - r.every_from) % r.every_days) = 0)
+                ELSE ('daily' = ANY(r.days) OR $3 = ANY(r.days)) END)
       AND NOT EXISTS (SELECT 1 FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$4)`, user.id, now, dk, day);
   for (const r of routines) {
     const late = nowMin - hhmmMin(r.at);

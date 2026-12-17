@@ -1,14 +1,61 @@
 // شريط «دلوقتي»: التحويل من ردّ المصدر للي الشريط بيرسمه. الردود دي اتسحبت فعلًا من المصادر
 // الأربعة ليلة ١٦ ديسمبر ٢٠٢٦، فالتست بيمشي على نفس الشكل اللي رجع، من غير أي طلب لبره.
 import assert from 'node:assert/strict';
-import { parseWeather, parseFx, parseGold, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
+import { parseWeather, laundry, parseFx, parseGold, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
 
 // --- الحرارة: open-meteo، إسكندرية، ١٧.٤ في يوم ١٧ ديسمبر ---
-const w = parseWeather({ current: { time: '2026-12-17T09:00', temperature_2m: 17.4, weather_code: 2 } });
-assert.deepEqual(w, { value: 17, unit: '°', text: 'غائم جزئيًا', at: '2026-12-17T09:00' });
-assert.equal(parseWeather({ current: { temperature_2m: -3.6, weather_code: 0 } }).value, -4, 'الدرجات السالبة بتتقرب صح');
+// رد open-meteo بشكل حقيقي (نفس الحقول اللي بيرجعها)، عشان التست يمشي على الشكل اللي جاي مش على اختراع
+const wx = ({ now = '2026-12-17T09:00', code = 2, temp = 17.4, hum = 58, wind = 16, tmin = 15, tmax = 18, rain = {} } = {}) => {
+  const time = []; for (const d of ['2026-12-17', '2026-12-18']) for (let h = 0; h < 24; h += 1) time.push(`${d}T${String(h).padStart(2, '0')}:00`);
+  return {
+    current: { time: now, temperature_2m: temp, weather_code: code, relative_humidity_2m: hum, wind_speed_10m: wind, precipitation: 0 },
+    hourly: {
+      time,
+      precipitation_probability: time.map((t) => (rain[t] && rain[t].p) || 0),
+      precipitation: time.map((t) => (rain[t] && rain[t].mm) || 0),
+      relative_humidity_2m: time.map(() => hum),
+    },
+    daily: { temperature_2m_max: [tmax], temperature_2m_min: [tmin], precipitation_probability_max: [53], precipitation_sum: [1.2] },
+  };
+};
+const w = parseWeather(wx());
+assert.equal(w.value, 17); assert.equal(w.unit, '°'); assert.equal(w.text, 'غائم جزئيًا'); assert.equal(w.at, '2026-12-17T09:00');
+assert.equal(parseWeather(wx({ temp: -3.6, code: 0 })).value, -4, 'الدرجات السالبة بتتقرب صح');
 assert.throws(() => parseWeather({}), /temperature/, 'رد مفيهوش حرارة بيفشل، مش بيرجع صفر');
 console.log('ok الحرارة: من رد open-meteo نفسه، والرد الفاضي بيفشل مش بيخترع رقم');
+
+// --- الغسيل: القرار من طقس النهارده، والساعات اللي جاية هي اللي بتحكم ---
+const day = (o) => parseWeather(wx(o)).wash;
+const clear = day({});
+assert.equal(clear.verdict, 'انشري براحتك', 'يوم صافي: تنشر براحتها');
+assert.equal(clear.rain_at, null);
+assert.equal(clear.temp_min, 15); assert.equal(clear.temp_max, 18); assert.equal(clear.humidity, 58); assert.equal(clear.wind, 16);
+assert.ok(clear.lines.length === 2 && clear.lines.every((l) => l.length > 10), 'سطرين بيت قصيرين ومعاهم معنى');
+// المطر اللي كان الفجر خلاص فات، فمش بيمنع النشر بعد الضهر
+const passed = day({ rain: { '2026-12-17T06:00': { p: 53, mm: 0.4 }, '2026-12-17T07:00': { p: 48, mm: 0.3 } } });
+assert.equal(passed.verdict, 'انشري براحتك', 'مطر الصبح اللي فات مش سبب تمنع النشر');
+// مطر جاي بعد الضهر
+const later = day({ rain: { '2026-12-17T16:00': { p: 60, mm: 0.4 } } });
+assert.equal(later.verdict, 'اوعي تنشر', 'مطر متوقع: متعرضهاش');
+assert.match(later.reason, /الساعة 4 بعد الضهر/, 'والسبب بيقول إمتى بالظبط: ' + later.reason);
+assert.equal(later.rain_at, 16);
+assert.match(later.lines.join(' '), /الزرع/, 'وفي سطر عن الزرع');
+// احتمال مطر بس، مش مضمون
+const maybe = day({ rain: { '2026-12-17T14:00': { p: 30 } } });
+assert.equal(maybe.verdict, 'الأحسن تستنى', 'الاحتمال بيقول إنه مش مضمون، مش بيطمن ولا بيرعب');
+assert.match(maybe.reason, /30%/, 'والنسبة مكتوبة');
+// رطوبة عالية: تنشف بطيء
+const wet = day({ hum: 85 });
+assert.equal(wet.verdict, 'انشري براحتك');
+assert.match(wet.lines.join(' '), /الرطوبة|رطبة/, 'الرطوبة العالية بتتقال في سطر البيت');
+// هوا شديد
+assert.match(day({ wind: 26, hum: 55 }).lines.join(' '), /هوا/, 'الهوا الشديد بيتقال');
+// برد
+assert.match(day({ tmin: 8, hum: 55, wind: 10 }).lines.join(' '), /البرد|برّد|البرّد/, 'البرد بيطوّل النشفان');
+// رد ناقص: بنفشل، مش بنخترع قرار
+assert.throws(() => parseWeather({ current: { temperature_2m: 17, weather_code: 0 } }), /hourly/, 'من غير ساعات مفيش قرار');
+assert.throws(() => laundry(wx({ now: '2026-12-19T09:00' }), '2026-12-19T09:00'), /hours/, 'من غير ساعات النهارده مفيش قرار');
+console.log('ok الغسيل: قرار واحد من طقس النهارده، والسبب مكتوب، ومفيش قرار من غير بيانات');
 
 // --- الدولار: open.er-api، سعر السوق، مش سعر البنك المركزي ---
 const f = parseFx({ result: 'success', rates: { EGP: 54.201924 }, time_last_update_utc: 'Thu, 17 Dec 2026 00:02:32 +0000' });

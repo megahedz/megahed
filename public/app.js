@@ -195,7 +195,8 @@ async function todayView() {
   const ps = await pushState(); state.pushOn = ps.on;
   const over = h.remaining != null && h.remaining < 0;
   const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
-  const todays = hb.routines.filter((r) => r.today && r.kind !== 'wird'); // الورد بقى في المواعيد
+  const todays = hb.routines.filter((r) => r.today && r.kind !== 'wird' && !r.every_days); // الورد بقى في المواعيد
+  const house = hb.routines.filter((r) => r.today && r.every_days); // «كل كام يوم» زي اسقي الزرع
   let adhkarDone = false;
   try {
     const k = `mh-dhikr-${state.me.id}-${new Date().toISOString().slice(0, 10)}-${hb.adhkar}`;
@@ -209,6 +210,13 @@ async function todayView() {
   <div class="minis two">${miniCard('mini-weather', 'الحرارة')}${miniCard('mini-fx', 'الدولار')}</div>
   <section class="card goldcard" id="goldcard"><div class="ghead"><b>الدهب</b><span class="mage">بيجيب…</span></div>
     <div class="ggrid" id="goldgrid"></div></section>
+  <section class="card washcard" id="washcard">
+    <div class="whead"><b>الغسيل النهارده</b><span class="mage">بيجيب…</span></div>
+    <div class="wverdict" id="wverdict">—</div>
+    <div class="wreason" id="wreason"></div>
+    <div class="wfacts" id="wfacts"></div>
+    <div class="wlines" id="wlines"></div>
+  </section>
   <section class="card" id="mininews"><div class="nhead"><b>الأخبار</b></div><div class="msub">بيجيب…</div></section>
   <section class="card"><h2>مواعيد النهارده</h2>
     ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
@@ -235,6 +243,7 @@ async function todayView() {
     ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش حفظ النهارده</div>'}
     <button class="btn alt sm addbtn" id="addroutine" style="margin-top:10px">+ حفظ جديد</button>
   </section>
+  ${house.length ? `<section class="card"><h2>حاجات البيت النهارده</h2>${house.map((r) => routineRow(r)).join('')}</section>` : ''}
   <section class="card"><h2>القهوة</h2>
     <div class="grid3"><div><div class="n">${nf.format(hb.coffee.cups)}</div><div class="l">فنجان النهارده</div></div><div><div class="n">${nf.format(hb.coffee.limit)}</div><div class="l">حدك</div></div><div><div class="n">${nf.format(Math.max(0, hb.coffee.limit - hb.coffee.cups))}</div><div class="l">فاضل</div></div></div>
     ${hb.coffee.cups >= hb.coffee.limit ? '<div class="sub" style="color:var(--red);margin-top:10px;font-weight:600">وصلت حدك النهارده. خفّف الباقي.</div>' : ''}
@@ -255,15 +264,20 @@ async function todayView() {
       <input name="title" placeholder="اسم الحاجة" required maxlength="120">
       <input name="detail" placeholder="تفاصيل (اختياري)" maxlength="200">
       <div class="f two"><select name="kind"><option value="quran">حفظ</option><option value="medication">دوا</option><option value="other">تاني</option></select><input name="at" type="time" value="19:00"></div>
-      ${dayChips()}
+      <div class="f two"><select name="repeat"><option value="days">أيام معينة في الأسبوع</option><option value="every">كل كام يوم</option></select><input name="every" type="number" min="1" max="365" inputmode="numeric" placeholder="كل كام يوم؟"></div>
+      <div id="daybox">${dayChips()}</div>
       <label class="switch"><span class="lbl">خاص بيك<span class="hint">محدش يشوفه غيرك</span></span><input type="checkbox" name="private"></label>
       <div class="f two"><button class="btn" type="submit">إضافة</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div></form>`);
     wireDays(s);
+    const rep = s.querySelector('select[name=repeat]');
+    rep.onchange = () => { const ev = rep.value === 'every'; s.querySelector('#daybox').style.display = ev ? 'none' : ''; s.querySelector('input[name=every]').required = ev; };
     s.querySelector('#cancelsheet').onclick = closeSheet;
     s.querySelector('#sheetform').onsubmit = (e) => {
       e.preventDefault(); const f = new FormData(s.querySelector('#sheetform'));
+      const every = f.get('repeat') === 'every' ? Number(f.get('every') || 0) || null : null;
+      if (f.get('repeat') === 'every' && !every) { toast('اكتب كل كام يوم'); return; }
       act(async () => {
-        await api('POST', '/api/routines', { kind: f.get('kind'), title: f.get('title'), detail: f.get('detail'), days: pickedDays(s.querySelector('#sheetform')), at: f.get('at') || null, private: f.get('private') === 'on' });
+        await api('POST', '/api/routines', { kind: f.get('kind'), title: f.get('title'), detail: f.get('detail'), days: every ? [] : pickedDays(s.querySelector('#sheetform')), every_days: every, at: f.get('at') || null, private: f.get('private') === 'on' });
         closeSheet(); toast('اتحفظ'); render();
       });
     };
@@ -668,12 +682,43 @@ function liveCards(d) {
   const by = Object.fromEntries(((d && d.items) || []).map((i) => [i.key, i]));
   fillMini('mini-weather', by.weather); fillMini('mini-fx', by.fx);
   fillGold(by.gold);
+  fillWash(by.weather);
   const news = document.getElementById('mininews');
   if (!news) return;
   const top = d && d.top_news;
   news.innerHTML = `<div class="nhead"><b>الأخبار</b><a class="link" href="#/news" style="font-size:13px">كل الأخبار ›</a></div>
     ${top ? `<a class="ntop" href="#/news">${esc(top.title)}</a><div class="mage">${esc(top.section)} · ${esc(top.publisher)} · ${esc(sincePublished(top.published))}</div>`
       : '<div class="msub">مفيش أخبار متاحة دلوقتي</div>'}`;
+}
+// الغسيل: قرار واحد واضح من طقس النهارده، وتحته السبب، وتحته أرقام الطقس نفسها.
+// مفيش قرار من غير طقس جديد: لو القراءة قديمة، بنقول كده بدل ما نطمنه على الفاضي.
+function fillWash(w) {
+  const box = document.getElementById('washcard');
+  if (!box) return;
+  const v = document.getElementById('wverdict'), r = document.getElementById('wreason'),
+    f = document.getElementById('wfacts'), l = document.getElementById('wlines'), head = box.querySelector('.whead .mage');
+  const x = w && w.ok ? w.extra : null;
+  const wash = x && x.wash;
+  if (!wash) {
+    box.dataset.mood = 'none';
+    v.textContent = 'مش عارف';
+    r.textContent = 'الطقس مش راجع من المصدر دلوقتي، ومش هقولك تنشر ولا لأ على العمياني.';
+    f.textContent = ''; l.innerHTML = '';
+    head.textContent = w ? esc(w.source) : '';
+    return;
+  }
+  box.dataset.mood = wash.rain_at != null || wash.rain_pct >= 40 ? 'no' : wash.rain_pct >= 25 ? 'maybe' : 'yes';
+  v.textContent = wash.verdict;
+  r.textContent = wash.reason;
+  const bits = [];
+  if (wash.temp_min != null && wash.temp_max != null) bits.push(`من ${wash.temp_min}° لـ ${wash.temp_max}°`);
+  if (wash.humidity != null) bits.push(`رطوبة ${wash.humidity}%`);
+  if (wash.wind != null) bits.push(`هوا ${wash.wind} كم/س`);
+  if (wash.rain_pct != null) bits.push(`مطر ${wash.rain_pct}%`);
+  f.textContent = bits.join(' · ');
+  l.innerHTML = wash.lines.map((t) => `<div class="wline">${esc(t)}</div>`).join('');
+  head.textContent = w.stale ? `آخر قراءة ${liveAge(w.age_minutes)}` : `الآن · ${esc(w.source)}`;
+  if (w.stale) l.innerHTML += `<div class="wstale">الطقس ده قديم (${esc(liveAge(w.age_minutes))})، راجع قبل ما تنشر.</div>`;
 }
 // الدهب: كارت كامل، الأونصة بالدولار وبعدها الجرامات والجنيه، كلهم من نفس الأونصة
 function fillGold(g) {
@@ -780,7 +825,7 @@ const routineRow = (r, { withDays } = {}) => {
   const mine = r.user_id === state.me.id;
   return `<div class="need ${r.done ? 'done' : ''}"><button class="check ${r.done ? 'on' : ''}" data-tick="${r.id}" ${mine ? '' : 'disabled style="opacity:.45"'}>${r.done ? '✓' : ''}</button>
     <div class="body"><div class="t">${esc(r.title)} ${r.private ? '<span class="pill">خاص</span>' : ''}</div>
-    <div class="m">${esc(r.who)}${r.at ? ' · ' + r.at : ''}${r.detail ? ' · ' + esc(r.detail) : ''}${withDays ? ' · ' + daysLabel(r.days) : ''}</div></div></div>`;
+    <div class="m">${esc(r.who)}${r.at ? ' · ' + r.at : ''}${r.detail ? ' · ' + esc(r.detail) : ''}${withDays ? ' · ' + (r.every_days ? `كل ${r.every_days} أيام` : daysLabel(r.days)) : ''}</div></div></div>`;
 };
 function bindTicks(root, after) {
   root.querySelectorAll('[data-tick]').forEach((b) => {
