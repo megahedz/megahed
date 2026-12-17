@@ -22,8 +22,9 @@ if [ -n "$missing" ]; then
 fi
 
 # كل بناء بياخد رقم الكوميت بتاعه، في اسم الملف وجوه التطبيق، عشان مفيش ملف قديم يتلخبط بالجديد
-SHA=$(git rev-parse --short HEAD 2>/dev/null || echo nogit)
-CODE=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+# اللي بينادي البناء بيعرف الكوميت أكتر من الصورة (الصورة فيها أدوات الأندرويد بس، من غير git)
+SHA=${BUILD_SHA:-$(git rev-parse --short HEAD 2>/dev/null || echo nogit)}
+CODE=${BUILD_CODE:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 APK="megaheds-home-$SHA.apk"
 mkdir -p app/src/main/java/eg/megahed/home
 cat > app/src/main/java/eg/megahed/home/BuildInfo.java <<JAVA

@@ -12,7 +12,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export MH_DEPLOY_LOCK=$T/lock MH_APP_DIR=$T/app MH_BRANCH=main XDG_STATE_HOME=$T/state
-export DOCKER_LOG=$T/docker.log DOCKER_FAIL=$T/docker.fail
+export DOCKER_LOG=$T/docker.log DOCKER_FAIL=$T/docker.fail DOCKER_RUN_FAIL=$T/docker.runfail
 mkdir -p "$T/bin"
 cat > "$T/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -24,6 +24,18 @@ case "${1:-} ${2:-}" in
   "compose ps") echo cid123 ;;
   "inspect -f") echo healthy ;;
 esac
+# docker run: the real image writes the APK into the mounted source tree, so the fake does too
+if [ "${1:-}" = run ]; then
+  if [ -f "$DOCKER_RUN_FAIL" ]; then echo "ERROR: the apk build died" >&2; exit 1; fi
+  src=""; sha=""; prev=""
+  for a in "$@"; do
+    case $a in *:/src) src=${a%%:/src*} ;; esac
+    if [ "$prev" = "-e" ]; then case $a in BUILD_SHA=*) sha=${a#BUILD_SHA=} ;; esac; fi
+    prev=$a
+  done
+  [ -n "$src" ] && [ -n "$sha" ] && mkdir -p "$src/android/build" && echo "fake apk $sha" > "$src/android/build/megaheds-home-$sha.apk"
+  exit 0
+fi
 exit 0
 EOF
 chmod +x "$T/bin/docker"
@@ -47,9 +59,9 @@ git clone -q "$T/origin.git" "$T/app" 2>/dev/null
 git clone -q "$T/origin.git" "$T/other" 2>/dev/null
 for c in app other; do git -C "$T/$c" config user.email t@example.com; git -C "$T/$c" config user.name t; done
 mkdir -p "$T/app/deploy/systemd" "$T/app/android/keys"
-cp "$repo/deploy/autodeploy.sh" "$repo/deploy/rollback.sh" "$T/app/deploy/"
+cp "$repo/deploy/autodeploy.sh" "$repo/deploy/rollback.sh" "$repo/deploy/apk-autobuild.sh" "$T/app/deploy/"
 echo "secret" > "$T/app/android/keys/mh.jks"
-echo "android/keys/" > "$T/app/.gitignore"
+printf 'android/keys/\nandroid/build/\n' > "$T/app/.gitignore"   # زي .gitignore الحقيقي: مخرجات البناء مش تغييرات محلية
 echo one > "$T/app/file.txt"
 git -C "$T/app" add -A && git -C "$T/app" commit -qm "first" && git -C "$T/app" push -q origin main
 first=$(head_sha)
@@ -123,6 +135,80 @@ echo "his own edit" >> "$MH_APP_DIR/file.txt"
 grep -q "تغييرات محلية" "$XDG_STATE_HOME/megaheds-home/deploy.log" || fail "a dirty tree was not reported"
 git -C "$MH_APP_DIR" checkout -q -- file.txt
 say "dirty tree: refused and said so"
+
+# --- الـ APK بيبني لوحده لما android/ يتغيّر بس ----------------------------------------------------
+ST=$XDG_STATE_HOME/megaheds-home
+runs() { grep -c '^run ' "$DOCKER_LOG" 2>/dev/null || true; }
+newest() { ls -t "$MH_APP_DIR"/android/build/megaheds-home-*.apk 2>/dev/null | head -1 || true; }
+android_push() { # $1 = ملف جوّه android يتغيّر
+  git -C "$T/other" pull -q --rebase origin main 2>/dev/null || git -C "$T/other" pull -q origin main
+  mkdir -p "$T/other/android/app"
+  echo "$1" >> "$T/other/android/app/note.txt"
+  git -C "$T/other" add -A && git -C "$T/other" commit -qm "android $1" && git -C "$T/other" push -q origin main
+}
+git -C "$T/app" pull -q --rebase origin main 2>/dev/null || true
+android_push first
+: > "$DOCKER_LOG"
+[ "$(run deploy)" = 0 ] || fail "the deploy with a new android/ should pass: $(cat "$T/out")"
+apk1=$(newest)
+[ -n "$apk1" ] || fail "مفيش APK اتعمل لما android/ اتغير"
+grep -q "^run " "$DOCKER_LOG" || fail "الصورة ما اشتغلتش"
+[ -f "$MH_APP_DIR/android/build/index.html" ] || fail "مفيش صفحة على 8091"
+head -c 4000 "$MH_APP_DIR/android/build/index.html" | grep -q "$(basename "$apk1")" || fail "الصفحة مش بتعرض أحدث APK"
+[ "$(cat "$ST/apk-tree")" = "$(git -C "$MH_APP_DIR" rev-parse HEAD:android)" ] || fail "شجرة android مش متسجلة"
+say "android اتغيّر: APK جديد، وصفحة 8091 بتعرضه فوق"
+
+before=$(runs)
+[ "$(run deploy)" = 0 ] || fail "دورة تانية فشلت"
+[ "$(runs)" = "$before" ] || fail "بنى APK تاني من غير أي تغيير في android/"
+say "مفيش تغيير في android: مفيش بناء APK تاني"
+
+commit_push server-only
+before=$(runs)
+[ "$(run deploy)" = 0 ] || fail "deploy failed: $(cat "$T/out")"
+[ "$(runs)" = "$before" ] || fail "بنى APK لكوميت ملمسش android/"
+say "كوميت للسيرفر بس: النشر اشتغل والـ APK ما اتبناش"
+
+android_push second
+: > "$DOCKER_LOG"
+[ "$(run deploy)" = 0 ] || fail "deploy failed: $(cat "$T/out")"
+apk2=$(newest)
+[ -n "$apk2" ] && [ "$apk2" != "$apk1" ] || fail "مفيش APK جديد بعد تغيير android/"
+head -c 4000 "$MH_APP_DIR/android/build/index.html" | grep -q "$(basename "$apk2")" || fail "أحدث APK مش فوق في الصفحة"
+[ -f "$apk1" ] || fail "النسخة القديمة اتشالت من أول بناء"
+say "تغيير تاني في android: APK جديد فوق، والقديم لسه موجود"
+
+# --- فشل بناء الـ APK مايوقفش السيرفر، وباين في الصفحة ----------------------------------------------
+touch "$DOCKER_RUN_FAIL"
+android_push third
+[ "$(run deploy)" = 0 ] || fail "فشل الـ APK غيّر نتيجة النشر: $(cat "$T/out")"
+grep -q "فشل APK" "$ST/apk.log" || fail "فشل الـ APK مش متسجل"
+[ -f "$ST/apk-error" ] || fail "مفيش ملف بيقول إن البناء فشل"
+head -c 4000 "$MH_APP_DIR/android/build/index.html" | grep -q "فشل" || fail "الصفحة مش بتقول إن البناء فشل"
+[ "$(newest)" = "$apk2" ] || fail "الملف القديم اتغير بعد بناء فاشل"
+rm -f "$DOCKER_RUN_FAIL"
+say "بناء APK فاشل: السيرفر عادي، والخطأ في اللوج وفي صفحة 8091"
+
+# --- من غير مفتاح توقيع بيقف ومابيعملش مفتاح جديد --------------------------------------------------
+mv "$MH_APP_DIR/android/keys/mh.jks" "$T/key.away"
+android_push fourth
+[ "$(run deploy)" = 0 ] || fail "غياب المفتاح وقف النشر"
+[ -f "$MH_APP_DIR/android/keys/mh.jks" ] && fail "عمل مفتاح جديد! ده كان هيخلي التحديث مش ينزل فوق القديم"
+grep -q "مفتاح توقيع" "$ST/apk.log" || fail "مفيش كلام واضح عن المفتاح"
+mv "$T/key.away" "$MH_APP_DIR/android/keys/mh.jks"
+say "من غير مفتاح: وقف وقال كده، وماعملش مفتاح جديد"
+
+# --- pause بيوقف الاتنين بأمر واحد -----------------------------------------------------------------
+bash "$MH_APP_DIR/deploy/autodeploy.sh" pause >/dev/null
+before=$(runs)
+android_push fifth
+[ "$(run deploy)" = 0 ] || fail "دورة وهو متوقف"
+[ "$(runs)" = "$before" ] || fail "بنى APK وهو متوقف"
+bash "$MH_APP_DIR/deploy/autodeploy.sh" resume >/dev/null
+: > "$DOCKER_LOG"
+[ "$(run deploy)" = 0 ] || fail "deploy failed: $(cat "$T/out")"
+grep -q "^run " "$DOCKER_LOG" || fail "بعد الرجوع مابنىش الـ APK اللي فاته"
+say "pause: النشر والـ APK وقفوا بأمر واحد، وresume رجّع الاتنين"
 
 # --- the signing keys are never touched -----------------------------------------------------------
 git -C "$T/other" pull -q origin main

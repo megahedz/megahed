@@ -23,7 +23,7 @@ fi
 mkdir -p "$unit_dir"
 sed "s|@APP_DIR@|$APP_DIR|g" "$here/systemd/megaheds-autodeploy.service.in" > "$unit_dir/megaheds-autodeploy.service"
 cp "$here/systemd/megaheds-autodeploy.timer" "$unit_dir/megaheds-autodeploy.timer"
-chmod +x "$here/autodeploy.sh" "$here/rollback.sh" 2>/dev/null || true
+chmod +x "$here/autodeploy.sh" "$here/rollback.sh" "$here/apk-autobuild.sh" 2>/dev/null || true
 
 systemctl --user daemon-reload
 systemctl --user enable --now megaheds-autodeploy.timer

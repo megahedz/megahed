@@ -167,5 +167,16 @@ sudo docker compose ps
 - رجوع لآخر كوميت كان شغال: `bash deploy/rollback.sh` (بينشر ويرجع، وبيوقف الاتوماتيك عشان الكوميت الوحش ما يرجعش، وبيحتفظ بالطريق للرجوع التاني).
 - قفل واحد (`/tmp/megaheds-home-deploy.lock`) بيتشارك مع `scripts/apk.sh`، فمفيش نشر في نص بناء APK. الكوميت اللي فشل ما بيتكررش. أي كوميت فيه ملفات من `android/keys` بيوقف النشر قبل ما يلمس حاجة.
 
+## الـ APK بيبني لوحده كمان
+`deploy/apk-autobuild.sh` بيشتغل في آخر نفس الدورة بتاعة التايمر، بعد خطوة النشر. بيبص على شجرة `android/` في الكوميت الشغال:
+- **مفيش تغيير في `android/`** → مفيش أي حاجة بتحصل: لا docker ولا لوج.
+- **فيه تغيير** → بيبني APK جديد ويحطه في `android/build` اللي بيتقدّم على 8091، والصفحة بتعرض أحدث نسخة فوق بزر واحد والباقي تحته (بيحتفظ بآخر ٥).
+- **فشل البناء** → السيرفر بيكمل عادي، والخطأ بيتكتب في `apk.log`، وبيبان في `autodeploy.sh status`، وبيتكتب بالأحمر على صفحة 8091 نفسها.
+- **مفتاح التوقيع** مش بيتعمل ولا بيتغيّر هنا: `android/keys/mh.jks` بيتعمله mount للقراءة بس. لو مش موجود بيوقف ويقول، ومش بيعمل مفتاح جديد (مفتاح جديد = التحديث مش هينزل فوق التطبيق اللي على الموبايل).
+- البناء بيحصل في نسخة شغل منفصلة (worktree) عن مجلد البرنامج، وقفل النشر بيتاخد لثواني بس، فالنشر مش بيتقفل ورا البناء.
+- الحالة: `bash deploy/apk-autobuild.sh status` — اللوج: `bash deploy/apk-autobuild.sh log 40`.
+- وقف الاتنين بأمر واحد: `bash deploy/autodeploy.sh pause` (النشر والـ APK)، والرجوع `resume`. ولو عايز توقف الـ APK لوحده: `bash deploy/apk-autobuild.sh pause`.
+- الصفحة من الديسك من غير بناء: `bash deploy/apk-autobuild.sh index`.
+
 ## Not in phase 1
 Notifications, schedules, adhkar, wird, coffee counter, her private screen, Nextcloud/server, offline writes (offline the app opens and shows the last data it saw, but adding things needs a connection).

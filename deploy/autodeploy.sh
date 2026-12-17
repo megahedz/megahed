@@ -67,6 +67,9 @@ case $cmd in
     echo "آخر نشر ناجح:      $(cat "$STATE/last-deploy" 2>/dev/null || echo 'لسه مفيش')"
     echo "اللي قبله للرجوع:  $(cat "$PREV" 2>/dev/null || echo 'لسه مفيش')"
     [ -f "$FAILED" ] && echo "كوميت فشل:         $(cat "$FAILED") (مش هيعيده)"
+    echo "آخر APK اتبني من:   $(cat "$STATE/apk-commit" 2>/dev/null || echo 'لسه مفيش')"
+    echo "أحدث APK على 8091: $(ls -t "$APP_DIR/android/build"/megaheds-home-*.apk 2>/dev/null | head -1 | xargs -r basename || echo 'لسه مفيش')"
+    [ -f "$STATE/apk-error" ] && echo "آخر بناء APK فشل:  $(cat "$STATE/apk-error")"
     if [ -f "$PAUSE" ]; then echo "الحالة:            متوقف مؤقتًا من $(cat "$PAUSE")"; else echo "الحالة:            شغال"; fi
     exit 0 ;;
   deploy) ;;
@@ -75,36 +78,37 @@ case $cmd in
     exit 2 ;;
 esac
 
+deploy_step() {
 # a log that cannot grow without end
 if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 200000 ]; then
   tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 fi
 
-[ -f "$PAUSE" ] && exit 0                       # paused on purpose: stay quiet
+[ -f "$PAUSE" ] && return 0                       # paused on purpose: stay quiet
 
 # one at a time: scripts/apk.sh holds the same lock, so a deploy never lands in the middle of a build
 exec 9>"$LOCK"
 if ! flock -n 9; then
   log "اتخطّى: فيه نشر أو بناء APK شغال دلوقتي"
-  exit 0
+  return 0
 fi
 
 cd "$APP_DIR"
 git fetch --quiet origin "$BRANCH"
 remote=$(git rev-parse "origin/$BRANCH")
 head=$(git rev-parse HEAD)
-[ "$remote" = "$head" ] && exit 0               # nothing new: no noise in the log
-[ "$remote" = "$(cat "$FAILED" 2>/dev/null || true)" ] && exit 0   # already failed on this one
+[ "$remote" = "$head" ] && return 0               # nothing new: no noise in the log
+[ "$remote" = "$(cat "$FAILED" 2>/dev/null || true)" ] && return 0   # already failed on this one
 
 if [ -n "$(git status --porcelain)" ]; then
   log "اتخطّى: فيه تغييرات محلية في $APP_DIR - النشر بيقف لحد ما تتشال"
-  exit 0
+  return 0
 fi
 # the signing keys live on his server only. If a commit ever starts tracking them, stop before
 # touching anything: the deploy never reads, writes, moves or deletes a file in android/keys.
 if [ -n "$(git ls-tree -r --name-only "$remote" android/keys 2>/dev/null)" ]; then
   log "وقفت: الكوميت $(short "$remote") فيه ملفات من android/keys متتبعة - مش هلمسها"
-  exit 1
+  return 1
 fi
 
 log "بننشر $(short "$remote") (كان $(short "$head")): $(git log -1 --pretty=%s "$remote")"
@@ -120,11 +124,23 @@ if out=$(docker compose up -d --build 2>&1); then
   else
     log "فشل: البرنامج مش سليم بعد النشر. رجوع بأمر واحد: bash $APP_DIR/deploy/rollback.sh"
     git rev-parse HEAD > "$FAILED"
-    exit 1
+    return 1
   fi
 else
   log "فشل البناء: $(printf '%s' "$out" | tail -n 3 | tr '\n' ' ')"
   log "رجوع بأمر واحد: bash $APP_DIR/deploy/rollback.sh"
   git rev-parse HEAD > "$FAILED"
-  exit 1
+  return 1
 fi
+}
+
+rc=0
+deploy_step || rc=$?
+# قفل النشر يتقفل هنا: خطوة الـ APK بتاخده لوحدها لثواني وترجّعه، ومابتقفلش النشر
+exec 9>&- 2>/dev/null || true
+# الـ APK بيتحسب بعد النشر وبعد ما القفل يتفك. فشله مايغيّرش نتيجة النشر ولا بيوقفه،
+# والخطأ بيتكتب في apk.log وفي صفحة 8091 نفسها.
+if [ "${MH_APK_AUTO:-1}" = 1 ]; then
+  bash "$(cd "$(dirname "$0")" && pwd)/apk-autobuild.sh" build || true
+fi
+exit $rc
