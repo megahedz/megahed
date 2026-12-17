@@ -289,7 +289,20 @@ async function todayView() {
   });
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
-  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => { const sn = shellNotify(); if (sn) { sn.test(); toast('اتبعتت تجربة'); return; } const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني'); });
+  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {
+    const sn = shellNotify();
+    if (sn) {
+      // the shell says what actually happened; the page does not guess
+      const r = String(sn.test() || '');
+      toast(r === 'sent' ? 'اتبعتت تجربة' :
+        r === 'no_perm' ? 'أندرويد مش مدي للتطبيق إذن الإشعارات. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' :
+        r === 'blocked' ? 'الإشعارات مقفولة من إعدادات الموبايل للتطبيق ده. افتح إعدادات الموبايل ← التطبيقات ← الإشعارات واسمح بها.' :
+        r === 'channel_off' ? 'قناة التذكيرات مقفولة في إعدادات الإشعارات. افتح إعدادات الموبايل ← التطبيقات ← الإشعارات ← التذكيرات.' :
+        'مش عارفة أبعت الإشعار. جرّب تقفل التنبيهات وتفعّلها تاني.');
+      return;
+    }
+    const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني');
+  });
 }
 
 
@@ -848,8 +861,10 @@ const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const 
 async function pushState() {
   const sn = shellNotify();
   if (sn) {
-    const on = String(sn.state()) === 'on';
-    return { on, why: on ? 'شغالة في التطبيق، وبتوصل والبرنامج مقفول.' : 'لسه متفعّلتش في التطبيق.' };
+    const st = String(sn.state());
+    if (st === 'on') return { on: true, why: 'شغالة في التطبيق، وبتوصل والبرنامج مقفول.' };
+    if (st === 'blocked') return { on: false, why: 'مفعّلة في التطبيق، بس أندرويد رافض إشعاراته. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' };
+    return { on: false, why: 'لسه متفعّلتش في التطبيق.' };
   }
   // a plain http address on the home network is not a secure context: no service worker, no push,
   // no install. Say that plainly instead of blaming the browser.

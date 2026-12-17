@@ -473,12 +473,18 @@ public class MainActivity extends Activity {
      */
     private class Notify {
         @JavascriptInterface public boolean supported() { return true; }
+        /** "on" only when the switch is on AND Android itself will let a notification through */
         @JavascriptInterface public String state() {
-            return Prefs.of(MainActivity.this).getBoolean("notify_on", false) ? "on" : "off";
+            if (!Prefs.of(MainActivity.this).getBoolean("notify_on", false)) return "off";
+            return notificationsAllowed() ? "on" : "blocked";
         }
         @JavascriptInterface public void enable() {
             runOnUiThread(() -> {
                 Prefs.of(MainActivity.this).edit().putBoolean("notify_on", true).apply();
+                if (!hasNotifPermission()) {
+                    // Android 13 and later: without this the notification is dropped without a word
+                    if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
+                }
                 try {
                     Intent s = new Intent(MainActivity.this, ReminderService.class);
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
@@ -491,23 +497,57 @@ public class MainActivity extends Activity {
                 try { stopService(new Intent(MainActivity.this, ReminderService.class)); } catch (Throwable t) { say("notify disable: " + t); }
             });
         }
-        @JavascriptInterface public void test() { runOnUiThread(MainActivity.this::notifyTest); }
+        /** answers with what actually happened, so the page never claims a notification it did not send */
+        @JavascriptInterface public String test() {
+            // called on the bridge thread and answered there: posting to the UI thread would return
+            // before the notification was even attempted, and the page would get a guess instead
+            return notifyTest();
+        }
     }
 
-    /** one notification right now, so the card can prove it works without waiting for a reminder */
-    private void notifyTest() {
+    private boolean hasNotifPermission() {
+        return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Android's own answer, not ours: the app switch, the system switch, and the channel's importance */
+    private boolean notificationsAllowed() {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm == null) return;
+            if (nm == null) return false;
+            if (!hasNotifPermission()) return false;
+            if (!nm.areNotificationsEnabled()) return false;
             if (Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(new NotificationChannel(ReminderService.CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH));
+                NotificationChannel ch = nm.getNotificationChannel(ReminderService.CHANNEL);
+                return ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
+            }
+            return true;
+        } catch (Throwable t) { say("notify allowed: " + t); return false; }
+    }
+
+    /** one notification right now; says what happened instead of hoping it landed */
+    private String notifyTest() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return "no_service";
+            if (!hasNotifPermission()) return "no_perm";
+            if (!nm.areNotificationsEnabled()) return "blocked";
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(ReminderService.CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH);
+                ch.setShowBadge(true);
+                nm.createNotificationChannel(ch);
+                NotificationChannel existing = nm.getNotificationChannel(ReminderService.CHANNEL);
+                if (existing != null && existing.getImportance() == NotificationManager.IMPORTANCE_NONE) return "channel_off";
             }
             PendingIntent pi = PendingIntent.getActivity(this, 9, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, ReminderService.CHANNEL) : new Notification.Builder(this);
-            nm.notify(4713, b.setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Megahed's Home")
-                .setContentText("تجربة: التنبيهات شغالة").setContentIntent(pi).setAutoCancel(true).build());
-        } catch (Throwable t) { say("notify test: " + t); }
+            // a small icon has to be a monochrome drawable: the launcher bitmap turns into a grey square
+            nm.notify(4713, b.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("Megahed's Home")
+                .setContentText("تجربة: التنبيهات شغالة").setContentIntent(pi).setAutoCancel(true)
+                .setPriority(Notification.PRIORITY_HIGH).build());
+            say("notify test sent");
+            return "sent";
+        } catch (Throwable t) { say("notify test: " + t); return "error"; }
     }
 
     /** The page says which theme is showing, so the shell's own bands follow it. */
