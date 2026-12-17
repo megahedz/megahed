@@ -74,12 +74,12 @@ const ICON = {
   today: pi('house'), habits: pi('calendar-dots'), wants: pi('bag-simple'), money: pi('wallet'),
   media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
   account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
-  prayer: pi('mosque'), tax: pi('receipt'),
+  prayer: pi('mosque'), tax: pi('receipt'), news: pi('newspaper'),
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 const MENU_SCREENS = [
   ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
-  ['prayer', 'مواقيت الصلاة'], ['tax', 'التزاماتي الضريبية'], ['media', 'الميديا'], ['adhkar', 'الأذكار'],
+  ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['tax', 'التزاماتي الضريبية'], ['media', 'الميديا'], ['adhkar', 'الأذكار'],
   ['chat', 'الشات'], ['account', 'الحساب'],
 ];
 function shell(active, inner, { wide } = {}) {
@@ -206,12 +206,12 @@ async function todayView() {
   const read = (() => { try { return JSON.parse(localStorage.getItem(dkey) || '{}'); } catch { return {}; } })();
   shell('today', `
   <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${esc(hb.day_name)} ${monthName(t.month)}</div>
-  <section class="card" id="livecard"><h2>دلوقتي</h2><div class="empty">بيجيب…</div></section>
+  <div class="minis">${miniCard('mini-weather', 'الحرارة')}${miniCard('mini-fx', 'الدولار')}${miniCard('mini-gold', 'الدهب')}</div>
+  <section class="card" id="mininews"><div class="nhead"><b>الأخبار</b></div><div class="msub">بيجيب…</div></section>
   <section class="card"><h2>مواعيد النهارده</h2>
     ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
     <a class="link" href="#/habits" style="display:inline-block;margin-top:10px;padding-inline:0">كل المواعيد ›</a>
   </section>
-  ${taxCard(t)}
   <section class="card"><h2>الباقي من مصروف البيت</h2>
     ${h.budget == null ? `<div class="big muted">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
       : `<div class="big ${over ? 'neg' : 'pos'}">${egp(h.remaining)}</div><div class="sub">من ${egp(h.budget)} · اتصرف ${egp(h.spent)}</div><div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>`}
@@ -627,8 +627,8 @@ async function moneyView() {
   $app.querySelectorAll('[data-aedit]').forEach((b) => { b.onclick = () => { const a = m.accounts.find((x) => String(x.id) === b.dataset.aedit); const v = prompt('الرصيد الجديد', a.balance); if (v !== null) act(async () => { await api('PATCH', `/api/accounts/${a.id}`, { balance: norm(v) }); render(); }); }; });
 }
 
-// ---------- شريط «دلوقتي»: حرارة وأخبار ودولار ودهب، بيتسحب على السيرفر كل ساعة ----------
-// الكارت بيترسم فاضي وبعدين يتملى، فالرئيسية ما بتستناش أي موقع بره. القيمة اللي مصدرها وقع
+// ---------- «دلوقتي»: الحرارة والدولار والدهب، كل واحدة في كارت لوحدها، والأخبار ليها شاشة ----------
+// الكروت بتترسم فاضية وبعدين تتملى، فالرئيسية ما بتستناش أي موقع بره. القيمة اللي مصدرها وقع
 // بتفضل معروضة مع وقتها، واللي ما اتسحبتش ولا مرة بتقول «مش متاح» مش صفر.
 const liveAge = (m) => {
   if (m == null) return '';
@@ -637,34 +637,60 @@ const liveAge = (m) => {
   const h = Math.round(m / 60);
   return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : `قبل ${h} ساعة`;
 };
-function liveStrip(d) {
-  const card = document.getElementById('livecard');
-  if (!card) return;
-  if (!d || !d.items || !d.items.length) { card.innerHTML = '<h2>دلوقتي</h2><div class="empty">الشريط مش متاح دلوقتي</div>'; return; }
-  const by = Object.fromEntries(d.items.map((i) => [i.key, i]));
-  const stat = (i) => {
-    if (!i) return '';
-    const shown = i.ok
-      ? `<div class="lv">${nf.format(i.value)}${i.unit === '°' ? '°' : i.unit === 'ج' ? ' <small>ج</small>' : ''}</div>
-         <div class="lt">${esc(i.text)}</div>
-         <div class="la">${i.stale ? 'آخر تحديث ' : ''}${esc(liveAge(i.age_minutes))}</div>`
-      : `<div class="lv">—</div><div class="lt">مش متاح</div><div class="la">${esc(i.source)}</div>`;
-    return `<div class="lstat" title="${esc(i.note || i.source)}">${shown}</div>`;
-  };
-  const news = by.moe;
-  const newsLine = news && news.ok && news.items && news.items.length
-    ? `<div class="lnews"><div class="lnh">أخبار وزارة التربية والتعليم</div>
-        <a class="lni" href="${esc(news.items[0].link)}" target="_blank" rel="noreferrer">${esc(news.items[0].title)}</a>
-        <div class="la">${news.stale ? 'آخر تحديث ' : ''}${esc(liveAge(news.age_minutes))} · ${esc(news.source)}${news.feed ? ` · <a href="${esc(news.feed)}" target="_blank" rel="noreferrer">كل الأخبار</a>` : ''}</div></div>`
-    : `<div class="lnews"><div class="lnh">أخبار وزارة التربية والتعليم</div><div class="la">مش متاح دلوقتي</div></div>`;
-  card.innerHTML = `<h2>دلوقتي</h2>
-    <div class="lstrip">${stat(by.weather)}${stat(by.fx)}${stat(by.gold)}</div>
-    ${newsLine}
-    <div class="sub" style="margin-top:8px">بيتحدث كل ساعة على السيرفر، فالشريط بيفضل شغال والنت مقطوع.</div>`;
+// «قبل ساعتين» للخبر: من وقت النشر نفسه، مش من وقت السحب
+const sincePublished = (iso) => {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (Number.isNaN(m)) return '';
+  if (m < 60) return liveAge(Math.max(0, m));
+  const h = Math.round(m / 60);
+  if (h < 24) return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : `قبل ${h} ساعة`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'امبارح' : d === 2 ? 'قبل يومين' : `قبل ${d} يوم`;
+};
+const miniCard = (id, title, i, extra = '') => `<section class="card mini" id="${id}">
+  <div class="mlabel">${title}</div>
+  <div class="mval">—</div>
+  <div class="msub">بيجيب…</div>${extra}</section>`;
+function fillMini(id, i) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!i) { el.innerHTML = `<div class="mlabel">${el.dataset.label || ''}</div><div class="mval">—</div><div class="msub">مش متاح</div>`; return; }
+  el.innerHTML = `<div class="mlabel">${esc(i.title)}</div>
+    ${i.ok
+      ? `<div class="mval">${nf.format(i.value)}${i.unit === '°' ? '°' : i.unit === 'ج' ? ' <small>ج</small>' : ''}</div>
+         <div class="msub">${esc(i.text)}</div><div class="mage">${i.stale ? 'آخر تحديث ' : ''}${esc(liveAge(i.age_minutes))}</div>`
+      : `<div class="mval">—</div><div class="msub">مش متاح</div><div class="mage">${esc(i.source)}</div>`}`;
+}
+function liveCards(d) {
+  const by = Object.fromEntries(((d && d.items) || []).map((i) => [i.key, i]));
+  fillMini('mini-weather', by.weather); fillMini('mini-fx', by.fx); fillMini('mini-gold', by.gold);
+  const news = document.getElementById('mininews');
+  if (!news) return;
+  const top = d && d.top_news;
+  news.innerHTML = `<div class="nhead"><b>الأخبار</b><a class="link" href="#/news" style="font-size:13px">كل الأخبار ›</a></div>
+    ${top ? `<a class="ntop" href="#/news">${esc(top.title)}</a><div class="mage">${esc(top.section)} · ${esc(top.publisher)} · ${esc(sincePublished(top.published))}</div>`
+      : '<div class="msub">مفيش أخبار متاحة دلوقتي</div>'}`;
 }
 async function loadLive() {
-  try { liveStrip(await api('GET', '/api/live')); }
-  catch { liveStrip(null); }
+  try { liveCards(await api('GET', '/api/live')); } catch { liveCards(null); }
+}
+
+// ---------- شاشة الأخبار: قسم لكل حاجة بتفرق معاه ----------
+async function newsView() {
+  const d = await api('GET', '/api/news');
+  const sec = (s) => `<section class="card">
+    <div class="nhead"><h2>${esc(s.title)}</h2>${s.feed ? `<a class="link" href="${esc(s.feed)}" target="_blank" rel="noreferrer" style="font-size:12px">المزيد ›</a>` : ''}</div>
+    ${s.ok && s.items.length ? s.items.map((i) => `<a class="newsitem" href="${esc(i.link)}" target="_blank" rel="noreferrer">
+        <div class="ntitle">${esc(i.title)}</div>
+        <div class="nmeta">${esc(i.publisher || 'جوجل نيوز')}${i.published ? ' · ' + esc(sincePublished(i.published)) : ''}</div></a>`).join('')
+      : `<div class="empty">${s.ok ? 'مفيش أخبار في الموضوع ده دلوقتي' : 'مش متاح دلوقتي'}</div>`}
+  </section>`;
+  shell('news', `
+  <div class="mnav"><a class="link" href="#/today" style="font-size:14px">‹ الرئيسية</a><b>الأخبار</b><span style="width:52px"></span></div>
+  <div class="sub" style="margin:2px 2px 10px">بيتحدث كل ساعة على السيرفر، وكل خبر مكتوب تحته مصدره ووقت نشره.</div>
+  ${d.sections.map(sec).join('')}
+  <div class="sub" style="text-align:center;margin:4px 0 22px">المصدر: جوجل نيوز (آر إس إس)، من غير مفتاح ولا حساب.</div>`);
 }
 
 // ---------- التزاماتي الضريبية: كارت في الرئيسية لما يكون فيه حاجة قريبة، وشاشة كاملة ----------
@@ -922,7 +948,7 @@ async function render() {
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
     if ((name === 'money' || name === 'tax') && state.me.role !== 'owner') return go('#/today');
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, tax: taxView }[name] || todayView)();
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, tax: taxView, news: newsView }[name] || todayView)();
     handTokenToShell();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }

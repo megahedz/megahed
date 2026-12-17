@@ -1,7 +1,7 @@
 // شريط «دلوقتي»: التحويل من ردّ المصدر للي الشريط بيرسمه. الردود دي اتسحبت فعلًا من المصادر
 // الأربعة ليلة ١٦ ديسمبر ٢٠٢٦، فالتست بيمشي على نفس الشكل اللي رجع، من غير أي طلب لبره.
 import assert from 'node:assert/strict';
-import { parseWeather, parseFx, parseGold, parseRss, SOURCES, LIVE_KEYS } from '../lib/live.js';
+import { parseWeather, parseFx, parseGold, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
 
 // --- الحرارة: open-meteo، إسكندرية، ١٧.٤ في يوم ١٧ ديسمبر ---
 const w = parseWeather({ current: { time: '2026-12-17T09:00', temperature_2m: 17.4, weather_code: 2 } });
@@ -37,16 +37,26 @@ const rss = `<?xml version="1.0"?><rss><channel><title>"وزارة التربي�
 const n = parseRss(rss, 3);
 assert.equal(n.items.length, 3, 'تلاتة أخبار بالكتير');
 assert.equal(n.items[0].title, 'وزارة التربية والتعليم المصرية. تقرير مصور لزيارة الوزير', 'النقط المكررة والمسافات بتتنضف');
-assert.equal(n.items[1].title, 'تشديد مصري على حظر النقاب - الشرق الأوسط', 'CDATA بتتفك');
+assert.equal(n.items[1].title, 'تشديد مصري على حظر النقاب', 'CDATA بتتفك واسم الجريدة بيتفصل عن العنوان');
+assert.equal(n.items[1].publisher, 'الشرق الأوسط', 'واسم الجريدة لوحده، عشان يبان تحت الخبر');
+assert.equal(n.items[1].published, '2026-12-16T22:10:08.000Z', 'ووقت النشر بيتحول لتاريخ');
+assert.equal(n.items[0].publisher, '', 'الخبر اللي مالهوش اسم جريدة بيفضل من غير مصدر، مش باسم مخترع');
 assert.equal(n.items[1].link, 'https://news.google.com/rss/articles/BBB');
 assert.equal(n.feed, 'https://news.google.com/search?q=x&hl=ar&gl=EG&ceid=EG:ar', 'ولينك القايمة كلها');
 assert.throws(() => parseRss('<rss><channel><title>x</title></channel></rss>'), /no items/, 'قايمة فاضية بتفشل، مش بتطلع فاضي');
 console.log('ok أخبار الوزارة: العنوان واللينك والتاريخ، والقايمة الفاضية بتفشل');
 
-// --- الشريط نفسه: أربع تلاتات، كل واحدة ليها مصدرها، ومفيش قيمة افتراضية في الكود ---
-assert.deepEqual(LIVE_KEYS, ['weather', 'fx', 'gold', 'moe'], 'ترتيب الشريط زي ما طلبه');
+// --- الكروت والأخبار: تلات أرقام + ستة مواضيع، كل واحد ليه مصدره ---
+assert.deepEqual(LIVE_KEYS.slice(0, 3), ['weather', 'fx', 'gold'], 'التلات أرقام الأول');
 for (const key of LIVE_KEYS) {
   assert.ok(SOURCES[key].title && SOURCES[key].source, `${key}: لازم يكون ليه اسم ومصدر`);
   assert.equal(typeof SOURCES[key].fetch, 'function');
 }
-console.log('ok الشريط: أربع مصادر، كل واحدة باسمها ومصدرها');
+// المواضيع اللي طلبها بالترتيب، وكل واحد ليه بحثه على جوجل نيوز
+assert.deepEqual(NEWS_TOPICS.map((t) => t.title), ['رئاسة الوزراء', 'البنك المركزي', 'الإجازات الرسمية', 'أسعار البنزين والسولار', 'وزارة التربية والتعليم', 'محافظة الإسكندرية']);
+for (const t of NEWS_TOPICS) {
+  assert.ok(SOURCES['news:' + t.key], `موضوع ${t.title} لازم يكون مصدر`);
+  assert.match(newsUrl(t.q), /^https:\/\/news\.google\.com\/rss\/search\?q=.+&hl=ar&gl=EG&ceid=EG:ar$/, `${t.title}: بحث عربي لمصر`);
+}
+assert.ok(!NEWS_TOPICS.some((t) => /ماجد|شاكر/.test(t.q)), 'أخبار المدرسة مش موجودة: مفيش مصدر موثوق ليها');
+console.log('ok تلات أرقام وستة مواضيع أخبار، كل واحد باسمه ومصدره');

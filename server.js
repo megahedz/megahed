@@ -10,7 +10,7 @@ import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/
 import { prayerDay } from './lib/solar.js';
 import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js';
 import { RULES as TAX_RULES, occurrences as taxOccurrences, daysBetween, dueLine } from './lib/tax.js';
-import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive } from './lib/live.js';
+import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, taxPayload } from './lib/notify.js';
@@ -312,9 +312,7 @@ route('GET', '/api/today', {}, async ({ user }) => {
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null };
   if (user.role === 'owner') {
-    const tax = await taxData(user, cairo());
-    const soon = tax.items.filter((i) => i.enabled && !i.done && i.days >= 0).slice(0, 3);
-    out.tax = { soon, overdue: tax.items.filter((i) => i.enabled && !i.done && i.days < 0 && i.days > -10).slice(0, 3) };
+    // الالتزامات الضريبية بقت في شاشتها لوحدها (#/tax)؛ الرئيسية ما بتحملهاش خلاص
     const sal = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM salaries WHERE user_id=$1 AND month=$2', user.id, month);
     const sp = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM expenses WHERE user_id=$1 AND substr(date::text,1,7)=$2', user.id, month);
     out.money = { balance_total: fromP(accs.filter((a) => a.kind !== 'card').reduce((s, a) => s + num(a.balance), 0)), card_owed: fromP(accs.filter((a) => a.kind === 'card').reduce((s, a) => s + num(a.balance), 0)),
@@ -512,11 +510,44 @@ async function liveRefresh() {
   return got;
 }
 
-async function liveData() {
-  const rows = await all(`SELECT key, body, ok, error, to_char(fetched_at, 'YYYY-MM-DD"T"HH24:MI:SSOF') AS at,
+const LIVE_NUMBERS = ['weather', 'fx', 'gold'];
+const NEWS_KEYS = NEWS_TOPICS.map((t) => 'news:' + t.key);
+
+async function liveRows() {
+  return all(`SELECT key, body, ok, error, to_char(fetched_at, 'YYYY-MM-DD"T"HH24:MI:SSOF') AS at,
     EXTRACT(EPOCH FROM (now() - fetched_at))/60 AS age FROM live_cache`);
+}
+const ageOf = (row) => (row && row.age != null ? Math.max(0, Math.round(Number(row.age))) : null);
+
+// الأخبار: قسم لكل موضوع، وكل قسم بيقول مصدره ووقت النشرة. القسم اللي مصدره وقع
+// بيفضل يعرض آخر أخبار عنده بوقتها، واللي ما اتسحبش ولا مرة بيقول إنه مش متاح.
+async function newsData() {
+  const byKey = new Map((await liveRows()).map((r) => [r.key, r]));
+  const sections = NEWS_TOPICS.map((t) => {
+    const row = byKey.get('news:' + t.key);
+    const body = row && row.body ? row.body : null;
+    const age = ageOf(row);
+    return {
+      key: t.key, title: t.title, feed: newsUrl(t.q),
+      items: body && body.items ? body.items : [],
+      ok: !!body, age_minutes: age, stale: age == null || age > LIVE_STALE_MIN,
+      error: body ? null : (row ? row.error : 'لسه ما اتسحبتش'),
+    };
+  });
+  const all = sections.flatMap((sec) => sec.items.map((i) => ({ ...i, section: sec.title })));
+  all.sort((a, b) => String(b.published).localeCompare(String(a.published)));
+  return { sections, newest: all[0] || null, every_minutes: Math.round(LIVE_EVERY_MS / 60000), stale_after_minutes: LIVE_STALE_MIN };
+}
+route('GET', '/api/news', {}, async () => {
+  const data = await newsData();
+  if (!LIVE_OFF && data.sections.some((s) => s.stale)) liveRefresh().catch((e) => console.error('live refresh failed:', e.message));
+  return data;
+});
+
+async function liveData() {
+  const rows = await liveRows();
   const byKey = new Map(rows.map((r) => [r.key, r]));
-  const items = LIVE_KEYS.map((key) => {
+  const items = LIVE_NUMBERS.map((key) => {
     const src = LIVE_SOURCES[key];
     const row = byKey.get(key);
     const hasValue = !!(row && row.body);
@@ -535,7 +566,11 @@ async function liveData() {
       error: hasValue ? null : (row ? row.error : 'لسه ما اتسحبتش'),
     };
   });
-  return { items, every_minutes: Math.round(LIVE_EVERY_MS / 60000), stale_after_minutes: LIVE_STALE_MIN };
+  // آخر خبر من أي موضوع، لاختصار الأخبار اللي في الرئيسية
+  const news = await newsData();
+  const top = news.newest;
+  return { items, top_news: top ? { title: top.title, publisher: top.publisher, published: top.published, section: top.section, age_minutes: news.sections.find((s) => s.title === top.section)?.age_minutes ?? null } : null,
+    every_minutes: Math.round(LIVE_EVERY_MS / 60000), stale_after_minutes: LIVE_STALE_MIN };
 }
 route('GET', '/api/live', {}, async ({ user }) => {
   const data = await liveData();

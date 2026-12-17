@@ -585,3 +585,21 @@ html.pfull{overflow:hidden}
 .lni{display:block;font-size:13.5px;line-height:1.5;color:var(--ink);text-decoration:none;margin-top:4px;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .lni:first-of-type{font-weight:600}
+
+/* ---------- «دلوقتي»: تلات كروت صغيرة + اختصار الأخبار ---------- */
+.minis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.card.mini{padding:12px 10px;text-align:center;min-width:0;margin:0}
+.card.mini .mlabel{font-size:11.5px;color:var(--ink2);font-weight:600}
+.card.mini .mval{font-size:21px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:2px}
+.card.mini .mval small{font-size:11px;font-weight:700;color:var(--ink2)}
+.card.mini .msub{font-size:11px;color:var(--ink2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card.mini .mage{font-size:10px;color:var(--ink2);opacity:.8;margin-top:3px;font-variant-numeric:tabular-nums}
+.nhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nhead h2{margin:0}
+.ntop{display:block;font-size:14px;line-height:1.55;color:var(--ink);text-decoration:none;margin-top:8px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}
+.newsitem{display:block;text-decoration:none;color:var(--ink);padding:12px 0;border-top:1px solid var(--line2)}
+.newsitem:first-of-type{border-top:0;padding-top:2px}
+.ntitle{font-size:14.5px;line-height:1.55;font-weight:600;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nmeta{font-size:11.5px;color:var(--ink2);margin-top:4px}

@@ -228,8 +228,14 @@ try {
   const srcLinks = await him.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).filter((h) => /eta\.gov\.eg|wipo|madar/.test(h)));
   assert.ok(srcLinks.length >= 4, 'وكل قاعدة جنبها لينك مصدرها: ' + srcLinks.length);
   await shot(him, '44-tax-him', false);
-  await nav(him, '#/today'); await sleep(500);
-  assert.ok((await text(him)).includes('التزامات ضريبية'), 'وكارت الالتزامات بيظهر في الرئيسية لما يكون فيه حاجة قريبة');
+  await nav(him, '#/today'); await sleep(600);
+  assert.ok(!(await text(him)).includes('التزامات ضريبية'), 'الالتزامات الضريبية مش في الرئيسية، شاشتها لوحدها');
+  assert.ok((await text(him)).includes('الحرارة') && (await text(him)).includes('الدولار') && (await text(him)).includes('الدهب'), 'التلات كروت الصغيرة في الرئيسية');
+  assert.ok((await text(him)).includes('الأخبار'), 'وفيها اختصار الأخبار');
+  await nav(him, '#/news'); await sleep(700);
+  const nt = await text(him);
+  assert.ok(nt.includes('رئاسة الوزراء') && nt.includes('البنك المركزي') && nt.includes('الإجازات الرسمية') && nt.includes('محافظة الإسكندرية'), 'شاشة الأخبار فيها الأقسام');
+  await shot(him, '46-news-him', false);
   console.log('ok المواقيت والالتزامات الضريبية: الشاشتين، الكروت في الرئيسية، والتنبيه اللي بيتحفظ');
 
 

@@ -431,8 +431,7 @@ try {
   // الرئيسية بتحمل الاتنين، فمفيش طلب زيادة على الموبايل
   const todayTax = (await him('GET', '/api/today')).body;
   assert.ok(todayTax.prayer && todayTax.prayer.next, 'الرئيسية فيها الصلاة الجاية');
-  assert.ok(Array.isArray(todayTax.tax.soon) && Array.isArray(todayTax.tax.overdue), 'والرئيسية فيها أقرب الالتزامات');
-  assert.ok(!('tax' in (await her('GET', '/api/today')).body), 'ومدام مابتشوفش الالتزامات في الرئيسية');
+  assert.ok(!('tax' in todayTax), 'والالتزامات الضريبية خرجت من الرئيسية، شاشتها لوحدها هي اللي فيها');
   // الإشعار بيطلع في اليوم اللي قبله بكام يوم بالظبط: نضبط المدة على عدّاد استحقاق حقيقي
   // ونسأل نفس السؤال اللي الموبايل بيسأله، فالنتيجة متوقعة مهما كان تاريخ النهارده
   const soonItem = (await him('GET', '/api/tax')).body.items.find((i) => !i.done && i.days >= 1 && i.days <= 30);
@@ -454,7 +453,8 @@ try {
 
   // --- شريط «دلوقتي»: مفيش رقم مخترع، والقيمة القديمة بتفضل بوقتها لو المصدر وقع ---
   const live = (await him('GET', '/api/live')).body;
-  assert.deepEqual(live.items.map((i) => i.key), ['weather', 'fx', 'gold', 'moe'], 'أربع تلاتات بترتيبهم');
+  assert.deepEqual(live.items.map((i) => i.key), ['weather', 'fx', 'gold'], 'الحرارة والدولار والدهب، كل واحدة لوحدها');
+  assert.equal(live.top_news, null, 'ومفيش خبر مخترع لما مفيش أخبار متسحبة');
   for (const i of live.items) {
     assert.equal(i.ok, false, `${i.key}: لسه ما اتسحبتش`);
     assert.equal(i.value, null, `${i.key}: مفيش قيمة مخترعة ولا صفر`);
@@ -475,6 +475,30 @@ try {
   assert.equal(w.value, 17, 'المصدر وقع والقيمة القديمة لسه معروضة');
   assert.equal(w.stale, true, 'وبوقتها، مش كأنها جديدة');
   await liveDb.query("DELETE FROM live_cache WHERE key='weather'"); await liveDb.end();
+  // --- شاشة الأخبار: قسم لكل موضوع، ومفيش قسم فاضي مخترع ---
+  const news = (await him('GET', '/api/news')).body;
+  assert.deepEqual(news.sections.map((s2) => s2.title), ['رئاسة الوزراء', 'البنك المركزي', 'الإجازات الرسمية', 'أسعار البنزين والسولار', 'وزارة التربية والتعليم', 'محافظة الإسكندرية'], 'الأقسام الستة بترتيبها');
+  for (const sec of news.sections) {
+    assert.equal(sec.ok, false, `${sec.title}: لسه ما اتسحبتش`);
+    assert.deepEqual(sec.items, [], `${sec.title}: مفيش أخبار مخترعة`);
+    assert.ok(sec.error && sec.feed.startsWith('https://news.google.com/rss/search?'), `${sec.title}: بيقول مش متاح وليه، وله بحثه`);
+  }
+  assert.equal(news.newest, null, 'ومفيش «آخر خبر» مخترع');
+  // زي ما السحب بيكتب: خبر بمصدره ووقت نشره، والقسم بيعرضه بوقته
+  const newsDb = new pg.Client({ connectionString: db.url, ssl: false }); await newsDb.connect();
+  await newsDb.query(`INSERT INTO live_cache (key, body, fetched_at, ok) VALUES ('news:cbe', $1::jsonb, now() - interval '10 minutes', true)
+    ON CONFLICT (key) DO UPDATE SET body=excluded.body, fetched_at=excluded.fetched_at, ok=true`,
+    [JSON.stringify({ value: 1, items: [{ title: 'البنك المركزي يثبت أسعار الفائدة', publisher: 'اليوم السابع', link: 'https://news.google.com/rss/articles/XYZ', published: '2026-12-16T20:33:00.000Z' }], feed: 'https://news.google.com/search?q=cbe' })]);
+  const news2 = (await him('GET', '/api/news')).body;
+  const cbe = news2.sections.find((s2) => s2.key === 'cbe');
+  assert.equal(cbe.items[0].title, 'البنك المركزي يثبت أسعار الفائدة');
+  assert.equal(cbe.items[0].publisher, 'اليوم السابع', 'كل خبر معاه مصدره');
+  assert.equal(cbe.items[0].published, '2026-12-16T20:33:00.000Z', 'ووقت نشره');
+  assert.ok(cbe.age_minutes >= 9 && cbe.stale === false, 'والقسم بيقول القيمة دي من امتى');
+  assert.equal(news2.newest.section, 'البنك المركزي', 'وآخر خبر بيطلع في الاختصار');
+  await newsDb.query("DELETE FROM live_cache WHERE key='news:cbe'"); await newsDb.end();
+  ok('الأخبار: ستة أقسام بمواضيعها، كل خبر بمصدره ووقته، ومفيش قسم مخترع');
+
   ok('شريط دلوقتي: مفيش رقم مخترع، والقيمة القديمة بتفضل بوقتها لو المصدر وقع');
 
   console.log(`\nall ${n} checks passed`);
