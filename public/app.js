@@ -961,7 +961,6 @@ async function render() {
     if (!state.me) { try { state.me = await api('GET', '/api/me'); } catch { state.me = null; } }
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
-    if (name === 'money' && state.me.role !== 'owner') return go('#/today');
     await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, news: newsView }[name] || todayView)();
     handTokenToShell();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
