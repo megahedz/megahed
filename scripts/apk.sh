@@ -21,7 +21,10 @@ step "٣/٤ بناء صورة الأندرويد"
 docker build -f deploy/android/Dockerfile -t mh-android . || die "بناء صورة الأندرويد فشل"
 
 step "٤/٤ بناء الـ APK"
-docker run --rm -v "$PWD":/src mh-android || die "بناء الـ APK فشل"
+# الحاوية مفيهاش git، فبنمرّر رقم الكوميت من هنا عشان رقم البناء جوه التطبيق يبقى له معنى
+SHA=$(git rev-parse --short HEAD 2>/dev/null || echo nogit)
+CODE=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+docker run --rm -v "$PWD":/src -e MH_BUILD_SHA="$SHA" -e MH_BUILD_CODE="$CODE" mh-android || die "بناء الـ APK فشل"
 
 # الـ mount بيتأكد إن السيرفر شايف الملف الجديد
 docker compose restart apk >/dev/null 2>&1 || true

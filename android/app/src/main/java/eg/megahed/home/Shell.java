@@ -13,6 +13,12 @@ final class Shell {
     // the app on his own server: plain http on the home network, https through Tailscale outside it
     static final String LAN = "http://192.168.100.8:8090";
     static final String OUT = "https://megahed.tail6c6fc1.ts.net:8443";
+    // the Tailscale address of the same server: it answers wherever the phone is, at home or outside,
+    // as long as Tailscale is running. It goes first because the funnel name needs MagicDNS to resolve,
+    // and a name that does not resolve is the failure we actually hit.
+    static final String TS = "http://100.126.253.34:8090";
+    /** every address of the app, in the order they are tried */
+    static final String[] ORDER = { TS, LAN, OUT };
 
     private Shell() {}
 
@@ -58,9 +64,13 @@ final class Shell {
 
     /** the address to use, and what each of the two answered, so the shell can say it on screen */
     static final class Choice {
-        final String origin; final int lan; final int out;
-        Choice(String origin, int lan, int out) { this.origin = origin; this.lan = lan; this.out = out; }
-        public String toString() { return origin + " (LAN " + lan + ", OUT " + out + ")"; }
+        final String origin; final int[] codes;
+        Choice(String origin, int[] codes) { this.origin = origin; this.codes = codes; }
+        public String toString() {
+            StringBuilder b = new StringBuilder(origin);
+            for (int i = 0; i < ORDER.length; i++) b.append(" | ").append(ORDER[i]).append('=').append(codes[i]);
+            return b.toString();
+        }
     }
 
     /**
@@ -69,15 +79,28 @@ final class Shell {
      * that origin. Nothing here touches a view, so it is safe on any thread.
      */
     static Choice choose(String remembered) {
-        int lan = code(LAN, 1500);
-        int out = code(OUT, 2000);
-        boolean lanOk = lan != -1, outOk = out != -1;
-        String origin;
-        if (remembered != null && !remembered.isEmpty()) {
-            boolean rememberedOk = LAN.equals(remembered) ? lanOk : OUT.equals(remembered) ? outOk : code(remembered, 1500) != -1;
-            origin = rememberedOk ? remembered : lanOk ? LAN : outOk ? OUT : remembered;
-        } else origin = lanOk ? LAN : OUT;
-        return new Choice(origin, lan, out);
+        int[] codes = new int[ORDER.length];
+        String origin = null;
+        // the first address that answers wins, in the order above
+        for (int i = 0; i < ORDER.length; i++) {
+            codes[i] = code(ORDER[i], i == 2 ? 2500 : 1500);
+            if (origin == null && codes[i] != -1) origin = ORDER[i];
+        }
+        // nothing answered: stay on the one that worked last time rather than jumping somewhere random
+        if (origin == null) origin = (remembered == null || remembered.isEmpty()) ? TS : remembered;
+        return new Choice(origin, codes);
+    }
+
+    /** the addresses still to try after the one that is loading, so a failed load moves on by itself */
+    static java.util.List<String> after(String origin) {
+        java.util.List<String> rest = new java.util.ArrayList<>();
+        boolean seen = false;
+        for (String o : ORDER) {
+            if (!seen && o.equals(origin)) { seen = true; continue; }
+            if (seen) rest.add(o);
+        }
+        for (String o : ORDER) if (!rest.contains(o) && !o.equals(origin)) rest.add(o);
+        return rest;
     }
 
     static String pick(String remembered) { return choose(remembered).origin; }

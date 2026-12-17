@@ -50,7 +50,9 @@ public class MainActivity extends Activity {
     private boolean loaded = false;
     private String tried = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private String base = Shell.OUT;
+    private String base = Shell.TS;
+    private final java.util.List<String> fallbacks = new java.util.ArrayList<>();   // what to try if a load fails
+    private String startPath = "/";
     private static final int REQ_LOCATION = 11;
     // the page's own colours (style.css --page-top at the top of the screen, --page at the bottom):
     // the shell paints its window and the system bars with these, so the bands above the header and
@@ -104,9 +106,11 @@ public class MainActivity extends Activity {
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
                 if (req == null || !req.isForMainFrame()) return;
                 say("ERR " + err.getDescription() + " " + req.getUrl());
+                nextAddress(err.getDescription() + " on " + req.getUrl());
             }
             @Override public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
                 say("ERR " + desc + " (" + code + ") " + failingUrl);
+                nextAddress(desc + " on " + failingUrl);
             }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse res) {
                 if (req == null || !req.isForMainFrame()) return;
@@ -156,6 +160,7 @@ public class MainActivity extends Activity {
                 Shell.Choice c = Shell.choose(remembered);
                 picked = c.origin;
                 say("probe: " + c);
+                say("origin: " + picked);
             } catch (Throwable t) {
                 say("probe threw: " + t);
                 // keep him on the address he was already using; the log says what happened
@@ -250,11 +255,35 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return Shell.OUT; }
     }
 
+    /**
+     * A load that failed is not the end: the next address in the list is tried, so a phone whose
+     * Tailscale name does not resolve still reaches the app over the network it can reach.
+     */
+    private void nextAddress(String why) {
+        if (fallbacks.isEmpty() || isFinishing()) return;
+        final String next = fallbacks.remove(0);
+        say("fallback -> " + next + " (" + why + ")");
+        final String path = startPath;
+        final String token = Prefs.of(this).getString("token", "");
+        runOnUiThread(() -> {
+            loaded = false;
+            open(next + path + (path.contains("?") ? "&" : "?") + "shell=" + BuildInfo.ID);
+            // the session cookie belongs to the address it was set on, so the phone's own token goes
+            // to the new one too, and the app opens signed in instead of asking for a password
+            if (!token.isEmpty()) {
+                try { web.postUrl(next + "/auth/device", ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                catch (Throwable ignored) { /* the page is already loading */ }
+            }
+        });
+    }
+
     private void open(String url) {
         base = originOf(url);
         Prefs.of(this).edit().putString("base", base).apply();
         tried = url;
         loaded = false;
+        try { startPath = new java.net.URL(url).getPath() + (new java.net.URL(url).getQuery() == null ? "" : "?" + new java.net.URL(url).getQuery()); } catch (Exception ignored) { startPath = "/"; }
+        if (fallbacks.isEmpty()) fallbacks.addAll(Shell.after(base));
         status.setText("بيفتح… " + BuildInfo.ID);
         status.setVisibility(View.VISIBLE);
         // the watchdog: if the page never finishes, say what was tried and what came back
