@@ -53,3 +53,12 @@ assert.ok(min(prayerTimes('2026-06-21').isha) - min(prayerTimes('2026-12-16').is
 // نفس اليوم بيدي نفس الأرقام، والشهر بيتقفل صح (فبراير ٢٨ يوم)
 assert.deepEqual(prayerTimes('2027-02-28'), prayerTimes('2027-02-28'));
 assert.ok(prayerTimes('2027-02-28').fajr > prayerTimes('2027-06-21').fajr, 'فجر فبراير بعد فجر يونيو');
+
+// الأذكار بتتحسب من الشمس كل يوم: نص ساعة قبل الشروق ونص ساعة قبل المغرب، مش ساعة ثابتة في الكود
+for (const d of ['2026-12-16', '2026-06-21', '2027-01-01', '2027-03-21']) {
+  const s = solarDay(d);
+  assert.equal(min(s.morning), min(s.sunrise) - 30, `${d}: أذكار الصباح قبل الشروق بنص ساعة`);
+  assert.equal(min(s.evening), min(s.maghrib) - 30, `${d}: أذكار المساء قبل المغرب بنص ساعة`);
+  assert.ok(min(s.morning) < min(s.evening), `${d}: الصباح قبل المساء`);
+}
+console.log('ok الأذكار قبل الشروق والمغرب بنص ساعة، وبتتغيّر مع الفصول');

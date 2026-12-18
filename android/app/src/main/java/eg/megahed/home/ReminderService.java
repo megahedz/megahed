@@ -8,12 +8,11 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
-import android.content.pm.ServiceInfo;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.PowerManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -30,12 +29,23 @@ import java.util.Set;
  * not have. It asks the server what is due, raises one notification per item, and remembers what it
  * already showed today so nothing fires twice. Tapping a notification opens the app on the screen
  * that reminder is about, using the same links the web app already understands.
+ *
+ * The service says out loud what happened on its last round (the static fields below, mirrored in
+ * prefs), so the app's التنبيهات card can show whether it is asking the server at all. A reminder
+ * that silently stops asking is the one failure he can never see by looking at the screen.
  */
 public class ReminderService extends Service {
     static final String CHANNEL = "mh-reminders";        // the reminders themselves: high, so they arrive
     static final String QUIET = "mh-service";             // the line that keeps the service alive: silent and small
     static final int FOREGROUND_ID = 4712;
     private static final long EVERY_MS = 60_000L;
+
+    // what the last round did, read by MainActivity.Notify.diag() for the screen
+    static volatile boolean RUNNING = false;
+    static volatile long LAST_AT = 0, LAST_OK = 0;
+    static volatile int LAST_CODE = 0, LAST_N = 0;
+    static volatile String LAST_ERR = "";
+
     private Handler handler;
     private final Runnable tick = new Runnable() { @Override public void run() { poll(); handler.postDelayed(this, EVERY_MS); } };
 
@@ -51,17 +61,21 @@ public class ReminderService extends Service {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) { nm.createNotificationChannel(ch); nm.createNotificationChannel(quiet); }
         }
-        // Android 14 refuses a foreground service that does not name its type, and a throw here
-        // would take the whole app down the moment the page hands over its token
+        // Android 14 refuses a foreground service whose type it was not given permission for, and a
+        // throw here used to take the whole service down without a word. Now the typed call is tried
+        // first, then the plain one, and if neither works we keep asking the server anyway: a service
+        // that may be killed later is still better than one that never delivers anything.
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(FOREGROUND_ID, quiet(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             else startForeground(FOREGROUND_ID, quiet());
         } catch (Throwable t) {
-            stopSelf();                       // no reminders rather than a dead app
-            return;
+            note("مش عارفة تفضل شغالة في الخلفية");
+            try { startForeground(FOREGROUND_ID, quiet()); }
+            catch (Throwable t2) { note("مش عارفة تفضل شغالة في الخلفية"); }
         }
+        RUNNING = true;
         handler = new Handler(Looper.getMainLooper());
-        handler.post(tick);
+        handler.post(tick);                                   // ask straight away, not a minute after launch
     }
 
     /** the permanent line that keeps the service alive; the real reminders come through separately */
@@ -72,15 +86,26 @@ public class ReminderService extends Service {
             .setPriority(Notification.PRIORITY_MIN).build();
     }
 
+    /** keep the last thing that went wrong where the screen can show it, and in prefs across restarts */
+    private void note(String why) {
+        LAST_ERR = why == null ? "" : why;
+        try { Prefs.of(this).edit().putString("poll_err", LAST_ERR).apply(); } catch (Throwable ignored) { }
+    }
+
     private void poll() {
+        LAST_AT = System.currentTimeMillis();
+        LAST_CODE = 0; LAST_ERR = "";
         try {
             SharedPreferences p = Prefs.of(this);
             String token = p.getString("token", "");
-            if (token.isEmpty()) return;                       // the app has not signed in on this phone yet
+            if (token.isEmpty()) { note("مفيش توكن على الجهاز"); save(); return; }   // the app has not signed in here yet
             String base = p.getString("base", Shell.OUT);
             JSONArray items = fetch(base, token);
             if (items == null && !Shell.OUT.equals(base)) items = fetch(Shell.OUT, token);
-            if (items == null) return;
+            if (items == null) { save(); return; }
+            LAST_CODE = 200;
+            LAST_N = items.length();
+            LAST_OK = LAST_AT;
             String day = p.getString("day", "");
             Set<String> shown = new HashSet<>(p.getStringSet("shown", new HashSet<>()));
             boolean changed = false;
@@ -95,9 +120,20 @@ public class ReminderService extends Service {
                 shown.add(mark); changed = true;
             }
             if (changed) p.edit().putStringSet("shown", shown).putString("day", day).apply();
-        } catch (Exception ignored) {
+            save();
+        } catch (Exception e) {
+            note("مفيش رد من السيرفر");
+            save();
             // offline, or the server is not up: the next minute tries again
         }
+    }
+
+    /** the last round, kept so the card still tells the truth after the app is closed and reopened */
+    private void save() {
+        try {
+            Prefs.of(this).edit().putLong("poll_at", LAST_AT).putLong("poll_ok", LAST_OK)
+                .putInt("poll_code", LAST_CODE).putInt("poll_n", LAST_N).putString("poll_err", LAST_ERR).apply();
+        } catch (Throwable ignored) { }
     }
 
     private JSONArray fetch(String base, String token) {
@@ -106,13 +142,15 @@ public class ReminderService extends Service {
             c = (HttpURLConnection) new URL(base + "/api/reminders/due").openConnection();
             c.setConnectTimeout(4000); c.setReadTimeout(4000);
             c.setRequestProperty("Authorization", "Bearer " + token);
-            if (c.getResponseCode() != 200) return null;
+            int code = c.getResponseCode();
+            if (code != 200) { LAST_CODE = code; note("السيرفر رد " + code); return null; }
             InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[4096]; int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             in.close();
             return new JSONObject(new String(out.toByteArray(), "UTF-8")).optJSONArray("items");
         } catch (Exception e) {
+            note("مفيش رد من " + base);
             return null;
         } finally {
             if (c != null) c.disconnect();
@@ -137,6 +175,6 @@ public class ReminderService extends Service {
         if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         return START_STICKY;
     }
-    @Override public void onDestroy() { if (handler != null) handler.removeCallbacks(tick); super.onDestroy(); }
+    @Override public void onDestroy() { RUNNING = false; if (handler != null) handler.removeCallbacks(tick); super.onDestroy(); }
     @Override public IBinder onBind(Intent intent) { return null; }
 }

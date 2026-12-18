@@ -37,6 +37,8 @@ import android.view.WindowManager;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 /**
  * A thin shell around the app on his server. It holds no copy of the app: a git pull on the server
  * is the update, and this file only changes when the shell itself has to.
@@ -150,6 +152,11 @@ public class MainActivity extends Activity {
 
         showCrashIfAny();
 
+        // الخدمة كانت بتتقفل مع تحديث التطبيق (تحديث الـAPK بيقتل العملية) وماكانش فيه حاجة بترجّعها:
+        // التوكن موجود بالفعل فالصفحة مش بتبعتّه تاني، والتذكيرات تفضل ميتة لحد ما الموبايل يتقفل ويتفتح.
+        // دلوقتي كل فتحة للبرنامج بتتأكد إن الخدمة شغالة، فالتحديث بيسيب نفسه لوحده.
+        if (!Prefs.of(this).getString("token", "").isEmpty()) startReminders();
+
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
         }
@@ -195,6 +202,14 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         String url = intent == null ? null : intent.getStringExtra("url");
         if (url != null && !url.isEmpty() && web != null) web.loadUrl(base + url);
+    }
+
+    /** keep the reminder service up: the one thing every path that wants reminders calls */
+    private void startReminders() {
+        try {
+            Intent s = new Intent(this, ReminderService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
+        } catch (Throwable t) { say("reminder service refused: " + t); }
     }
 
     private int pageColor() { return dark ? DARK_PAGE : LIGHT_PAGE; }   // what the bottom of the page is
@@ -476,7 +491,29 @@ public class MainActivity extends Activity {
         /** "on" only when the switch is on AND Android itself will let a notification through */
         @JavascriptInterface public String state() {
             if (!Prefs.of(MainActivity.this).getBoolean("notify_on", false)) return "off";
-            return notificationsAllowed() ? "on" : "blocked";
+            if (!notificationsAllowed()) return "blocked";
+            // "on" used to mean "the switch is on and Android would allow it", which stayed true while
+            // the service itself was dead and nothing was ever asked of the server
+            return ReminderService.RUNNING ? "on" : "stalled";
+        }
+
+        /** the whole chain in one line for the التنبيهات card: service, permission, last round, answer */
+        @JavascriptInterface public String diag() {
+            try {
+                SharedPreferences p = Prefs.of(MainActivity.this);
+                boolean live = ReminderService.LAST_AT > 0;
+                JSONObject o = new JSONObject();
+                o.put("run", ReminderService.RUNNING);
+                o.put("perm", hasNotifPermission());
+                o.put("allowed", notificationsAllowed());
+                o.put("on", p.getBoolean("notify_on", false));
+                o.put("at", live ? ReminderService.LAST_AT : p.getLong("poll_at", 0));
+                o.put("ok", live ? ReminderService.LAST_OK : p.getLong("poll_ok", 0));
+                o.put("code", live ? ReminderService.LAST_CODE : p.getInt("poll_code", 0));
+                o.put("n", live ? ReminderService.LAST_N : p.getInt("poll_n", 0));
+                o.put("err", live ? ReminderService.LAST_ERR : p.getString("poll_err", ""));
+                return o.toString();
+            } catch (Throwable t) { say("diag: " + t); return "{}"; }
         }
         @JavascriptInterface public void enable() {
             runOnUiThread(() -> {
@@ -485,10 +522,7 @@ public class MainActivity extends Activity {
                     // Android 13 and later: without this the notification is dropped without a word
                     if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
                 }
-                try {
-                    Intent s = new Intent(MainActivity.this, ReminderService.class);
-                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
-                } catch (Throwable t) { say("notify enable: " + t); }
+                startReminders();
             });
         }
         @JavascriptInterface public void disable() {
@@ -567,10 +601,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 SharedPreferences p = Prefs.of(MainActivity.this);
                 p.edit().putString("token", t).putString("base", base).apply();
-                try {
-                    Intent s = new Intent(MainActivity.this, ReminderService.class);
-                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
-                } catch (Throwable err) { say("reminder service refused: " + err); }
+                startReminders();
             });
         }
     }

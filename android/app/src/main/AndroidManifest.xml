@@ -11,6 +11,9 @@
   <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <!-- أندرويد ١٤ بيرفض startForeground بنوع dataSync من غير الإذن ده، وبيرفضه بغتة:
+       الخدمة كانت بتقف في صمت وتفضل التذكيرات ميتة لحد ما الموبايل يتقفل ويتفتح -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <!-- الصفحة بتتفتح من عنوان الشبكة في البيت (http) ومن عنوان تيلسكيل بره (https)،

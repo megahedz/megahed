@@ -253,11 +253,14 @@ async function todayView() {
     <a class="quick one" href="#/wants"><span class="qi">${pi('bag-simple', 'duotone', 'pi big')}</span>احتياجات الشهر</a>
   </section>
   <section class="card" style="padding:14px 18px">
-    <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : 'مقفولة. البرنامج بيفكّرك وإنت فاتحه بس.'}</div></div>
+    <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : ps.why}</div></div>
     ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
+    <div class="sub" id="pushdiag" style="margin-top:8px"></div>
   </section>`);
   bindTicks($app);
   loadLive();
+  const pdl = document.getElementById('pushdiag');
+  if (pdl) shellDiag().then((line) => { if (line && pdl.isConnected) pdl.textContent = line; });
   $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
   document.getElementById('addroutine').onclick = () => {
     const s = sheet(`<form id="sheetform" class="f"><h2>ورد أو حفظ جديد</h2>
@@ -857,6 +860,23 @@ const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in win
 // inside the phone app there is no Notification API at all: the shell raises them natively, so the page
 // asks it instead of deciding it is an unsupported browser
 const shellNotify = () => { try { return window.MHNotify && window.MHNotify.supported && window.MHNotify.supported() ? window.MHNotify : null; } catch { return null; } };
+// the shell's own account of the reminder chain: is the service asking, and what did the server answer.
+// Shown under التنبيهات, because a reminder that stopped asking looks exactly like one with nothing to say.
+async function shellDiag() {
+  const sn = shellNotify();
+  if (!sn || !sn.diag) return '';
+  let d = null;
+  try { d = JSON.parse(String(sn.diag() || '{}')); } catch { return ''; }
+  const hm = (ms) => { if (!ms) return ''; const t = new Date(Number(ms)); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+  const bits = [d.run ? 'الخدمة شغالة' : 'الخدمة واقفة'];
+  if (!d.perm) bits.push('إذن الإشعارات مش مدّي');
+  else if (!d.allowed) bits.push('إشعارات التطبيق مقفولة من أندرويد');
+  const n = Number(d.n) || 0;
+  const howMany = n === 0 ? 'مفيش حاجة مستنية' : n === 1 ? 'تذكير واحد مستني' : n === 2 ? 'تذكيرين مستنيين' : n <= 10 ? `${n} تذكيرات مستنية` : `${n} تذكير مستني`;
+  if (d.at) bits.push(d.code === 200 ? `آخر سؤال للسيرفر ${hm(d.at)} · ${howMany}` : `آخر محاولة ${hm(d.at)} · ${d.err || 'مفيش رد'}`);
+  else bits.push('لسه مسألش السيرفر ولا مرة');
+  return bits.join(' · ');
+}
 const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const b = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map((c) => c.charCodeAt(0))); };
 async function pushState() {
   const sn = shellNotify();
@@ -864,6 +884,8 @@ async function pushState() {
     const st = String(sn.state());
     if (st === 'on') return { on: true, why: 'شغالة في التطبيق، وبتوصل والبرنامج مقفول.' };
     if (st === 'blocked') return { on: false, why: 'مفعّلة في التطبيق، بس أندرويد رافض إشعاراته. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' };
+    // مفعّلة، بس الخدمة نفسها مش شغالة: مفيش حاجة بتسأل السيرفر، فمفيش تذكير بيوصل
+    if (st === 'stalled') return { on: false, why: 'مفعّلة، بس خدمة التذكيرات واقفة دلوقتي. دوس «شغّل» وهترجع تسأل السيرفر كل دقيقة.' };
     return { on: false, why: 'لسه متفعّلتش في التطبيق.' };
   }
   // a plain http address on the home network is not a secure context: no service worker, no push,
