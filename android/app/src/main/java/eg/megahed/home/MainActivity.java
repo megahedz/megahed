@@ -192,7 +192,7 @@ public class MainActivity extends Activity {
                 status.setVisibility(View.VISIBLE);
                 ui.postDelayed(() -> { if (!loaded && !isFinishing()) diagnose(); }, 9000);
                 say("post token -> " + tried);
-                try { web.postUrl(p + "/auth/device", ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                try { web.postUrl(p + "/auth/device", deviceBody(token, start)); }
                 catch (Throwable t) { say("postUrl threw: " + t); open(p + start + sep + "shell=" + BuildInfo.ID); }
             });
         }).start();
@@ -271,6 +271,18 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { /* never let the report itself crash the app */ }
     }
 
+    /** the form the shell posts to /auth/device: the token, the screen to land on, and which build this is */
+    private byte[] deviceBody(String token, String path) {
+        try {
+            String next = (path == null || path.isEmpty()) ? "/" : path;
+            return ("token=" + java.net.URLEncoder.encode(token, "UTF-8")
+                + "&next=" + java.net.URLEncoder.encode(next, "UTF-8")
+                + "&shell=" + java.net.URLEncoder.encode(BuildInfo.ID, "UTF-8")).getBytes("UTF-8");
+        } catch (Exception e) {
+            return ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
     /** scheme://host:port of the app, which is what a token may be sent to */
     private static String originOf(String url) {
         try {
@@ -290,7 +302,7 @@ public class MainActivity extends Activity {
             say("session refused (" + code + "): asking again with the device token");
             runOnUiThread(() -> {
                 loaded = false;
-                try { web.postUrl(base + "/auth/device", ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                try { web.postUrl(base + "/auth/device", deviceBody(token, startPath)); }
                 catch (Throwable t) { say("postUrl threw: " + t); }
             });
             return;
@@ -319,7 +331,7 @@ public class MainActivity extends Activity {
             // the session cookie belongs to the address it was set on, so the phone's own token goes
             // to the new one too, and the app opens signed in instead of asking for a password
             if (!token.isEmpty()) {
-                try { web.postUrl(next + "/auth/device", ("token=" + token).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                try { web.postUrl(next + "/auth/device", deviceBody(token, path)); }
                 catch (Throwable ignored) { /* the page is already loading */ }
             }
         });
@@ -580,7 +592,7 @@ public class MainActivity extends Activity {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, ReminderService.CHANNEL) : new Notification.Builder(this);
             // a small icon has to be a monochrome drawable: the launcher bitmap turns into a grey square
-            nm.notify(4713, b.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("Megahed's Home")
+            nm.notify(4713, b.setSmallIcon(R.drawable.ic_stat_reminder).setContentTitle("Megahed's Home")
                 .setContentText("تجربة: التنبيهات شغالة").setContentIntent(pi).setAutoCancel(true)
                 .setPriority(Notification.PRIORITY_HIGH).build());
             say("notify test sent");
@@ -600,6 +612,13 @@ public class MainActivity extends Activity {
     /** The web app hands over its device token once, so the reminder service can ask without a browser. */
     private class Token {
         @JavascriptInterface public String get() { return Prefs.of(MainActivity.this).getString("token", ""); }
+        /** the page signed out: the phone forgets the token and the reminders stop asking with it */
+        @JavascriptInterface public void clear() {
+            runOnUiThread(() -> {
+                Prefs.of(MainActivity.this).edit().remove("token").apply();
+                try { stopService(new Intent(MainActivity.this, ReminderService.class)); } catch (Throwable t) { say("token clear: " + t); }
+            });
+        }
         @JavascriptInterface public void set(final String t) {
             if (t == null || t.isEmpty()) return;
             runOnUiThread(() -> {

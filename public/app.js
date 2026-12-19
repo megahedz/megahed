@@ -22,7 +22,8 @@ function applyTheme() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', dark ? '#0f1514' : '#16706a');
   const b = document.getElementById('theme');
-  if (b) { b.innerHTML = THEME_ICON[pref]; b.setAttribute('aria-label', THEME_LABEL[pref]); b.title = THEME_LABEL[pref]; }
+  // in the drawer the row carries its label next to the icon, so the whole row is redrawn
+  if (b) { b.innerHTML = `${THEME_ICON[pref]}<span>${THEME_LABEL[pref]}</span>`; b.setAttribute('aria-label', THEME_LABEL[pref]); b.title = THEME_LABEL[pref]; }
 }
 darkQuery.addEventListener('change', () => { if (themePref() === 'auto') applyTheme(); });
 function cycleTheme() {
@@ -74,7 +75,7 @@ const ICON = {
   today: pi('house'), habits: pi('calendar-dots'), wants: pi('bag-simple'), money: pi('wallet'),
   media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
   account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
-  prayer: pi('mosque'), news: pi('newspaper'), server: pi('server'),
+  prayer: pi('mosque'), news: pi('newspaper'), server: pi('server'), plus: pi('plus'), bell: pi('bell'),
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 const MENU_SCREENS = [
@@ -82,25 +83,51 @@ const MENU_SCREENS = [
   ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
   ['chat', 'الشات'], ['account', 'الحساب'],
 ];
+// التاريخ والتحية في الهيدر: من ساعة القاهرة، مش من ساعة الموبايل لو هي مضبوطة على بلد تانية
+const cairoNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const cairoHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', hour12: false }).format(new Date()));
+const greetWord = () => (cairoHour() < 12 ? 'صباح الخير' : 'مساء الخير');
+const weekdayAr = () => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long' }).format(new Date());
+const dayNum = () => Number(cairoNow().slice(8, 10));
+const firstName = () => String((state.me && state.me.name) || '').trim().split(/\s+/)[0] || '';
+const initial = () => String(firstName() || 'م').charAt(0);
+// ٩:٠٠ ص بدل 09:00 — زي ما البيت بيتكلم
+const time12 = (t) => {
+  if (!t) return '';
+  const [h0, m] = String(t).split(':').map(Number);
+  const part = h0 < 12 ? 'ص' : 'م';
+  const h = h0 % 12 === 0 ? 12 : h0 % 12;
+  return `${h}:${String(m).padStart(2, '0')} ${part}`;
+};
+
 function shell(active, inner, { wide } = {}) {
-  // شهري for everyone: it shows each person their own money. السيرفر للمالك وحده: ده جهازه هو.
+  // السيرفر للمالك وحده: ده جهازه هو. شهري للاتنين زي ما هي.
   const screens = MENU_SCREENS.filter(([k]) => k !== 'server' || state.me.role === 'owner');
-  // الرئيسية sits in the middle of the bar, and the bar keeps five slots for both of them, because a
-  // lifted middle tab only looks right with two either side. The chat is its own floating button.
-  const tabs = [['media', 'الميديا'], ['habits', 'المواعيد'], ['today', 'الرئيسية'], ['wants', 'الاحتياجات'],
-    ['money', 'شهري']];   // five slots: media, habits, today, wants, money — الأذكار is in the drawer
-  // on the chat itself the button would sit on top of the composer, so it steps aside there
-  const fab = active === 'chat' ? '' : `<a href="#/chat" class="fab" aria-label="الشات" title="الشات">${ICON.chat}</a>`;
-  $app.innerHTML = `<header class="top"><button class="link menu-btn" id="menu" aria-label="القائمة" title="القائمة">${ICON.menu}</button><h1>Megahed's Home</h1><span class="who"><a href="#/account" class="who-link">${esc(state.me.name)}</a><button class="link" id="theme" aria-label="${THEME_LABEL[themePref()]}">${THEME_ICON[themePref()]}</button></span></header>
-  <main>${inner}</main>${fab}
-  <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'on' : ''}${k === 'today' ? ' mid' : ''}">${ICON[k]}<span>${l}</span></a>`).join('')}</nav>
-  <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-label="القائمة">
+  // البار اللي هو اختاره: خمس خانات بأسمائها، والزائد في النص يفتح الإضافة السريعة.
+  // الشات طلع من البار للهيدر، ونقطته الحمرا هي اللي بتقول إن فيه رسالة جديدة.
+  const tabs = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['wants', 'الاحتياجات'], ['money', 'شهري']];
+  const unread = Number(state.unread || 0);
+  const bar = tabs.map((x) => (x
+    ? `<a href="#/${x[0]}" class="tab ${x[0] === active ? 'on' : ''}">${ICON[x[0]]}<span>${x[1]}</span></a>`
+    : `<button class="tabplus" id="quickadd" aria-label="إضافة سريعة" title="إضافة">${ICON.plus}</button>`)).join('');
+  $app.innerHTML = `<header class="top2">
+    <a href="#/account" class="avatar" aria-label="حسابك" title="حسابك">${esc(initial())}</a>
+    <div class="greet"><b>${greetWord()} يا ${esc(firstName())}</b><span>${weekdayAr()} ${dayNum()} ${MONTHS[Number(cairoNow().slice(5, 7)) - 1]}</span></div>
+    <div class="hacts">
+      <a href="#/chat" class="hbtn ${active === 'chat' ? 'on' : ''}" id="chatbtn" aria-label="الشات" title="الشات">${ICON.chat}${unread ? `<i class="ndot" aria-label="${unread} رسالة جديدة"></i>` : ''}</a>
+      <button class="hbtn" id="menu" aria-label="القائمة" title="القائمة">${ICON.menu}</button>
+    </div></header>
+  <main>${inner}</main>
+  <nav class="tabs">${bar}</nav>  <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-label="القائمة">
     <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفل">✕</button></div>
     <div class="dlist">${screens.map(([k, l]) => `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}">${ICON[k] || ICON.today}<span>${l}</span></a>`).join('')}</div>
+    <button class="drow" id="theme">${THEME_ICON[themePref()]}<span>${THEME_LABEL[themePref()]}</span></button>
   </div></div>`;
   document.getElementById('theme').onclick = cycleTheme;
-  // the build id is not on screen, but a long press on the title tells us which build is running
-  const title = document.querySelector('header.top h1');
+  const qa = document.getElementById('quickadd');
+  if (qa) qa.onclick = quickAdd;
+  // long press on the greeting tells which shell build is running
+  const title = document.querySelector('header.top2 .greet b');
   if (title) {
     let timer = null;
     const tell = () => toast(shellId() ? `shell ${shellId()}` : 'المتصفح');
@@ -116,6 +143,34 @@ function shell(active, inner, { wide } = {}) {
   }
   wireDrawer();
 }
+
+// الزائد اللي في نص البار: الأربع حاجات اللي بتتضاف كل يوم، كل واحدة على نفس الشيت بتاعها
+function quickAdd() {
+  const s = sheet(`<div class="f"><h2>تحب تضيف إيه؟</h2>
+    <div class="qgrid">
+      <button class="qbtn" data-q="need">${ICON.wants}<span>احتياج</span></button>
+      <button class="qbtn" data-q="spend">${ICON.money}<span>مصروف</span></button>
+      <button class="qbtn" data-q="appt">${ICON.habits}<span>موعد</span></button>
+      <button class="qbtn" data-q="routine">${ICON.adhkar}<span>ورد أو حفظ</span></button>
+    </div>
+    <button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div>`);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => {
+    const q = b.dataset.q;
+    if (q === 'need') {
+      const month = state.month || cairoNow().slice(0, 7);
+      formSheet({ title: 'احتياج جديد', submit: 'إضافة',
+        fields: [{ name: 'title', placeholder: 'إيه المطلوب؟', required: true, max: 120, wide: true }, { name: 'est', placeholder: 'تمن تقريبي', inputmode: 'decimal', wide: true }],
+        onSubmit: (v) => api('POST', '/api/needs', { month, title: v.title, est: norm(v.est) }) });
+    } else if (q === 'spend') {
+      formSheet({ title: 'مصروف', submit: 'تسجيل',
+        fields: [{ name: 'amount', placeholder: 'المبلغ', inputmode: 'decimal', required: true, wide: true }, { name: 'note', placeholder: 'على إيه؟ (اختياري)', wide: true }],
+        onSubmit: (v) => api('POST', '/api/small-spend', { amount: norm(v.amount), title: v.note }) });
+    } else if (q === 'appt') appointmentForm();
+    else routineSheet();
+  });
+}
+
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 
 // which shell build is running, when the app is opened by the Android app (it puts ?shell= in the url)
@@ -151,7 +206,8 @@ function wireDrawer() {
   document.getElementById('menu').onclick = () => (state.drawer ? closeDrawer() : openDrawer());
   document.getElementById('dclose').onclick = closeDrawer;
   d.onclick = (e) => { if (e.target === d) closeDrawer(); };
-  d.querySelectorAll('.drow').forEach((a) => { a.onclick = closeDrawer; });
+  // الصفوف اللي بتفتح شاشة هي اللي بتقفل الدرج؛ صف المظهر بيفضل مفتوح عشان يشوف اللون الجديد
+  d.querySelectorAll('a.drow').forEach((a) => { a.onclick = closeDrawer; });
   if (state.drawer) openDrawer();
 }
 // ---------- auth ----------
@@ -190,128 +246,150 @@ async function authView(mode) {
   };
 }
 
-// ---------- الرئيسية: a summary of the day, and the way in to everything else ----------
-async function todayView() {
-  const t = await api('GET', '/api/today'); const h = t.household; const hb = t.habits;
-  const ps = await pushState(); state.pushOn = ps.on;
-  // اللي كان مستني واللي وقته عدّى النهارده — عشان «مفيش إشعار» و«الإشعار ضاع» مايبقوش نفس الحاجة
-  const due = await api('GET', '/api/reminders/due').catch(() => ({ items: [], missed: [] }));
-  const over = h.remaining != null && h.remaining < 0;
-  const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
-  const todays = hb.routines.filter((r) => r.today && r.kind !== 'wird' && !r.every_days); // الورد بقى في المواعيد
-  const house = hb.routines.filter((r) => r.today && r.every_days); // «كل كام يوم» زي اسقي الزرع
-  let adhkarDone = false;
-  try {
-    const k = `mh-dhikr-${state.me.id}-${new Date().toISOString().slice(0, 10)}-${hb.adhkar}`;
-    const c = JSON.parse(localStorage.getItem(k) || '{}');
-    adhkarDone = Object.keys(c).length >= (hb.adhkar_total || 6);
-  } catch { adhkarDone = false; }
-  const dkey = `mh-adhkar-${state.me.id}-${new Date().toISOString().slice(0, 10)}`;
-  const read = (() => { try { return JSON.parse(localStorage.getItem(dkey) || '{}'); } catch { return {}; } })();
-  shell('today', `
-  <div class="sub" style="margin-top:6px">أهلاً ${esc(t.name)} · ${esc(hb.day_name)} ${monthName(t.month)}</div>
-  <div class="minis two">${miniCard('mini-weather', 'الحرارة')}${miniCard('mini-fx', 'الدولار')}</div>
-  <section class="card goldcard" id="goldcard"><div class="ghead"><b>الدهب</b><span class="mage">بيجيب…</span></div>
-    <div class="ggrid" id="goldgrid"></div></section>
-  <section class="card washcard" id="washcard">
-    <div class="whead"><b>الغسيل النهارده</b><span class="mage">بيجيب…</span></div>
-    <div class="wverdict" id="wverdict">—</div>
-    <div class="wreason" id="wreason"></div>
-    <div class="wfacts" id="wfacts"></div>
-    <div class="wlines" id="wlines"></div>
-  </section>
-  <section class="card" id="mininews"><div class="nhead"><b>الأخبار</b></div><div class="msub">بيجيب…</div></section>
-  <section class="card"><h2>مواعيد النهارده</h2>
-    ${hb.schedules.length ? hb.schedules.map((x) => `<div class="row"><div><div class="t">${esc(x.title)}</div><div class="m">${x.start}${x.end ? ' – ' + x.end : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${KIND_AR[x.kind] || 'موعد'}</span></div>`).join('') : '<div class="empty">مفيش مواعيد النهارده</div>'}
-    <a class="link" href="#/habits" style="display:inline-block;margin-top:10px;padding-inline:0">كل المواعيد ›</a>
-  </section>
-  <section class="card"><h2>الباقي من مصروف البيت</h2>
-    ${h.budget == null ? `<div class="big muted">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
-      : `<div class="big ${over ? 'neg' : 'pos'}">${egp(h.remaining)}</div><div class="sub">من ${egp(h.budget)} · اتصرف ${egp(h.spent)}</div><div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>`}
-    <a class="link" href="#/needs" style="display:inline-block;margin-top:10px;padding-inline:0">احتياجات الشهر ›</a>
-  </section>
-  <section class="card"><h2>${t.prayer.next.day === 'tomorrow' ? 'فجر بكرة' : 'الصلاة الجاية'}</h2>
-    <div class="pnext"><span class="who">${t.prayer.next.name}</span><span class="at">${t.prayer.next.at}</span></div>
-    <div class="sub">${waitLine(t.prayer.next.in_minutes)}${t.prayer.remind ? ' · التنبيه شغال' : ''}</div>
-    ${prayerTimesLine(t.prayer)}
-    <a class="link" href="#/prayer" style="display:inline-block;margin-top:10px;padding-inline:0">مواقيت اليوم كلها ›</a>
-  </section>
-  <section class="card"><h2>الأذكار</h2>
-    ${[['morning', 'أذكار الصباح'], ['evening', 'أذكار المساء']].map(([k, l]) => `<div class="need ${read[k] ? 'done' : ''}"><span class="check ${read[k] ? 'on' : ''}" style="display:grid" data-adh="${k}">${read[k] ? '✓' : ''}</span>
-      <div class="body"><div class="t">${l}</div><div class="m">${read[k] ? 'اتقرّت النهارده' : 'لسه متقراتش النهارده'}</div></div>
-      <a class="link" href="#/adhkar" style="font-size:13px">افتح</a></div>`).join('')}
-    <div class="sub" style="margin-top:8px">العلامة بتفضل لآخر اليوم وبترجع تانية بكرة.</div>
-  </section>
-  <section class="card"><h2>حفظ النهارده</h2>
-    ${todays.length ? todays.map((r) => routineRow(r)).join('') : '<div class="empty">مفيش حفظ النهارده</div>'}
-    <button class="btn alt sm addbtn" id="addroutine" style="margin-top:10px">+ حفظ جديد</button>
-  </section>
-  ${house.length ? `<section class="card"><h2>حاجات البيت النهارده</h2>${house.map((r) => routineRow(r)).join('')}</section>` : ''}
-  <section class="card"><h2>القهوة</h2>
-    <div class="grid3"><div><div class="n">${nf.format(hb.coffee.cups)}</div><div class="l">فنجان النهارده</div></div><div><div class="n">${nf.format(hb.coffee.limit)}</div><div class="l">حدك</div></div><div><div class="n">${nf.format(Math.max(0, hb.coffee.limit - hb.coffee.cups))}</div><div class="l">فاضل</div></div></div>
-    ${hb.coffee.cups >= hb.coffee.limit ? '<div class="sub" style="color:var(--red);margin-top:10px;font-weight:600">وصلت حدك النهارده. خفّف الباقي.</div>' : ''}
-    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" data-coffee="1" style="flex:1">+ فنجان</button><button class="btn ghost sm" data-coffee="-1" style="flex:1">− فنجان</button></div>
-  </section>
-  <section class="card"><h2>الاحتياجات</h2>
-    <a class="quick one" href="#/wants"><span class="qi">${pi('bag-simple', 'duotone', 'pi big')}</span>احتياجات الشهر</a>
-  </section>
-  <section class="card" style="padding:14px 18px">
-    <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : ps.why}</div></div>
-    ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
-    <div class="sub" id="pushdiag" style="margin-top:8px"></div>
-    ${missedLine(due.missed, read)}
-  </section>`);
-  bindTicks($app);
-  loadLive();
-  const pdl = document.getElementById('pushdiag');
-  if (pdl) shellDiag().then((line) => { if (line && pdl.isConnected) pdl.textContent = line; });
-  $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
-  document.getElementById('addroutine').onclick = () => {
-    const s = sheet(`<form id="sheetform" class="f"><h2>ورد أو حفظ جديد</h2>
-      <input name="title" placeholder="اسم الحاجة" required maxlength="120">
-      <input name="detail" placeholder="تفاصيل (اختياري)" maxlength="200">
-      <div class="f two"><select name="kind"><option value="quran">حفظ</option><option value="medication">دوا</option><option value="other">تاني</option></select><input name="at" type="time" value="19:00"></div>
-      <div class="f two"><select name="repeat"><option value="days">أيام معينة في الأسبوع</option><option value="every">كل كام يوم</option></select><input name="every" type="number" min="1" max="365" inputmode="numeric" placeholder="كل كام يوم؟"></div>
-      <div id="daybox">${dayChips()}</div>
-      <label class="switch"><span class="lbl">خاص بيك<span class="hint">محدش يشوفه غيرك</span></span><input type="checkbox" name="private"></label>
-      <div class="f two"><button class="btn" type="submit">إضافة</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div></form>`);
-    wireDays(s);
-    const rep = s.querySelector('select[name=repeat]');
-    rep.onchange = () => { const ev = rep.value === 'every'; s.querySelector('#daybox').style.display = ev ? 'none' : ''; s.querySelector('input[name=every]').required = ev; };
-    s.querySelector('#cancelsheet').onclick = closeSheet;
-    s.querySelector('#sheetform').onsubmit = (e) => {
-      e.preventDefault(); const f = new FormData(s.querySelector('#sheetform'));
-      const every = f.get('repeat') === 'every' ? Number(f.get('every') || 0) || null : null;
-      if (f.get('repeat') === 'every' && !every) { toast('اكتب كل كام يوم'); return; }
-      act(async () => {
-        await api('POST', '/api/routines', { kind: f.get('kind'), title: f.get('title'), detail: f.get('detail'), days: every ? [] : pickedDays(s.querySelector('#sheetform')), every_days: every, at: f.get('at') || null, private: f.get('private') === 'on' });
-        closeSheet(); toast('اتحفظ'); render();
-      });
-    };
-  };
-  $app.querySelectorAll('[data-adh]').forEach((b) => {
-    b.onclick = () => { const r = (() => { try { return JSON.parse(localStorage.getItem(dkey) || '{}'); } catch { return {}; } })();
-      r[b.dataset.adh] = !r[b.dataset.adh]; try { localStorage.setItem(dkey, JSON.stringify(r)); } catch { /* private mode */ }
-      render(); };
-  });
-  const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
-  const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
-  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {
-    const sn = shellNotify();
-    if (sn) {
-      // the shell says what actually happened; the page does not guess
-      const r = String(sn.test() || '');
-      toast(r === 'sent' ? 'اتبعتت تجربة' :
-        r === 'no_perm' ? 'أندرويد مش مدي للتطبيق إذن الإشعارات. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' :
-        r === 'blocked' ? 'الإشعارات مقفولة من إعدادات الموبايل للتطبيق ده. افتح إعدادات الموبايل ← التطبيقات ← الإشعارات واسمح بها.' :
-        r === 'channel_off' ? 'قناة التذكيرات مقفولة في إعدادات الإشعارات. افتح إعدادات الموبايل ← التطبيقات ← الإشعارات ← التذكيرات.' :
-        'مش عارفة أبعت الإشعار. جرّب تقفل التنبيهات وتفعّلها تاني.');
-      return;
-    }
-    const r = await api('POST', '/api/push/test'); toast(r.sent ? 'اتبعتت تجربة' : 'مش عارفة تبعت، جرّب تقفلها وتفعّلها تاني');
-  });
+// ---------- الرئيسية ----------
+// الصلاة الجاية فوق في كتلة زرقا، وبعدها «النهاردة» قايمة واحدة بتتعلّم، وبعدها فلوس البيت،
+// وبعدها «دلوقتي» (الحرارة والدولار والغسيل والدهب)، والقهوة، وسطر الأخبار.
+// كل رقم هنا جاي من السيرفر. اللي مصدره مش راجع بيقول «مش متاح» بدل ما يخترع رقم.
+const KIND_SUB = (r) => (r.kind === 'wird' ? 'ورد' : r.kind === 'quran' ? 'حفظ'
+  : r.every_days ? `حاجات البيت · كل ${r.every_days} أيام` : (KIND_AR[r.kind] || 'حاجة'));
+
+// كل اللي بيتعمل النهارده في قايمة واحدة: المواعيد، والورد والحفظ، وحاجات البيت
+function todayRows(hb) {
+  const rows = [];
+  for (const x of hb.schedules) {
+    rows.push({ k: 'sched', id: x.id, title: x.title, sub: KIND_AR[x.kind] || 'موعد', at: x.start || null, done: !!x.done,
+      mine: x.user_id == null || x.user_id === state.me.id });
+  }
+  for (const r of hb.routines) {
+    if (!r.today) continue;
+    rows.push({ k: 'routine', id: r.id, title: r.title, sub: KIND_SUB(r), at: r.at || null, done: !!r.done, mine: r.user_id === state.me.id });
+  }
+  // اللي وقته معروف الأول، وبعده اللي «أي وقت»
+  rows.sort((a, b) => (a.at ? 0 : 1) - (b.at ? 0 : 1) || String(a.at || '').localeCompare(String(b.at || '')));
+  return rows;
 }
 
+const todayRowHtml = (r) => `<div class="trow ${r.done ? 'done' : ''}">
+  <div class="ttime">${r.at ? time12(r.at) : 'أي وقت'}</div>
+  <div class="tbody"><div class="tt">${esc(r.title)}</div><div class="tm">${esc(r.sub)}</div></div>
+  <button class="tick ${r.done ? 'on' : ''}" data-${r.k === 'sched' ? 'ticksched' : 'tick'}="${r.id}" ${r.mine ? '' : 'disabled'} aria-label="اتعمل">${r.done ? '✓' : ''}</button>
+</div>`;
+
+// «دلوقتي»: أربع خلايا صغيرة من /api/live. مصدر وقع يعني «مش متاح»، مش صفر ولا رقم قديم من غير وقته
+function nowCell(id, label, value, sub, { tone = '' } = {}) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'ncard' + (id === 'now-gold' ? ' gold' : '') + (tone ? ' ' + tone : '');
+  el.innerHTML = `<span class="nl">${esc(label)}</span><b class="nv">${value}</b><span class="ns">${sub}</span>`;
+}
+function liveNow(d) {
+  const by = Object.fromEntries(((d && d.items) || []).map((i) => [i.key, i]));
+  const w = by.weather, f = by.fx, g = by.gold;
+  nowCell('now-weather', 'الحرارة · إسكندرية', w && w.ok ? `${nf.format(w.value)}°` : '—',
+    w && w.ok ? esc(w.text || '') : 'مش متاح');
+  nowCell('now-fx', 'الدولار', f && f.ok ? `${nf.format(f.value)} <small>ج</small>` : '—',
+    f && f.ok ? esc(f.text || 'سعر السوق') : 'مش متاح');
+  const wash = w && w.ok && w.extra ? w.extra.wash : null;
+  nowCell('now-wash', 'الغسيل', wash ? esc(wash.verdict) : '—', wash ? esc(wash.reason) : 'مش متاح',
+    { tone: wash ? (wash.rain_at != null || wash.rain_pct >= 40 ? 'no' : wash.rain_pct >= 25 ? 'maybe' : 'yes') : '' });
+  const gr = g && g.ok && g.extra ? g.extra.gram21 : null;
+  nowCell('now-gold', 'الدهب · عيار 21', gr != null ? `${nf.format(gr)} <small>ج</small>` : '—', gr != null ? 'الجرام' : 'مش متاح');
+  const cnt = document.getElementById('newscount');
+  if (cnt) cnt.textContent = d && d.sections ? `${d.sections} أقسام` : '';
+}
+async function loadLive() {
+  try { liveNow(await api('GET', '/api/live')); } catch { liveNow(null); }
+}
+
+// ورد أو حفظ جديد — نفس الشيت اللي الزائد في البار بيفتحه
+function routineSheet() {
+  const s = sheet(`<form id="sheetform" class="f"><h2>ورد أو حفظ جديد</h2>
+    <input name="title" placeholder="اسم الحاجة" required maxlength="120">
+    <input name="detail" placeholder="تفاصيل (اختياري)" maxlength="200">
+    <div class="f two"><select name="kind"><option value="quran">حفظ</option><option value="medication">دوا</option><option value="other">تاني</option></select><input name="at" type="time" value="19:00"></div>
+    <div class="f two"><select name="repeat"><option value="days">أيام معينة في الأسبوع</option><option value="every">كل كام يوم</option></select><input name="every" type="number" min="1" max="365" inputmode="numeric" placeholder="كل كام يوم؟"></div>
+    <div id="daybox">${dayChips()}</div>
+    <label class="switch"><span class="lbl">خاص بيك<span class="hint">محدش يشوفه غيرك</span></span><input type="checkbox" name="private"></label>
+    <div class="f two"><button class="btn" type="submit">إضافة</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div></form>`);
+  wireDays(s);
+  const rep = s.querySelector('select[name=repeat]');
+  rep.onchange = () => { const ev = rep.value === 'every'; s.querySelector('#daybox').style.display = ev ? 'none' : ''; s.querySelector('input[name=every]').required = ev; };
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelector('#sheetform').onsubmit = (e) => {
+    e.preventDefault(); const f = new FormData(s.querySelector('#sheetform'));
+    const every = f.get('repeat') === 'every' ? Number(f.get('every') || 0) || null : null;
+    if (f.get('repeat') === 'every' && !every) { toast('اكتب كل كام يوم'); return; }
+    act(async () => {
+      await api('POST', '/api/routines', { kind: f.get('kind'), title: f.get('title'), detail: f.get('detail'), days: every ? [] : pickedDays(s.querySelector('#sheetform')), every_days: every, at: f.get('at') || null, private: f.get('private') === 'on' });
+      closeSheet(); toast('اتحفظ'); render();
+    });
+  };
+}
+
+async function todayView() {
+  const t = await api('GET', '/api/today'); const h = t.household; const hb = t.habits;
+  state.unread = Number(t.unread || 0); state.month = t.month;
+  // اللي وقته عدّى النهارده بيتعرض في الإعدادات تحت التنبيهات، مش على الرئيسية
+  const due = await api('GET', '/api/reminders/due').catch(() => ({ items: [], missed: [] }));
+  state.missed = due.missed || [];
+  const read = (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })();
+  const pr = t.prayer; const cur = hb.adhkar;
+  const over = h.remaining != null && h.remaining < 0;
+  const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
+  const rows = todayRows(hb);
+  // نصيب اليوم ده هو اللي بلونه المليان؛ التاني بيبان لما تدوس عليه
+  const adh = (part) => `<a class="hact ${part === cur ? 'solid' : 'ghost'} ${read[part] ? 'done' : ''}" href="#/adhkar?part=${part}">${read[part] ? '✓ ' : ''}${part === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'}</a>`;
+  shell('today', `
+  <section class="hero">
+    <div class="hrow">
+      <div class="hbig"><span class="hk">${pr.next.day === 'tomorrow' ? 'فجر بكرة' : pr.next.name}</span><b>${time12(pr.next.at).replace(' ', ' <small>')}</small></b></div>
+      <div class="hpill">${waitLine(pr.next.in_minutes)}</div>
+    </div>
+    <div class="pchips">${pr.list.map((p) => `<a class="pchip ${pr.next.day === 'today' && p.key === pr.next.key ? 'on' : ''}" href="#/prayer"><span>${p.name}</span><b>${time12(p.at)}</b></a>`).join('')}</div>
+    <div class="hbtns">${adh('evening')}${adh('morning')}</div>
+  </section>
+
+  <section class="card tcard">
+    <div class="chead"><h2>النهارده</h2><a class="link" href="#/habits">كل المواعيد ‹</a></div>
+    ${rows.length ? rows.map(todayRowHtml).join('') : '<div class="empty">مفيش حاجة النهارده</div>'}
+  </section>
+
+  <section class="card mcard">
+    <h2>الباقي من مصروف البيت</h2>
+    ${h.budget == null
+      ? `<div class="big muted">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
+      : `<div class="mbig"><b class="${over ? 'neg' : ''}">${egp(h.remaining)}</b><span>من ${egp(h.budget)}</span></div>
+         <div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>
+         <div class="mfoot"><span>اتصرف ${egp(h.spent)}</span><span>${t.open_needs ? `${nf.format(t.open_needs)} احتياجات لسه متشتروش` : 'مفيش احتياجات ناقصة'}</span></div>`}
+    <a class="link mlink" href="#/needs">احتياجات الشهر ‹</a>
+  </section>
+
+  <div class="secthead">دلوقتي</div>
+  <div class="nowgrid">
+    <div class="ncard" id="now-weather"><span class="nl">الحرارة · إسكندرية</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
+    <div class="ncard" id="now-fx"><span class="nl">الدولار</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
+    <div class="ncard" id="now-wash"><span class="nl">الغسيل</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
+    <div class="ncard gold" id="now-gold"><span class="nl">الدهب · عيار 21</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
+  </div>
+
+  <section class="card coffeecard">
+    <div class="cbody"><b>القهوة</b><span>${nf.format(hb.coffee.cups)} من ${nf.format(hb.coffee.limit)} النهارده</span></div>
+    <div class="cbtns"><button class="cbtn plus" data-coffee="1" aria-label="فنجان زيادة" title="فنجان زيادة">+</button><button class="cbtn" data-coffee="-1" aria-label="فنجان أقل" title="فنجان أقل">−</button></div>
+  </section>
+
+  <a class="card newsrow" href="#/news"><div class="ninfo"><b>الأخبار</b><span id="newscount">بيجيب…</span></div><i class="chev">‹</i></a>`);
+  bindTicks($app);
+  loadLive();
+  // المواعيد بتتعلّم زيّ الورد: علامة لكل يوم
+  $app.querySelectorAll('[data-ticksched]').forEach((b) => {
+    b.onclick = () => act(async () => {
+      const done = !b.classList.contains('on');
+      await api('POST', `/api/schedules/${b.dataset.ticksched}/tick`, { done });
+      render();
+    });
+  });
+  $app.querySelectorAll('[data-coffee]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', '/api/coffee', { delta: Number(b.dataset.coffee) }); render(); }); });
+}
 
 // ---------- الميديا: what MiniDLNA has, browsed here and played by the phone ----------
 const MI = {
@@ -686,88 +764,6 @@ const sincePublished = (iso) => {
   const d = Math.round(h / 24);
   return d === 1 ? 'امبارح' : d === 2 ? 'قبل يومين' : `قبل ${d} يوم`;
 };
-const miniCard = (id, title, i, extra = '') => `<section class="card mini" id="${id}">
-  <div class="mlabel">${title}</div>
-  <div class="mval">—</div>
-  <div class="msub">بيجيب…</div>${extra}</section>`;
-function fillMini(id, i) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  if (!i) { el.innerHTML = `<div class="mlabel">${el.dataset.label || ''}</div><div class="mval">—</div><div class="msub">مش متاح</div>`; return; }
-  el.innerHTML = `<div class="mlabel">${esc(i.title)}</div>
-    ${i.ok
-      ? `<div class="mval">${nf.format(i.value)}${i.unit === '°' ? '°' : i.unit === 'ج' ? ' <small>ج</small>' : ''}</div>
-         <div class="msub">${esc(i.text)}</div><div class="mage">${i.stale ? 'آخر تحديث ' : ''}${esc(liveAge(i.age_minutes))}</div>`
-      : `<div class="mval">—</div><div class="msub">مش متاح</div><div class="mage">${esc(i.source)}</div>`}`;
-}
-function liveCards(d) {
-  const by = Object.fromEntries(((d && d.items) || []).map((i) => [i.key, i]));
-  fillMini('mini-weather', by.weather); fillMini('mini-fx', by.fx);
-  fillGold(by.gold);
-  fillWash(by.weather);
-  const news = document.getElementById('mininews');
-  if (!news) return;
-  const top = d && d.top_news;
-  news.innerHTML = `<div class="nhead"><b>الأخبار</b><a class="link" href="#/news" style="font-size:13px">كل الأخبار ›</a></div>
-    ${top ? `<a class="ntop" href="#/news">${esc(top.title)}</a><div class="mage">${esc(top.section)} · ${esc(top.publisher)} · ${esc(sincePublished(top.published))}</div>`
-      : '<div class="msub">مفيش أخبار متاحة دلوقتي</div>'}`;
-}
-// الغسيل: قرار واحد واضح من طقس النهارده، وتحته السبب، وتحته أرقام الطقس نفسها.
-// مفيش قرار من غير طقس جديد: لو القراءة قديمة، بنقول كده بدل ما نطمنه على الفاضي.
-function fillWash(w) {
-  const box = document.getElementById('washcard');
-  if (!box) return;
-  const v = document.getElementById('wverdict'), r = document.getElementById('wreason'),
-    f = document.getElementById('wfacts'), l = document.getElementById('wlines'), head = box.querySelector('.whead .mage');
-  const x = w && w.ok ? w.extra : null;
-  const wash = x && x.wash;
-  if (!wash) {
-    box.dataset.mood = 'none';
-    v.textContent = 'مش عارف';
-    r.textContent = 'الطقس مش راجع من المصدر دلوقتي، ومش هقولك تنشر ولا لأ على العمياني.';
-    f.textContent = ''; l.innerHTML = '';
-    head.textContent = w ? esc(w.source) : '';
-    return;
-  }
-  box.dataset.mood = wash.rain_at != null || wash.rain_pct >= 40 ? 'no' : wash.rain_pct >= 25 ? 'maybe' : 'yes';
-  v.textContent = wash.verdict;
-  r.textContent = wash.reason;
-  const bits = [];
-  if (wash.temp_min != null && wash.temp_max != null) bits.push(`من ${wash.temp_min}° لـ ${wash.temp_max}°`);
-  if (wash.humidity != null) bits.push(`رطوبة ${wash.humidity}%`);
-  if (wash.wind != null) bits.push(`هوا ${wash.wind} كم/س`);
-  if (wash.rain_pct != null) bits.push(`مطر ${wash.rain_pct}%`);
-  f.textContent = bits.join(' · ');
-  l.innerHTML = wash.lines.map((t) => `<div class="wline">${esc(t)}</div>`).join('');
-  head.textContent = w.stale ? `آخر قراءة ${liveAge(w.age_minutes)}` : `الآن · ${esc(w.source)}`;
-  if (w.stale) l.innerHTML += `<div class="wstale">الطقس ده قديم (${esc(liveAge(w.age_minutes))})، راجع قبل ما تنشر.</div>`;
-}
-// الدهب: كارت كامل، الأونصة بالدولار وبعدها الجرامات والجنيه، كلهم من نفس الأونصة
-function fillGold(g) {
-  const box = document.getElementById('goldcard');
-  if (!box) return;
-  const grid = document.getElementById('goldgrid');
-  const head = box.querySelector('.ghead .mage');
-  if (!g || !g.ok || !g.extra) {
-    grid.innerHTML = '<div class="gempty">مش متاح دلوقتي</div>';
-    head.textContent = g ? g.source : '';
-    return;
-  }
-  const x = g.extra;
-  const row = (label, value, unit) => `<div class="grow"><span class="gl">${label}</span><span class="gv">${nf.format(value)} <small>${unit}</small></span></div>`;
-  grid.innerHTML = `
-    ${x.ounce_usd ? row('الأونصة عالميًا', x.ounce_usd, '$') : ''}
-    ${row('جرام 24', x.gram24, 'ج')}
-    ${row('جرام 21', x.gram21, 'ج')}
-    ${row('جرام 18', x.gram18, 'ج')}
-    ${row('الجنيه الذهب (٨ جرام عيار 21)', x.pound, 'ج')}
-    <div class="gnote">محسوبة من سعر الأونصة العالمية بالجنيه، مش سعر الصاغة في مصر.</div>`;
-  head.textContent = `${g.stale ? 'آخر تحديث ' : ''}${liveAge(g.age_minutes)}`;
-}
-async function loadLive() {
-  try { liveCards(await api('GET', '/api/live')); } catch { liveCards(null); }
-}
-
 // ---------- شاشة الأخبار: قسم لكل حاجة بتفرق معاه ----------
 async function newsView() {
   const d = await api('GET', '/api/news');
@@ -947,6 +943,7 @@ async function serverView() {
 
 // ---------- chat ----------
 async function chatView() {
+  state.unread = 0;   // فتح الشات هو الإشارة: النقطة الحمرا بتختفي
   let last = 0;
   const draw = (d, first) => {
     const box = document.getElementById('msgs'); if (!box) return;
@@ -1092,25 +1089,61 @@ async function adhkarView() {
 }
 
 
-// ---------- files: the household's papers, listed here and kept in Nextcloud ----------
-const FILE_CAT_AR = { school: 'مدرسة', receipt: 'فواتير', warranty: 'ضمانات', other: 'تاني' };
-const fileSize = (n) => (n >= 1048576 ? `${nf.format(Math.round((n / 1048576) * 10) / 10)} ميجا` : n >= 1024 ? `${nf.format(Math.round(n / 1024))} ك` : `${nf.format(n)} بايت`);
-
 
 // ---------- account: your identity, her invite, the backup, signing out ----------
 async function accountView() {
   const me = await api('GET', '/api/me');
+  const ps = await pushState();
+  const missed = state.missed || [];
   shell('account', `
   <div class="mnav"><b>حسابك</b><span></span></div>
+  <section class="card"><h2>التنبيهات</h2>
+    <div class="row" style="border:0;padding:0"><div><div class="t">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
+    ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
+    <div class="sub" id="pushdiag" style="margin-top:8px"></div>
+    ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
+  </section>
   <section class="card"><h2>${esc(me.name)}</h2>
     <div class="sub">${me.role === 'owner' ? 'صاحب البيت' : 'فرد في البيت'} · ${esc(me.members.map((m) => m.name).join(' · '))}</div>
   </section>
   ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm" id="inv" style="margin-top:10px">اعمل كود دعوة</button></section>` : ''}
   ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm" href="/api/export" download style="display:inline-block;margin-top:10px;text-decoration:none">نزّل نسخة</a><div class="sub" style="margin-top:8px">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>` : ''}
-  <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button></section>`);
+  <section class="card"><h2>الأجهزة اللي داخلة</h2><div id="devices" class="sub">بيجيب…</div></section>
+  <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button>
+    <div class="sub" style="margin-top:8px">الخروج بيلغي توكن الجهاز ده كمان، فمش هيرجع يدخّلك لوحده.</div></section>`);
+  const pdl = document.getElementById('pushdiag');
+  if (pdl) shellDiag().then((line) => { if (line && pdl.isConnected) pdl.textContent = line; });
+  const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
+  const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
+  const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {
+    const sn = shellNotify();
+    if (!sn) { toast('التجربة دي في التطبيق بس'); return; }
+    const r = String(sn.test() || '');
+    toast(r === 'sent' ? 'اتبعتت تجربة' :
+      r === 'no_perm' ? 'أندرويد مش مدي للتطبيق إذن الإشعارات. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' :
+      r === 'blocked' ? 'الإشعارات مقفولة من إعدادات الموبايل للتطبيق ده.' :
+      r === 'channel_off' ? 'قناة التذكيرات مقفولة في إعدادات الإشعارات.' : 'التجربة ماجاتش');
+  });
+  // الأجهزة: كل واحد بيتشال من هنا، والتوكن بتاعه بيبقى لاغي في الساعة دي
+  api('GET', '/api/devices').then((d) => {
+    const box = document.getElementById('devices');
+    if (!box) return;
+    box.innerHTML = d.devices.length ? d.devices.map((x) => `<div class="row" data-dev="${x.id}"><div><div class="t">${esc(x.label || 'جهاز')}</div>
+        <div class="m">من ${esc(x.since)}${x.seen ? ' · آخر استخدام ' + esc(x.seen) : ''}${x.expired ? ' · منتهي' : ''}</div></div>
+        <button class="link" data-devdel="${x.id}" style="color:var(--red);font-size:13px">شيله</button></div>`).join('') : 'مفيش أجهزة مسجلة';
+    box.querySelectorAll('[data-devdel]').forEach((b) => { b.onclick = () => act(async () => { await api('DELETE', `/api/devices/${b.dataset.devdel}`); render(); }); });
+  }).catch(() => { const box = document.getElementById('devices'); if (box) box.textContent = 'مش متاح دلوقتي'; });
   const iv = document.getElementById('inv');
   if (iv) iv.onclick = () => act(async () => { const r = await api('POST', '/api/invite'); document.getElementById('invbox').innerHTML = `<div class="big" dir="ltr" style="font-size:26px;margin-top:8px">${esc(r.code)}</div>`; });
-  document.getElementById('logout').onclick = () => act(async () => { await api('POST', '/api/logout'); if (window.caches) await caches.delete('mh-data'); state.me = null; go('#/login'); });
+  document.getElementById('logout').onclick = () => act(async () => {
+    let dev = '';
+    try { dev = window.MHToken && window.MHToken.get ? String(window.MHToken.get() || '') : ''; } catch { /* a browser has no shell */ }
+    await api('POST', '/api/logout', { device_token: dev });
+    // الشل ينسى التوكن كمان، وإلا أول فتحة بعد الخروج كانت هتدخّله تاني بنفس التوكن
+    try { if (window.MHToken && window.MHToken.clear) window.MHToken.clear(); } catch { /* older shell */ }
+    if (window.caches) await caches.delete('mh-data');
+    state.me = null; go('#/login');
+  });
 }
 
 // ---------- router ----------

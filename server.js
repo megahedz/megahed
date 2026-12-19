@@ -160,12 +160,21 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
     const already = uid ? await one('SELECT id FROM users WHERE id=$1', uid) : null;
     if (already) { res.writeHead(302, { Location: '/' }); res.end(); return; }
   }
-  const email = String(body.email || '').trim().toLowerCase(); const key = `login:${ip}:${email}`; throttle(key);
+  const email = String(body.email || '').trim().toLowerCase();
+  const key = `login:${ip}:${email}`; const acct = `acct:${email}`;
+  // الحد مرتين: مرة على (العنوان + الإيميل) ومرة على الإيميل نفسه، عشان تغيير العنوان ما يفتحش الباب
+  throttle(key); throttle(acct);
   const u = await one('SELECT * FROM users WHERE email=$1', email);
-  if (!u || !checkPass(String(body.password || ''), u.pass)) { noteFail(key); throw new HttpError(401, 'الإيميل أو الباسورد غلط'); }
+  if (!u || !checkPass(String(body.password || ''), u.pass)) { noteFail(key); noteFail(acct); throw new HttpError(401, 'الإيميل أو الباسورد غلط'); }
   setSession(req, res, u.id); return { ok: true };
 });
-route('POST', '/api/logout', { auth: false }, ({ res }) => { res.setHeader('Set-Cookie', 'mh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return { ok: true }; });
+// الخروج بيلغي توكن الجهاز كمان، وإلا الشل يرجع يدخّل نفس المستخدم بالتوكن المتخزّن بعد الخروج
+route('POST', '/api/logout', { auth: false }, async ({ res, body }) => {
+  const tok = String((body && body.device_token) || '');
+  if (tok) await q('DELETE FROM device_tokens WHERE token=$1', sha256(tok));
+  res.setHeader('Set-Cookie', 'mh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+  return { ok: true };
+});
 route('GET', '/api/me', {}, async ({ user }) => ({ id: user.id, name: user.name, role: user.role, members: await all('SELECT id,name,role FROM users WHERE household_id=$1', user.household_id), month: thisMonth() }));
 
 route('POST', '/api/invite', { owner: true }, async ({ user }) => {
@@ -308,6 +317,9 @@ route('GET', '/api/today', {}, async ({ user }) => {
   const hid = user.household_id; const month = thisMonth(); await ensureMonth(hid, month, user.id);
   const accs = user.role === 'owner' ? await all('SELECT * FROM accounts WHERE user_id=$1', user.id) : [];
   const last = await one('SELECT * FROM messages WHERE household_id=$1 ORDER BY id DESC LIMIT 1', hid);
+  // نقطة الشات في الهيدر: اللي وصل من الطرف التاني بعد آخر مرة فتح الشات
+  const seenMsg = Number(await pref(user.id, 'chat_seen', 0)) || 0;
+  const unread = (await one('SELECT count(*)::int c FROM messages WHERE household_id=$1 AND user_id<>$2 AND id>$3', hid, user.id, seenMsg)).c;
   await ensureSeed(user);
   const habits = await habitData(user, cairo());
   const now = hhmm();
@@ -317,7 +329,7 @@ route('GET', '/api/today', {}, async ({ user }) => {
     prayer: { ...prayer, remind: pprefs.remind, lead: pprefs.lead },
     open_needs: (await one('SELECT count(*)::int c FROM needs WHERE household_id=$1 AND month=$2 AND NOT bought', hid, month)).c,
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
-    people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null };
+    people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread };
   if (user.role === 'owner') {
     const sal = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM salaries WHERE user_id=$1 AND month=$2', user.id, month);
     const sp = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM expenses WHERE user_id=$1 AND substr(date::text,1,7)=$2', user.id, month);
@@ -395,13 +407,14 @@ async function ensureSeed(user) {
   await q("UPDATE routines SET active=false WHERE household_id=$1 AND user_id=$2 AND kind='wird' AND active", user.household_id, user.id);
 }
 
-const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null });
+const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null, done: !!r.done });
 const routineOut = (r, day, dk) => ({ id: r.id, user_id: r.user_id, who: r.who, kind: r.kind, title: r.title, detail: r.detail, days: r.days, at: r.at, private: !!r.private, done: !!r.done, every_days: r.every_days || null, every_from: r.every_from || null, today: routineOn(r, day, dk) });
 
 async function habitData(user, day) {
   const hid = user.household_id; const dk = dayKey();
-  const schedules = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who
-    FROM schedules s LEFT JOIN users u ON u.id=s.user_id WHERE s.household_id=$1 AND s.active ORDER BY s.start_time, s.id`, hid);
+  const schedules = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who,
+      (SELECT l.done FROM schedule_logs l WHERE l.schedule_id=s.id AND l.day=$2) AS done
+    FROM schedules s LEFT JOIN users u ON u.id=s.user_id WHERE s.household_id=$1 AND s.active ORDER BY s.start_time, s.id`, hid, day);
   const rows = await all(`SELECT r.*, to_char(r.every_from,'YYYY-MM-DD') AS every_from, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
       (SELECT l.done FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$2) AS done
     FROM routines r JOIN users u ON u.id=r.user_id WHERE r.household_id=$1 AND r.active ORDER BY r.user_id, r.at_time NULLS LAST, r.id`, hid, day);
@@ -483,6 +496,18 @@ route('POST', '/api/routines/:id/tick', {}, async ({ user, params, body }) => {
   const day = okDate(body.day) ? body.day : cairo(); const done = body.done !== false;
   if (done) await q('INSERT INTO routine_logs (routine_id,day,done) VALUES ($1,$2,true) ON CONFLICT (routine_id,day) DO UPDATE SET done=true, at=now()', r.id, day);
   else await q('DELETE FROM routine_logs WHERE routine_id=$1 AND day=$2', r.id, day);
+  return { ok: true, done };
+});
+
+// موعد النهارده زي الورد: علامة إنه اتعمل النهارده. الموعد بتاع البيت (من غير صاحبه) أي حد في البيت يعلّمه،
+// والموعد اللي لصاحبه هو اللي يعلّمه
+route('POST', '/api/schedules/:id/tick', {}, async ({ user, params, body }) => {
+  const sc = await one('SELECT id, user_id FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!sc) throw new HttpError(404, 'مش موجود');
+  if (sc.user_id != null && sc.user_id !== user.id) throw new HttpError(403, 'الموعد ده مش بتاعك');
+  const day = okDate(body.day) ? body.day : cairo(); const done = body.done !== false;
+  if (done) await q('INSERT INTO schedule_logs (schedule_id,day,done) VALUES ($1,$2,true) ON CONFLICT (schedule_id,day) DO UPDATE SET done=true, at=now()', sc.id, day);
+  else await q('DELETE FROM schedule_logs WHERE schedule_id=$1 AND day=$2', sc.id, day);
   return { ok: true, done };
 });
 
@@ -598,6 +623,7 @@ async function liveData() {
   const news = await newsData();
   const top = news.newest;
   return { items, top_news: top ? { title: top.title, publisher: top.publisher, published: top.published, section: top.section, age_minutes: news.sections.find((s) => s.title === top.section)?.age_minutes ?? null } : null,
+    sections: news.sections.length,
     every_minutes: Math.round(LIVE_EVERY_MS / 60000), stale_after_minutes: LIVE_STALE_MIN };
 }
 route('GET', '/api/live', {}, async ({ user }) => {
@@ -1214,19 +1240,41 @@ async function reminderPass() {
 
 // the Android shell's own way in: a token once, then it asks for what is due while the app is closed
 // The phone's own credential. Only its hash is kept, so a copy of the database cannot be replayed.
-route('POST', '/api/device/token', {}, async ({ user }) => {
+const TOKEN_DAYS = 180, TOKEN_MAX = 10;
+route('POST', '/api/device/token', {}, async ({ user, body }) => {
   const token = crypto.randomBytes(24).toString('hex');
-  await q('INSERT INTO device_tokens (user_id, token, token_hash) VALUES ($1,$2,$2)', user.id, sha256(token));
+  const label = String(body.label || '').slice(0, 60);
+  await q('INSERT INTO device_tokens (user_id, token, token_hash, label) VALUES ($1,$2,$2,$3)', user.id, sha256(token), label);
+  // سقف للأجهزة: الأقدم بيسقط، فالصفوف مابتكبرش للأبد والتوكنات القديمة مابتفضلش شغالة
+  await q(`DELETE FROM device_tokens WHERE user_id=$1 AND id NOT IN
+    (SELECT id FROM device_tokens WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT $2)`, user.id, TOKEN_MAX);
   return { token };
+});
+// الأجهزة اللي داخلة بحسابه، وأي واحد منها يتشال من الشاشة نفسها
+route('GET', '/api/devices', {}, async ({ user }) => ({
+  devices: await all(`SELECT id, label, to_char(created_at,'YYYY-MM-DD') AS since,
+      to_char(last_used,'YYYY-MM-DD HH24:MI') AS seen, (expires_at < now()) AS expired
+    FROM device_tokens WHERE user_id=$1 ORDER BY created_at DESC, id DESC`, user.id),
+}));
+route('DELETE', '/api/devices/:id', {}, async ({ user, params }) => {
+  const r = await one('DELETE FROM device_tokens WHERE id=$1 AND user_id=$2 RETURNING id', Number(params.id), user.id);
+  if (!r) throw new HttpError(404, 'مش موجود');
+  return { ok: true };
 });
 
 // The shell posts the token here at launch (form post, so the WebView can navigate to it): the
 // server sets the session cookie and sends the phone to the app root.
 route('POST', '/auth/device', { auth: false, raw: true }, async ({ req, res, body }) => {
-  const tok = String(new URLSearchParams(body.toString()).get('token') || '');
-  const u = tok ? await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1', sha256(tok)) : null;
-  if (u) setSession(req, res, u.id);
-  res.writeHead(302, { Location: '/' });
+  const form = new URLSearchParams(body.toString());
+  const tok = String(form.get('token') || '');
+  const u = tok ? await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1 AND d.expires_at > now()', sha256(tok)) : null;
+  if (u) { await q('UPDATE device_tokens SET last_used=now(), expires_at=now() + interval \'180 days\' WHERE token=$1', sha256(tok)); setSession(req, res, u.id); }
+  // الشل بيقول الشاشة اللي الإشعار بيوصل عليها، والعنوان لازم يبقى مسار جوه البرنامج مش موقع تاني
+  const want = String(form.get('next') || '/');
+  const next = /^\/(?!\/)[A-Za-z0-9\/_.?=&%#-]*$/.test(want) ? want : '/';
+  const shell = String(form.get('shell') || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 24);
+  const target = shell ? next + (next.includes('?') ? '&' : '?') + 'shell=' + encodeURIComponent(shell) : next;
+  res.writeHead(302, { Location: target });
   res.end();
 });
 route('GET', '/api/reminders/due', {}, async ({ user }) => {
@@ -1297,8 +1345,14 @@ function serveStatic(req, res, pathname, search) {
   res.end(data); return true;
 }
 
+// آخر عنوان في X-Forwarded-For هو اللي ضافه البروكسي الموثوق (تيلسكيل فانل). اللي قبله العميل
+// بيكتبه بنفسه، فلو اتقرا هو، أي حد على النت يغيّره كل محاولة ويفضل يجرّب الباسورد من غير ما يتقفل.
+const clientIp = (req) => {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return (xff.length ? xff[xff.length - 1] : '') || req.socket.remoteAddress || '';
+};
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x'); const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const url = new URL(req.url, 'http://x'); const ip = clientIp(req);
   res.setHeader('Referrer-Policy', 'same-origin'); res.setHeader('X-Frame-Options', 'DENY');
   try {
     if (url.pathname === '/healthz') {
@@ -1332,7 +1386,10 @@ const server = http.createServer(async (req, res) => {
         // cookie jar does not sign anyone out
         const h = String(req.headers.authorization || '');
         const tok = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
-        if (tok) user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1', sha256(tok));
+        if (tok) {
+          user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1 AND d.expires_at > now()', sha256(tok));
+          if (user) await q('UPDATE device_tokens SET last_used=now(), expires_at=now() + interval \'180 days\' WHERE token=$1', sha256(tok));
+        }
       }
       if (!user) throw new HttpError(401, 'سجّل دخول');
     }

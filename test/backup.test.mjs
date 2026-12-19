@@ -5,18 +5,17 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { scratchDb, startServer, client, fakeNextcloud } from './lib.mjs';
+import { scratchDb, startServer, client } from './lib.mjs';
 
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const a = await scratchDb(), b = await scratchDb();
 const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mhbak-')), 'backup.json');
 const run = (args, url) => spawnSync('node', ['--no-warnings', ...args], { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' });
-let srvA, srvB, nc;
+let srvA, srvB;
 
 try {
   // 1. fill household A through the real API
-  nc = await fakeNextcloud();
-  ({ srv: srvA } = await startServer(a.url, 3800, { NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass }));
+  ({ srv: srvA } = await startServer(a.url, 3800));
   const base = 'http://127.0.0.1:3800';
   const him = client(base), her = client(base);
   await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@x.com', name: 'محمد', password: 'password1' });
@@ -58,7 +57,7 @@ try {
   ok('restore --force wipes and puts the same household back');
 
   // 4. use the restored database: same logins, same money, same chat
-  ({ srv: srvB } = await startServer(b.url, 3801, { NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass }));
+  ({ srv: srvB } = await startServer(b.url, 3801));
   const b2 = 'http://127.0.0.1:3801';
   const him2 = client(b2), her2 = client(b2);
   assert.equal((await him2('POST', '/api/login', { email: 'him@x.com', password: 'password1' })).status, 200);
@@ -75,4 +74,4 @@ try {
   console.log(`\nbackup and restore: ${n} checks passed`);
 } catch (err) {
   console.error('FAILED', err); process.exitCode = 1;
-} finally { srvA?.kill(); srvB?.kill(); await nc?.close(); await a.drop(); await b.drop(); }
+} finally { srvA?.kill(); srvB?.kill(); await a.drop(); await b.drop(); }

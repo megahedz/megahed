@@ -3,18 +3,16 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import pg from 'pg';
-import { scratchDb, startServer, client, fakeNextcloud } from './lib.mjs';
+import { scratchDb, startServer, client } from './lib.mjs';
 import { fakeMinidlna } from './fake-minidlna.mjs';
 import { sslFor, isInternal, isLoopback } from '../lib/ssl.js';
 import { prayerDay } from '../lib/solar.js';
-import { ncConfigured } from '../lib/nextcloud.js';
 
 const db = await scratchDb();
 const port = 3100 + Math.floor(Math.random() * 500);
 const PUBLIC = 'https://megahed.tail6c6fc1.ts.net:8443';
-const nc = await fakeNextcloud();
 const dlna = await fakeMinidlna();
-const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass, MINIDLNA_URL: dlna.url, LIVE_INTERVAL_MINUTES: '0' });
+const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, MINIDLNA_URL: dlna.url, LIVE_INTERVAL_MINUTES: '0' });
 const him = client(base), her = client(base), anon = client(base);
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const hash = (pw) => { const s = crypto.randomBytes(16); return `${s.toString('hex')}:${crypto.scryptSync(pw, s, 64).toString('hex')}`; };
@@ -103,7 +101,13 @@ try {
   await him('POST', '/api/messages', { body: 'جبتي اللبن؟', need_id: milk });
   await her('POST', '/api/messages', { body: 'لسه' });
   const ms = (await her('GET', '/api/messages')).body.messages; assert.equal(ms.length, 2); assert.equal(ms[0].need_title, 'لبن');
-  assert.equal((await her('GET', `/api/messages?after=${ms[0].id}`)).body.messages.length, 1); ok('chat shared, can point at a need, and supports polling after an id');
+  assert.equal((await her('GET', `/api/messages?after=${ms[0].id}`)).body.messages.length, 1);
+  // نقطة الشات في الهيدر: عدد رسايل الطرف التاني اللي لسه ما اتقريتش، وبتتصفّر أول ما يفتح الشات
+  const unreadNow = (await him('GET', '/api/today')).body.unread;
+  assert.ok(unreadNow >= 1, 'a message from her shows as unread for him: ' + unreadNow);
+  await him('GET', '/api/messages');
+  assert.equal((await him('GET', '/api/today')).body.unread, 0, 'opening the chat clears the dot');
+  ok('chat shared, can point at a need, supports polling after an id, and carries an unread count');
 
   // --- phase 2: appointments, routines, coffee, and her private screen ---
   const himId = (await him('GET', '/api/me')).body.id;
@@ -259,8 +263,6 @@ try {
   assert.equal(todayHabits.adhkar_total, (await him('GET', '/api/adhkar')).body.items.length, 'the Today card ticks off the whole set');
   ok('adhkar: the full set with the source counts and evening wording, and the solar reminder times');
 
-  // without the three NEXTCLOUD_* values the app still starts and the screen says so, it just has no files
-  assert.equal(ncConfigured(), false, 'an unset NEXTCLOUD_URL means not connected, never a crash');
 
   // files: the papers live in Nextcloud, the app is the front door, and her private rule carries over
   const bytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
@@ -278,9 +280,23 @@ try {
   assert.equal((await her('GET', '/api/appointments')).body.items.find((x) => x.id === apId).notes[0].seen, true, 'she is told it was seen');
   await him('PATCH', `/api/appointments/${apId}`, { place: 'البيت' });
   assert.equal((await findAp(apId)).place, 'البيت');
+  // «النهاردة» قايمة واحدة بتتعلّم: الموعد نفسه بيتعلّم لكل يوم زي الورد
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  await him('PATCH', `/api/appointments/${apId}`, { days: ['daily'] });
+  assert.equal((await him('GET', '/api/today')).body.habits.schedules.find((x) => x.id === apId).done, false, 'a fresh appointment is not done');
+  assert.equal((await him('POST', `/api/schedules/${apId}/tick`, { done: true })).body.done, true);
+  assert.equal((await him('GET', '/api/today')).body.habits.schedules.find((x) => x.id === apId).done, true, 'ticking it shows on الرئيسية');
+  await him('POST', `/api/schedules/${apId}/tick`, { done: false });
+  assert.equal((await him('GET', '/api/today')).body.habits.schedules.find((x) => x.id === apId).done, false, 'and unticking clears it');
+  // موعد متخصّص لشخص ما بيتعلّمش من التاني، وموعد البيت أي حد يعلّمه
+  const herId = (await her('GET', '/api/me')).body.id;
+  const hers = (await her('POST', '/api/appointments', { title: 'حاجة خاصة', kind: 'other', days: ['daily'], start: '10:00', user_id: herId })).body.id;
+  assert.equal((await him('POST', `/api/schedules/${hers}/tick`, { done: true })).status, 403, 'not his appointment, not his tick');
+  assert.equal((await anon('POST', `/api/schedules/${hers}/tick`, { done: true })).status, 401, 'and it needs a session');
+  await him('DELETE', `/api/appointments/${hers}`);
   await him('DELETE', `/api/appointments/${apId}`);
   assert.equal((await findAp(apId)).active, false, 'cancelling keeps it, struck through');
-  ok('appointments: add, edit, cancel, and a note that travels both ways');
+  ok('appointments: add, edit, cancel, a note both ways, and a per-day tick like the wird');
 
   // --- الاحتياجات ---
   const wid = (await her('POST', '/api/wants', { title: 'مكواة', est: '1200' })).body.id;
@@ -550,4 +566,4 @@ try {
   ok('شريط دلوقتي: مفيش رقم مخترع، والقيمة القديمة بتفضل بوقتها لو المصدر وقع');
 
   console.log(`\nall ${n} checks passed`);
-} catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await dlna.close(); await db.drop(); }
+} catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await dlna.close(); await db.drop(); }

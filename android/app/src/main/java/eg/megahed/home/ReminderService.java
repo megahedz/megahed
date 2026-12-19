@@ -83,7 +83,7 @@ public class ReminderService extends Service {
     private Notification quiet() {
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, QUIET) : new Notification.Builder(this);
         return b.setContentTitle(getString(R.string.rem_title)).setContentText(getString(R.string.rem_text))
-            .setSmallIcon(android.R.drawable.ic_popup_reminder).setOngoing(true)
+            .setSmallIcon(R.drawable.ic_stat_reminder).setOngoing(true)
             .setPriority(Notification.PRIORITY_MIN).build();
     }
 
@@ -100,9 +100,14 @@ public class ReminderService extends Service {
             SharedPreferences p = Prefs.of(this);
             String token = p.getString("token", "");
             if (token.isEmpty()) { note("مفيش توكن على الجهاز"); save(); return; }   // the app has not signed in here yet
-            String base = p.getString("base", Shell.OUT);
-            JSONArray items = fetch(base, token);
-            if (items == null && !Shell.OUT.equals(base)) items = fetch(Shell.OUT, token);
+            // نفس ترتيب العناوين اللي الشل بيستخدمه: تيلسكيل، وبعده شبكة البيت، وبعدهم فانل —
+            // مش العنوان اللي اتخزن وبعده الفانل بس، لأن العنوان اللي اتخزن ممكن يبقى شبكة البيت وهو بره
+            String remembered = p.getString("base", "");
+            java.util.List<String> order = new java.util.ArrayList<>();
+            if (!remembered.isEmpty()) order.add(remembered);
+            for (String a : Shell.ORDER) if (!order.contains(a)) order.add(a);
+            JSONArray items = null;
+            for (String base : order) { items = fetch(base, token); if (items != null) break; }
             if (items == null) { save(); return; }
             LAST_CODE = 200;
             LAST_N = items.length();
@@ -166,7 +171,7 @@ public class ReminderService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
-            .setSmallIcon(android.R.drawable.ic_popup_reminder).setAutoCancel(true)
+            .setSmallIcon(R.drawable.ic_stat_reminder).setAutoCancel(true)
             .setContentIntent(pi).setPriority(Notification.PRIORITY_HIGH);
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify((title + url).hashCode(), b.build());

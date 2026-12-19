@@ -8,11 +8,10 @@
   },
   "scripts": {
     "start": "node --no-warnings server.js",
-    "test": "node --no-warnings test/api.test.mjs && node --no-warnings test/backup.test.mjs && node --no-warnings test/nccheck.test.mjs && node --no-warnings test/push.test.mjs && node --no-warnings test/notify.test.mjs && node --no-warnings test/prayer.test.mjs && node --no-warnings test/live.test.mjs && node --no-warnings test/session.test.mjs && node --no-warnings test/login-http.mjs && node --no-warnings test/device-auth.mjs && node --no-warnings test/update.mjs && node --no-warnings test/theme.mjs && node --no-warnings test/android.test.mjs && node --no-warnings test/monitor.test.mjs && bash test/autodeploy.sh",
+    "test": "node --no-warnings test/api.test.mjs && node --no-warnings test/backup.test.mjs && node --no-warnings test/push.test.mjs && node --no-warnings test/notify.test.mjs && node --no-warnings test/prayer.test.mjs && node --no-warnings test/live.test.mjs && node --no-warnings test/session.test.mjs && node --no-warnings test/login-http.mjs && node --no-warnings test/device-auth.mjs && node --no-warnings test/security.test.mjs && node --no-warnings test/update.mjs && node --no-warnings test/theme.mjs && node --no-warnings test/android.test.mjs && node --no-warnings test/monitor.test.mjs && bash test/autodeploy.sh",
     "test:ui": "node --no-warnings test/ui.mjs",
     "export": "node --no-warnings scripts/export.mjs",
-    "restore": "node --no-warnings scripts/restore.mjs",
-    "nc-check": "node --no-warnings scripts/nc-check.mjs"
+    "restore": "node --no-warnings scripts/restore.mjs"
   },
   "dependencies": {
     "pg": "^8.13.0",

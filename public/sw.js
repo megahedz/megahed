@@ -17,10 +17,11 @@ self.addEventListener('fetch', (e) => {
   // them would fill the phone with videos, and a partial (206) answer cannot be cached at all
   if (req.headers.get('range') || url.pathname.startsWith('/api/media/file/') || url.pathname.startsWith('/api/files/')) return;
   if (url.pathname.startsWith('/api/')) {
-    // data: network first, last good answer when offline (read only). Never cache login state endpoints.
-    if (url.pathname === '/api/status' || url.pathname === '/api/export' || url.pathname === '/api/push/key') return; // never cache login state, the backup file or the push key
-    if (url.pathname === '/api/server') return; // a reading of the server from an hour ago is worse than saying there is no connection
-    e.respondWith(fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open('mh-data').then((d) => d.put(req, c)); } return r; })
+    // بيانات الحساب (فلوس، شات، احتياجات، أجهزة) مابتتخزّنش خالص: كانت بتفضل في الكاش بعد الخروج
+    // وبعد انتهاء الجلسة، فأي حد يفتح البرنامج من غير نت كان ممكن يشوف شاشة اللي قبله.
+    // اللي بيتخزّن هو الحاجات اللي مش خاصة بحد وبس: المواقيت والشريط والأخبار والأذكار.
+    const PUBLIC_API = new Set(['/api/prayer', '/api/live', '/api/news', '/api/adhkar']);
+    if (!PUBLIC_API.has(url.pathname)) return;    e.respondWith(fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open('mh-data').then((d) => d.put(req, c)); } return r; })
       .catch(() => caches.open('mh-data').then((d) => d.match(req)).then((m) => m || new Response(JSON.stringify({ error: 'مفيش نت' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))));
     return;
   }
