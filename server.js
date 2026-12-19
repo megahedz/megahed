@@ -1314,11 +1314,64 @@ route('POST', '/auth/device', { auth: false, raw: true }, async ({ req, res, bod
   res.writeHead(302, { Location: target });
   res.end();
 });
+// الجاي في الـ٢٤ ساعة الجاية: نفس التذكيرات اللي ليها وقت معروف، بس بوقتها بالميلي ثانية عشان
+// الشل يحجز لها منبّه دقيق (exact alarm) بدل ما يستنى الخدمة تصحى. الوقت محسوب بتوقيت القاهرة.
+async function upcomingFor(user, ctx = {}) {
+  const out = [];
+  const now = Date.now();
+  const end = now + 24 * 3600e3;
+  const at = (day, hhmm) => {
+    const [h, m] = String(hhmm || '').split(':').map(Number);
+    if (!day || Number.isNaN(h) || Number.isNaN(m)) return null;
+    // القاهرة = UTC+2 (مفيش توقيت صيفي في مصر من ٢٠١٥)، فبنبني اللحظة على كده
+    const ms = Date.parse(`${day}T00:00:00Z`) + (h * 60 + m - 120) * 60e3;
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const push = (ms, key, title, body, url) => { if (ms && ms > now && ms <= end) out.push({ key, at: new Date(ms).toISOString(), at_ms: ms, title, body, url }); };
+  const day = cairo(); const dk = dayKey();
+  const tomorrow = shiftDate(day, 1);
+  // المواعيد
+  const scheds = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start FROM schedules s WHERE s.household_id=$1 AND s.active`, user.household_id);
+  for (const sc of scheds) {
+    if (sc.user_id != null && sc.user_id !== user.id) continue;
+    for (const d of [day, tomorrow]) {
+      if (!onDay(sc.days, new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase())) continue;
+      push(at(d, sc.start), 'appt:' + sc.id, ...Object.values(appointmentPayload(sc.title, sc.start)));
+    }
+  }
+  // الورد والحفظ وحاجات البيت
+  const rows = await all(`SELECT r.*, to_char(r.at_time,'HH24:MI') AS at FROM routines r WHERE r.household_id=$1 AND r.active AND r.at_time IS NOT NULL AND r.user_id=$2`, user.household_id, user.id);
+  for (const r of rows) {
+    for (const d of [day, tomorrow]) {
+      const dk2 = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase();
+      if (!routineOn(r, d, dk2)) continue;
+      push(at(d, r.at), 'routine:' + r.id, ...Object.values(routinePayload(r.title, r.at)));
+    }
+  }
+  // الأذكار: نص ساعة قبل الشروق وقبل المغرب، النهارده وبكرة
+  for (const d of [day, tomorrow]) {
+    const solar = prayerDay(d);
+    if (!solar) continue;
+    for (const part of ['morning', 'evening']) {
+      push(at(d, solar[part]), 'adhkar:' + part + ':' + d, ...Object.values(adhkarPayload(part, `وقتها ${solar[part]}`)));
+    }
+  }
+  // الصلوات لو التنبيه شغال
+  const pr = await prayerPrefs(user.id);
+  if (pr.remind) {
+    for (const d of [day, tomorrow]) {
+      const t = prayerTimes(d);
+      for (const [key, name] of PRAYERS) push(at(d, t[key]) - pr.lead * 60e3, 'prayer:' + key + ':' + d, ...Object.values(prayerPayload(name, t[key])));
+    }
+  }
+  return out.filter((x) => x.title && x.url).sort((a, b) => a.at_ms - b.at_ms);
+}
+
 route('GET', '/api/reminders/due', {}, async ({ user }) => {
   const items = await dueFor(user);
   // missed: التذكيرات اللي وقتها عدّى النهارده (الأذكار دلوقتي) — عشان اللي بيقرا يعرف الفرق بين
   // «مفيش حاجة مستنية» و«كان فيه حاجة ووقتها فات»
-  return { now: hhmm(), items, missed: items.missed || [] };
+  return { now: hhmm(), items, missed: items.missed || [], upcoming: await upcomingFor(user) };
 });
 
 route('GET', '/api/push/key', {}, async ({ user }) => ({
