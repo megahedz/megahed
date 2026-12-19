@@ -4,5 +4,7 @@
   <base-config cleartextTrafficPermitted="false" />
   <domain-config cleartextTrafficPermitted="true">
     <domain includeSubdomains="false">192.168.100.8</domain>
+    <!-- عنوان تيلسكيل بتاع نفس السيرفر: الشل بيجرّبه الأول، وأندرويد كان بيرفضه فالعنوان ده مكانش بيشتغل أبدًا -->
+    <domain includeSubdomains="false">100.126.253.34</domain>
   </domain-config>
 </network-security-config>
