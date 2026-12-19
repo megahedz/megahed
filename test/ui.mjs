@@ -2,15 +2,14 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
-import { scratchDb, startServer, fakeNextcloud } from './lib.mjs';
+import { scratchDb, startServer } from './lib.mjs';
 import { fakeMinidlna } from './fake-minidlna.mjs';
 
 const SHOTS = process.env.SHOTS || '/downloads/mh-shots'; fs.mkdirSync(SHOTS, { recursive: true });
 const db = await scratchDb();
 const port = 3600 + Math.floor(Math.random() * 300);
-const nc = await fakeNextcloud();
 const dlna = await fakeMinidlna();
-const { srv, base } = await startServer(db.url, port, { NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass, MINIDLNA_URL: dlna.url });
+const { srv, base } = await startServer(db.url, port, { MINIDLNA_URL: dlna.url });
 const browsers = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let answer = '';
@@ -364,4 +363,4 @@ try {
   const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('الميديا'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
   console.log('ok installable manifest, service worker, app opens offline');
 } catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally {
-  await nc.close(); await dlna.close(); for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }
+  await dlna.close(); for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }

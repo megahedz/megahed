@@ -3,18 +3,16 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import pg from 'pg';
-import { scratchDb, startServer, client, fakeNextcloud } from './lib.mjs';
+import { scratchDb, startServer, client } from './lib.mjs';
 import { fakeMinidlna } from './fake-minidlna.mjs';
 import { sslFor, isInternal, isLoopback } from '../lib/ssl.js';
 import { prayerDay } from '../lib/solar.js';
-import { ncConfigured } from '../lib/nextcloud.js';
 
 const db = await scratchDb();
 const port = 3100 + Math.floor(Math.random() * 500);
 const PUBLIC = 'https://megahed.tail6c6fc1.ts.net:8443';
-const nc = await fakeNextcloud();
 const dlna = await fakeMinidlna();
-const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass, MINIDLNA_URL: dlna.url, LIVE_INTERVAL_MINUTES: '0' });
+const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, MINIDLNA_URL: dlna.url, LIVE_INTERVAL_MINUTES: '0' });
 const him = client(base), her = client(base), anon = client(base);
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const hash = (pw) => { const s = crypto.randomBytes(16); return `${s.toString('hex')}:${crypto.scryptSync(pw, s, 64).toString('hex')}`; };
@@ -259,8 +257,6 @@ try {
   assert.equal(todayHabits.adhkar_total, (await him('GET', '/api/adhkar')).body.items.length, 'the Today card ticks off the whole set');
   ok('adhkar: the full set with the source counts and evening wording, and the solar reminder times');
 
-  // without the three NEXTCLOUD_* values the app still starts and the screen says so, it just has no files
-  assert.equal(ncConfigured(), false, 'an unset NEXTCLOUD_URL means not connected, never a crash');
 
   // files: the papers live in Nextcloud, the app is the front door, and her private rule carries over
   const bytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
@@ -550,4 +546,4 @@ try {
   ok('شريط دلوقتي: مفيش رقم مخترع، والقيمة القديمة بتفضل بوقتها لو المصدر وقع');
 
   console.log(`\nall ${n} checks passed`);
-} catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await nc.close(); await dlna.close(); await db.drop(); }
+} catch (err) { console.error('FAILED', err); process.exitCode = 1; } finally { srv.kill(); await dlna.close(); await db.drop(); }

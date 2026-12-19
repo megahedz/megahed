@@ -45,4 +45,3 @@ export function client(base) {
 }
 
 // the fake Nextcloud lives on its own so a test can use it without a database
-export { fakeNextcloud } from './fake-nextcloud.mjs';
