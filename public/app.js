@@ -877,7 +877,8 @@ function srvHtml(d) {
   const hot = temp == null ? '' : temp >= 80 ? 'bad' : temp >= 70 ? 'warn' : '';
   const others = (d.temps || []).filter((t) => t.c !== temp).slice(0, 4);
   return `
-  ${d.stale ? `<div class="warnbox">القراءة وقفت: آخر قراءة ${srvAge(d.age_s)}. اللي بيقرا على السيرفر ممكن يكون واقف — <span dir="ltr">sudo systemctl restart megaheds-monitor</span></div>` : ''}
+  ${d.stale ? `<div class="warnbox">القراءة وقفت: آخر قراءة ${srvAge(d.age_s)}. اللي بيقرا على السيرفر ممكن يكون واقف، وجرّب الأمر ده على السيرفر:</div>
+    <pre class="cmd" dir="ltr" style="margin-bottom:12px">sudo systemctl restart megaheds-monitor</pre>` : ''}
   <section class="card">
     <div class="srvhero"><span class="dot ${down ? 'bad' : d.docker_error ? 'warn' : ''}"></span>
       <div><div class="srvstate ${down ? 'bad' : ''}">${down ? (down === 1 ? 'فيه كونتينر واقف' : down === 2 ? 'فيه كونتينرين واقفين' : `فيه ${nf.format(down)} كونتينرات واقفة`) : d.docker_error ? 'حالة الكونتينرات مش معروفة' : 'كل حاجة شغالة'}</div>
