@@ -316,6 +316,9 @@ route('GET', '/api/today', {}, async ({ user }) => {
   const hid = user.household_id; const month = thisMonth(); await ensureMonth(hid, month, user.id);
   const accs = user.role === 'owner' ? await all('SELECT * FROM accounts WHERE user_id=$1', user.id) : [];
   const last = await one('SELECT * FROM messages WHERE household_id=$1 ORDER BY id DESC LIMIT 1', hid);
+  // نقطة الشات في الهيدر: اللي وصل من الطرف التاني بعد آخر مرة فتح الشات
+  const seenMsg = Number(await pref(user.id, 'chat_seen', 0)) || 0;
+  const unread = (await one('SELECT count(*)::int c FROM messages WHERE household_id=$1 AND user_id<>$2 AND id>$3', hid, user.id, seenMsg)).c;
   await ensureSeed(user);
   const habits = await habitData(user, cairo());
   const now = hhmm();
@@ -325,7 +328,7 @@ route('GET', '/api/today', {}, async ({ user }) => {
     prayer: { ...prayer, remind: pprefs.remind, lead: pprefs.lead },
     open_needs: (await one('SELECT count(*)::int c FROM needs WHERE household_id=$1 AND month=$2 AND NOT bought', hid, month)).c,
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
-    people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null };
+    people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread };
   if (user.role === 'owner') {
     const sal = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM salaries WHERE user_id=$1 AND month=$2', user.id, month);
     const sp = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM expenses WHERE user_id=$1 AND substr(date::text,1,7)=$2', user.id, month);
@@ -403,13 +406,14 @@ async function ensureSeed(user) {
   await q("UPDATE routines SET active=false WHERE household_id=$1 AND user_id=$2 AND kind='wird' AND active", user.household_id, user.id);
 }
 
-const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null });
+const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null, done: !!r.done });
 const routineOut = (r, day, dk) => ({ id: r.id, user_id: r.user_id, who: r.who, kind: r.kind, title: r.title, detail: r.detail, days: r.days, at: r.at, private: !!r.private, done: !!r.done, every_days: r.every_days || null, every_from: r.every_from || null, today: routineOn(r, day, dk) });
 
 async function habitData(user, day) {
   const hid = user.household_id; const dk = dayKey();
-  const schedules = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who
-    FROM schedules s LEFT JOIN users u ON u.id=s.user_id WHERE s.household_id=$1 AND s.active ORDER BY s.start_time, s.id`, hid);
+  const schedules = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who,
+      (SELECT l.done FROM schedule_logs l WHERE l.schedule_id=s.id AND l.day=$2) AS done
+    FROM schedules s LEFT JOIN users u ON u.id=s.user_id WHERE s.household_id=$1 AND s.active ORDER BY s.start_time, s.id`, hid, day);
   const rows = await all(`SELECT r.*, to_char(r.every_from,'YYYY-MM-DD') AS every_from, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
       (SELECT l.done FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$2) AS done
     FROM routines r JOIN users u ON u.id=r.user_id WHERE r.household_id=$1 AND r.active ORDER BY r.user_id, r.at_time NULLS LAST, r.id`, hid, day);
@@ -491,6 +495,18 @@ route('POST', '/api/routines/:id/tick', {}, async ({ user, params, body }) => {
   const day = okDate(body.day) ? body.day : cairo(); const done = body.done !== false;
   if (done) await q('INSERT INTO routine_logs (routine_id,day,done) VALUES ($1,$2,true) ON CONFLICT (routine_id,day) DO UPDATE SET done=true, at=now()', r.id, day);
   else await q('DELETE FROM routine_logs WHERE routine_id=$1 AND day=$2', r.id, day);
+  return { ok: true, done };
+});
+
+// موعد النهارده زي الورد: علامة إنه اتعمل النهارده. الموعد بتاع البيت (من غير صاحبه) أي حد في البيت يعلّمه،
+// والموعد اللي لصاحبه هو اللي يعلّمه
+route('POST', '/api/schedules/:id/tick', {}, async ({ user, params, body }) => {
+  const sc = await one('SELECT id, user_id FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!sc) throw new HttpError(404, 'مش موجود');
+  if (sc.user_id != null && sc.user_id !== user.id) throw new HttpError(403, 'الموعد ده مش بتاعك');
+  const day = okDate(body.day) ? body.day : cairo(); const done = body.done !== false;
+  if (done) await q('INSERT INTO schedule_logs (schedule_id,day,done) VALUES ($1,$2,true) ON CONFLICT (schedule_id,day) DO UPDATE SET done=true, at=now()', sc.id, day);
+  else await q('DELETE FROM schedule_logs WHERE schedule_id=$1 AND day=$2', sc.id, day);
   return { ok: true, done };
 });
 
@@ -606,6 +622,7 @@ async function liveData() {
   const news = await newsData();
   const top = news.newest;
   return { items, top_news: top ? { title: top.title, publisher: top.publisher, published: top.published, section: top.section, age_minutes: news.sections.find((s) => s.title === top.section)?.age_minutes ?? null } : null,
+    sections: news.sections.length,
     every_minutes: Math.round(LIVE_EVERY_MS / 60000), stale_after_minutes: LIVE_STALE_MIN };
 }
 route('GET', '/api/live', {}, async ({ user }) => {
