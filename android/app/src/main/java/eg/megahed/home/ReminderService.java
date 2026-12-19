@@ -83,7 +83,7 @@ public class ReminderService extends Service {
     private Notification quiet() {
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, QUIET) : new Notification.Builder(this);
         return b.setContentTitle(getString(R.string.rem_title)).setContentText(getString(R.string.rem_text))
-            .setSmallIcon(android.R.drawable.ic_popup_reminder).setOngoing(true)
+            .setSmallIcon(R.drawable.ic_stat_reminder).setOngoing(true)
             .setPriority(Notification.PRIORITY_MIN).build();
     }
 
@@ -171,7 +171,7 @@ public class ReminderService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
-            .setSmallIcon(android.R.drawable.ic_popup_reminder).setAutoCancel(true)
+            .setSmallIcon(R.drawable.ic_stat_reminder).setAutoCancel(true)
             .setContentIntent(pi).setPriority(Notification.PRIORITY_HIGH);
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify((title + url).hashCode(), b.build());

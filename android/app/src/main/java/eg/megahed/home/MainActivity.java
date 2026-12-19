@@ -592,7 +592,7 @@ public class MainActivity extends Activity {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, ReminderService.CHANNEL) : new Notification.Builder(this);
             // a small icon has to be a monochrome drawable: the launcher bitmap turns into a grey square
-            nm.notify(4713, b.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("Megahed's Home")
+            nm.notify(4713, b.setSmallIcon(R.drawable.ic_stat_reminder).setContentTitle("Megahed's Home")
                 .setContentText("تجربة: التنبيهات شغالة").setContentIntent(pi).setAutoCancel(true)
                 .setPriority(Notification.PRIORITY_HIGH).build());
             say("notify test sent");
