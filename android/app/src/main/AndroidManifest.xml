@@ -43,6 +43,11 @@
       </intent-filter>
     </activity>
 
+    <!-- المشغّل الأصلي (libVLC): بيتفتح على الفيلم بدل <video> الويب فيو -->
+    <activity android:name=".PlayerActivity" android:exported="false"
+      android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+      android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
     <service android:name=".LocationService" android:exported="false"
       android:foregroundServiceType="location" />
 

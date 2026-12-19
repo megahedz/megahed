@@ -48,6 +48,17 @@ export async function mediaView() {
   $app.querySelectorAll('[data-play]').forEach((r) => {
     r.onclick = () => {
       const it = files.find((x) => String(x.id) === r.dataset.play); if (!it) return;
+      // في التطبيق: VLC الأصلي هو اللي بيشغّل (mkv وكل حاجة)، والرابط الموقّع هو اللي بياخده.
+      // في المتصفح: <video> زي ما هو.
+      const shellPlayer = typeof window !== 'undefined' ? window.MHPlayer : null;
+      if (shellPlayer && it.stream && (it.kind === 'video' || it.kind === 'audio')) {
+        const i = files.indexOf(it);
+        const nxt = files.slice(i + 1).find((x) => x.stream && (x.kind === 'video' || x.kind === 'audio'));
+        try {
+          if (typeof shellPlayer.queue === 'function') shellPlayer.queue(nxt ? nxt.stream : '');
+          if (shellPlayer.play(it.stream, it.title, 0)) return;   // الشل فتحه: مفيش شيت ولا <video>
+        } catch { /* الشل القديم: بنكمل بالويب */ }
+      }
       const tag = it.kind === 'audio' ? 'audio' : it.kind === 'image' ? 'img' : 'video';
       const s = sheet(`<div class="player"><h2>${esc(it.title)}</h2>
         <div class="pstage"><${tag} src="${esc(it.url)}" controls autoplay playsinline ${tag === 'img' ? 'alt=""' : ''}></${tag}></div>

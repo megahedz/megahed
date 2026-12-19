@@ -6,11 +6,15 @@ cd "$(dirname "$0")"
 SDK="${ANDROID_SDK_ROOT:-/opt/android-sdk}"
 BT="$SDK/build-tools/34.0.0"
 PLATFORM="$SDK/platforms/android-34/android.jar"
+# libVLC: الصورة بتحمّله (deploy/android/Dockerfile) في $VLC_HOME. من غيره المشغّل الأصلي مش هيتبني.
+VLC="${VLC_HOME:-/opt/vlc}"
+VLC_JAR="$VLC/classes.jar"
+VLC_LIB="$VLC/lib/arm64-v8a"
 OUT=build
 
 # كل أداة السكربت بيستخدمها، ولو واحدة ناقصة نقول اسمها بدري بدل ما نقع في نص الطريق
 missing=""
-for t in "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$PLATFORM"; do
+for t in "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$PLATFORM" "$VLC_JAR"; do
   [ -e "$t" ] || missing="$missing $(basename "$t")"
 done
 for t in javac keytool; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
@@ -55,20 +59,20 @@ echo "1/6 resources"
 
 echo "2/6 java"
 find app/src/main/java "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
-if ! javac -source 11 -target 11 -encoding UTF-8 -classpath "$PLATFORM" -d "$OUT/classes" @"$OUT/sources.txt" > "$OUT/javac.log" 2>&1; then
+if ! javac -source 11 -target 11 -encoding UTF-8 -classpath "$PLATFORM:$VLC_JAR" -d "$OUT/classes" @"$OUT/sources.txt" > "$OUT/javac.log" 2>&1; then
   cat "$OUT/javac.log"
   echo "الكومبايل فشل — مفيش APK"
   exit 1
 fi
 grep -v 'bootstrap class path' "$OUT/javac.log" || true
 # كل كلاس لازم يكون اتبني، وإلا يبقى فيه ملف اتسقط في السكات
-for c in MainActivity ReminderService LocationService Shell Crash Prefs BootReceiver BuildInfo Updater InstallReceiver AlarmScheduler AlarmReceiver; do
+for c in MainActivity ReminderService LocationService Shell Crash Prefs BootReceiver BuildInfo Updater InstallReceiver AlarmScheduler AlarmReceiver PlayerActivity; do
   [ -f "$OUT/classes/eg/megahed/home/$c.class" ] || { echo "ناقص كلاس: $c"; exit 1; }
 done
 
 echo "3/6 dex"
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
-"$BT/d8" --lib "$PLATFORM" --min-api 23 --output "$OUT/dex" @"$OUT/classes.txt"
+"$BT/d8" --lib "$PLATFORM" --lib "$VLC_JAR" --min-api 23 --output "$OUT/dex" @"$OUT/classes.txt"
 
 echo "4/6 package"
 # zip لو موجودة، وإلا jar (موجودة مع أي JDK) — الاتنين بيدخلوا classes.dex في الـ APK نفسه
@@ -76,6 +80,20 @@ PKG="${PKG_TOOL:-auto}"
 if [ "$PKG" = auto ]; then if command -v zip >/dev/null 2>&1; then PKG=zip; else PKG=jar; fi; fi
 if [ "$PKG" = zip ]; then (cd "$OUT/dex" && zip -q -u "../base.apk" classes.dex)
 else (cd "$OUT/dex" && jar uf ../base.apk classes.dex); fi
+
+# libVLC: المكاتب الأصلية (arm64-v8a بس) والـassets. الـAPK بيبقى أكبر، بس ده اللي بيخلي
+# الفيلم يتشغّل بصوته وترجمته بدل ما الويب فيو يقول «مش بيتشغل هنا».
+mkdir -p "$OUT/lib/arm64-v8a"
+cp -f "$VLC_LIB"/*.so "$OUT/lib/arm64-v8a/"
+if [ -d "$VLC/assets" ]; then mkdir -p "$OUT/assets" && cp -rf "$VLC/assets/." "$OUT/assets/"; fi
+# الـAPK نفسه في $OUT/base.apk، وبنضيف من جوه $OUT (المسار النسبي هنا هو اللي كان بيضيّع المكاتب)
+if [ "$PKG" = zip ]; then
+  (cd "$OUT" && zip -q -r -u base.apk lib)
+  if [ -d "$OUT/assets" ]; then (cd "$OUT" && zip -q -r -u base.apk assets); fi
+else
+  (cd "$OUT" && jar uf base.apk lib)
+  if [ -d "$OUT/assets" ]; then (cd "$OUT" && jar uf base.apk assets); fi
+fi
 echo "   packaged with $PKG"
 "$BT/zipalign" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
 

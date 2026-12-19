@@ -1072,6 +1072,8 @@ function errCode(e) {
 // the page never sees MiniDLNA's address: every file plays through this server, so it works over the
 // Tailscale address from outside the house and MiniDLNA keeps its port on the LAN only
 const mediaUrl = (id) => `/api/media/file/${encodeURIComponent(id)}`;
+// اللي الشل بيشغّله في VLC: رابط موقّع مالوش علاقة بالكوكي
+const streamUrl = (uid, id) => `/api/media/stream/${encodeURIComponent(id)}?t=${mediaToken(uid, id)}`;
 const thumbUrl = (id) => `/api/media/thumb/${encodeURIComponent(id)}`;
 
 // كوفر لكل فولدر: صورة واحدة من جوّه، مش كل حاجة. النداء الواحد بيدوّر على أول ٨ عناصر بس،
@@ -1100,7 +1102,7 @@ async function coversFor(ids) {
   }));
   return out;
 }
-route('GET', '/api/media', {}, async ({ query }) => {
+route('GET', '/api/media', {}, async ({ query, user }) => {
   if (!dlnaConfigured()) return { ok: false, why: 'الميديا مش متظبطة: MINIDLNA_URL فاضي في .env.', parent: '0', total: 0, items: [] };
   // MiniDLNA's own object ids are kept as they are: they can hold $ and spaces, and rewriting them
   // is how a folder ends up asking for an object that does not exist
@@ -1114,7 +1116,7 @@ route('GET', '/api/media', {}, async ({ query }) => {
       ok: true, parent, total,
       items: items.map((i) => (i.is_dir
         ? { ...i, cover: covers.get(i.id) ? { ...covers.get(i.id), url: thumbUrl(covers.get(i.id).id) } : null }
-        : { ...i, url: mediaUrl(i.id), thumb: i.thumb ? thumbUrl(i.id) : null })),
+        : { ...i, url: mediaUrl(i.id), stream: streamUrl(user.id, i.id), thumb: i.thumb ? thumbUrl(i.id) : null })),
     };
   } catch (e) {
     const c = errCode(e);
@@ -1177,9 +1179,26 @@ route('GET', '/api/media/thumb/:id', {}, async ({ params, req, res }) => {
   Readable.fromWeb(up.body).pipe(res);
 });
 
-// the bytes: streamed, with Range passed through so seeking inside a video works
-route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => {
-  const id = decodeURIComponent(params.id);
+// ---------- رابط ستريم موقّع للمشغّل الأصلي ----------
+// VLC جوه التطبيق مابيبعتش كوكيز، فالحق في الرابط نفسه: مربوط بالمستخدم وبالملف، وصلاحيته ٦ ساعات.
+// التوكن مش بيتكتب في أي لوج (مفيش لوج للاستعلام أصلًا)، والرابط مابيتخزنش.
+const MEDIA_TTL_S = 6 * 3600;
+const mediaSig = (uid, id, exp) => crypto.createHmac('sha256', secret).update(`media:${uid}:${id}:${exp}`).digest('base64url');
+const mediaToken = (uid, id, exp = Math.floor(Date.now() / 1000) + MEDIA_TTL_S) => `${uid}.${exp}.${mediaSig(uid, id, exp)}`;
+/** صاحب التوكن لو سليم ولسه شغال، وإلا null */
+function mediaTokenOwner(id, t) {
+  const m = /^(\d{1,9})\.(\d{1,12})\.([A-Za-z0-9_-]{40,})$/.exec(String(t || ''));
+  if (!m) return null;
+  const uid = Number(m[1]), exp = Number(m[2]);
+  if (!uid || !exp || exp * 1000 < Date.now()) return null;
+  const want = Buffer.from(mediaSig(uid, id, exp));
+  const got = Buffer.from(m[3]);
+  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
+  return uid;
+}
+
+// نفس البث، بالتوكن بدل الكوكي
+async function streamItem(req, res, id) {
   let got;
   try { got = await dlnaStream(id, { range: req.headers.range || '' }); }
   catch (e) {
@@ -1201,7 +1220,18 @@ route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => {
   res.writeHead(up.status === 206 ? 206 : 200, headers);
   if (!up.body) return res.end();
   Readable.fromWeb(up.body).pipe(res);
+}
+
+route('GET', '/api/media/stream/:id', { auth: false }, async ({ params, req, res, query }) => {
+  const id = decodeURIComponent(params.id);
+  const uid = mediaTokenOwner(id, query.t);
+  if (!uid) throw new HttpError(403, 'الرابط ده مش صالح أو انتهى. افتح الملف من البرنامج تاني.');
+  if (!(await one('SELECT id FROM users WHERE id=$1', uid))) throw new HttpError(403, 'الرابط ده مش صالح');
+  await streamItem(req, res, id);
 });
+
+// the bytes: streamed, with Range passed through so seeking inside a video works
+route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => streamItem(req, res, decodeURIComponent(params.id)));
 
 // ---------- files: the household's papers live in Nextcloud, this app is the front door ----------
 // Same rule as her private screen: someone else's private file is invisible unless they turned sharing on,

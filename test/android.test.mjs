@@ -93,4 +93,22 @@ assert.ok(main.includes('return "no_exact"'), 'والتجربة بتقول ال�
 assert.ok(page.includes('alarms()'), 'والشاشة بتقرا حالة المنبّهات');
 
 console.log('ok التحديث من جوّه التطبيق: بيسأل السيرفر، ينزّل بنفسه، ويسلّم للمسطّب');
+// 8. libVLC: المشغّل الأصلي، والمكتبة بنسخة مثبّتة ومتحقّق من بصمتها
+const docker = read('deploy/android/Dockerfile');
+const player = read('android/app/src/main/java/eg/megahed/home/PlayerActivity.java');
+assert.match(docker, /VLC_VERSION=3\.7\.8/, 'نسخة libVLC مثبّتة');
+assert.match(docker, /VLC_SHA1=[0-9a-f]{40}/, 'وبصمتها متحقّقة قبل الفك');
+assert.ok(docker.includes('sha1sum -c'), 'والتحقق بيتنفّذ فعلًا وقت بناء الصورة');
+assert.ok(docker.includes('repo1.maven.org'), 'والمصدر Maven Central');
+assert.ok(build.includes('$VLC_JAR'), 'والبناء بيحط classes.jar على classpath');
+assert.ok(build.includes('lib/arm64-v8a'), 'وبيحط المكاتب الأصلية جوه الـAPK');
+assert.ok(man.includes('.PlayerActivity'), 'والمشغّل معلن في المانيفست');
+assert.ok(player.includes('LibVLC') && player.includes('MediaPlayer'), 'وبيستخدم libVLC نفسه');
+assert.ok(player.includes('setVideoSurface'), 'وبيرسم على SurfaceView بتاعنا، مش على موارد المكتبة');
+assert.ok(player.includes('getSpuTracks'), 'وفيه اختيار الترجمة');
+assert.ok(player.includes('setRate'), 'والسرعة');
+assert.ok(page.includes('MHPlayer') && page.includes('it.stream'), 'والصفحة بتسلّم الرابط الموقّع للشل');
+assert.ok(!page.includes('<video src="${esc(it.url)}"'), 'والمتصفح لسه على <video>');
+
 console.log('ok المنبّهات: دقيقة في أندرويد، بتتحجز مع كل سؤال ومع الإقلاع والتحديث، واللي بيمنعها بيتقال');
+console.log('ok libVLC: نسخة مثبّتة وبصمة متحقّقة، مكاتب arm64 جوه الـAPK، والمشغّل بياخد رابط موقّع');

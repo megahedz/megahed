@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private boolean dark;
     private boolean authRetried = false;    // one silent retry with the device token per launch
     private boolean fullscreen = false;    // a video or a photo is filling the screen
+    private volatile String nextStream = "";   // الملف اللي بعد اللي بيتشغّل، للمشغّل الأصلي
     private long lastBack = 0;             // the second press of back that closes the app
 
     @Override protected void onCreate(Bundle saved) {
@@ -482,6 +483,28 @@ public class MainActivity extends Activity {
 
     /** the video and photo viewer: the page asks for the screen, the shell gives it and takes it back */
     private class Player {
+        /**
+         * المشغّل الأصلي: الصفحة بتادي الرابط الموقّع والاسم، وVLC بيفتح الفيلم بدل <video>.
+         * بيرجع true لو الشل فتحه، فالصفحة تعرف إنها مش محتاجة تشغّل حاجة بنفسها.
+         */
+        @JavascriptInterface public boolean play(final String streamUrl, final String title, final long startMs) {
+            if (streamUrl == null || streamUrl.isEmpty()) return false;
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(MainActivity.this, PlayerActivity.class);
+                    i.putExtra(PlayerActivity.EXTRA_URL, streamUrl.startsWith("http") ? streamUrl : base + streamUrl);
+                    i.putExtra(PlayerActivity.EXTRA_TITLE, title == null ? "" : title);
+                    i.putExtra(PlayerActivity.EXTRA_START, startMs);
+                    i.putExtra(PlayerActivity.EXTRA_NEXT, nextStream);
+                    startActivity(i);
+                } catch (Throwable t) { say("player: " + t); }
+            });
+            return true;
+        }
+
+        /** الصفحة بتقول مين الملف اللي بعده في نفس الفولدر، عشان المشغّل يكمّل لوحده */
+        @JavascriptInterface public void queue(final String streamUrl) { nextStream = streamUrl == null ? "" : streamUrl; }
+
         @JavascriptInterface public void enter() { runOnUiThread(() -> applyFullscreen(true)); }
         @JavascriptInterface public void exit() { runOnUiThread(() -> applyFullscreen(false)); }
         @JavascriptInterface public boolean fullscreen() { return fullscreen; }
