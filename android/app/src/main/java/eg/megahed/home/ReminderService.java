@@ -100,9 +100,14 @@ public class ReminderService extends Service {
             SharedPreferences p = Prefs.of(this);
             String token = p.getString("token", "");
             if (token.isEmpty()) { note("مفيش توكن على الجهاز"); save(); return; }   // the app has not signed in here yet
-            String base = p.getString("base", Shell.OUT);
-            JSONArray items = fetch(base, token);
-            if (items == null && !Shell.OUT.equals(base)) items = fetch(Shell.OUT, token);
+            // نفس ترتيب العناوين اللي الشل بيستخدمه: تيلسكيل، وبعده شبكة البيت، وبعدهم فانل —
+            // مش العنوان اللي اتخزن وبعده الفانل بس، لأن العنوان اللي اتخزن ممكن يبقى شبكة البيت وهو بره
+            String remembered = p.getString("base", "");
+            java.util.List<String> order = new java.util.ArrayList<>();
+            if (!remembered.isEmpty()) order.add(remembered);
+            for (String a : Shell.ORDER) if (!order.contains(a)) order.add(a);
+            JSONArray items = null;
+            for (String base : order) { items = fetch(base, token); if (items != null) break; }
             if (items == null) { save(); return; }
             LAST_CODE = 200;
             LAST_N = items.length();

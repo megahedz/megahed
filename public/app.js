@@ -974,10 +974,29 @@ async function accountView() {
   </section>
   ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm" id="inv" style="margin-top:10px">اعمل كود دعوة</button></section>` : ''}
   ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm" href="/api/export" download style="display:inline-block;margin-top:10px;text-decoration:none">نزّل نسخة</a><div class="sub" style="margin-top:8px">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>` : ''}
-  <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button></section>`);
+  <section class="card"><h2>الأجهزة اللي داخلة</h2><div id="devices" class="sub">بيجيب…</div></section>
+  <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button>
+    <div class="sub" style="margin-top:8px">الخروج بيلغي توكن الجهاز ده كمان، فمش هيرجع يدخّلك لوحده.</div></section>`);
+  // الأجهزة: كل واحد بيتشال من هنا، والتوكن بتاعه بيبقى لاغي في الساعة دي
+  api('GET', '/api/devices').then((d) => {
+    const box = document.getElementById('devices');
+    if (!box) return;
+    box.innerHTML = d.devices.length ? d.devices.map((x) => `<div class="row" data-dev="${x.id}"><div><div class="t">${esc(x.label || 'جهاز')}</div>
+        <div class="m">من ${esc(x.since)}${x.seen ? ' · آخر استخدام ' + esc(x.seen) : ''}${x.expired ? ' · منتهي' : ''}</div></div>
+        <button class="link" data-devdel="${x.id}" style="color:var(--red);font-size:13px">شيله</button></div>`).join('') : 'مفيش أجهزة مسجلة';
+    box.querySelectorAll('[data-devdel]').forEach((b) => { b.onclick = () => act(async () => { await api('DELETE', `/api/devices/${b.dataset.devdel}`); render(); }); });
+  }).catch(() => { const box = document.getElementById('devices'); if (box) box.textContent = 'مش متاح دلوقتي'; });
   const iv = document.getElementById('inv');
   if (iv) iv.onclick = () => act(async () => { const r = await api('POST', '/api/invite'); document.getElementById('invbox').innerHTML = `<div class="big" dir="ltr" style="font-size:26px;margin-top:8px">${esc(r.code)}</div>`; });
-  document.getElementById('logout').onclick = () => act(async () => { await api('POST', '/api/logout'); if (window.caches) await caches.delete('mh-data'); state.me = null; go('#/login'); });
+  document.getElementById('logout').onclick = () => act(async () => {
+    let dev = '';
+    try { dev = window.MHToken && window.MHToken.get ? String(window.MHToken.get() || '') : ''; } catch { /* a browser has no shell */ }
+    await api('POST', '/api/logout', { device_token: dev });
+    // الشل ينسى التوكن كمان، وإلا أول فتحة بعد الخروج كانت هتدخّله تاني بنفس التوكن
+    try { if (window.MHToken && window.MHToken.clear) window.MHToken.clear(); } catch { /* older shell */ }
+    if (window.caches) await caches.delete('mh-data');
+    state.me = null; go('#/login');
+  });
 }
 
 // ---------- router ----------
