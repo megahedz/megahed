@@ -220,8 +220,10 @@ async function authView(mode) {
     ${m === 'setup' ? '<input name="code" placeholder="كود الإعداد" autocomplete="off" required>' : ''}
     ${m === 'register' ? '<input name="invite" placeholder="كود الدعوة" autocomplete="off" required>' : ''}
     ${m !== 'login' ? '<input name="name" placeholder="اسمك" autocomplete="name" required>' : ''}
-    <input name="email" type="email" placeholder="الإيميل" autocomplete="email" dir="auto" required>
-    <input name="password" type="password" placeholder="الباسورد (٨ حروف على الأقل)" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" dir="auto" required>
+    ${m === 'login'
+      ? '<input name="email" type="text" inputmode="text" placeholder="الإيميل أو رقم التليفون" autocomplete="username" dir="auto" required>'
+      : '<input name="email" type="email" placeholder="الإيميل" autocomplete="email" dir="auto" required>'}
+    <input name="password" type="password" placeholder="${m === 'login' ? 'الباسورد' : 'الباسورد (٨ حروف على الأقل)'}" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" dir="auto" required>
     <div class="err" id="err"></div><button class="btn" type="submit">${title}</button>
     ${m === 'login' ? '<button type="button" class="link" id="sw">عندي كود دعوة</button>' : m === 'register' ? '<button type="button" class="link" id="sw">رجوع للدخول</button>' : ''}
     ${shellId() ? `<div class="sub" style="text-align:center;opacity:.7;font-size:11px">shell ${esc(shellId())}</div>` : ''}</form>`;
@@ -1106,6 +1108,15 @@ async function accountView() {
   </section>
   <section class="card"><h2>${esc(me.name)}</h2>
     <div class="sub">${me.role === 'owner' ? 'صاحب البيت' : 'فرد في البيت'} · ${esc(me.members.map((m) => m.name).join(' · '))}</div>
+    ${me.phone ? `<div class="sub" dir="ltr" style="text-align:end">${esc(me.phone.replace('+20', '0'))}</div>` : ''}
+  </section>
+  <section class="card"><h2>غيّر الباسورد</h2>
+    <div class="sub">${me.weak
+      ? 'باسوردك الحالي ٤ أرقام، وبيتقبل من شبكة البيت أو تيلسكيل بس — مش من النت العادي. غيّره لـ٨ حروف على الأقل وهتدخل من أي مكان.'
+      : 'بعد التغيير، أي جهاز تاني داخل بحسابك بيخرج ويسجّل دخول من جديد.'}</div>
+    <input id="pwold" type="password" placeholder="الباسورد الحالي" autocomplete="current-password" dir="auto">
+    <input id="pwnew" type="password" placeholder="الباسورد الجديد (٨ حروف على الأقل)" autocomplete="new-password" dir="auto" style="margin-top:8px">
+    <button class="btn alt sm" id="pwgo" style="margin-top:10px">غيّره</button>
   </section>
   ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm" id="inv" style="margin-top:10px">اعمل كود دعوة</button></section>` : ''}
   ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm" href="/api/export" download style="display:inline-block;margin-top:10px;text-decoration:none">نزّل نسخة</a><div class="sub" style="margin-top:8px">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>` : ''}
@@ -1168,6 +1179,15 @@ async function accountView() {
       }
     }
   }
+  const pwgo = document.getElementById('pwgo');
+  if (pwgo) pwgo.onclick = () => act(async () => {
+    const old = String((document.getElementById('pwold') || {}).value || '');
+    const nw = String((document.getElementById('pwnew') || {}).value || '');
+    if (!old || !nw) { toast('اكتب الباسورد القديم والجديد'); return; }
+    await api('POST', '/api/password', { old, new: nw });
+    toast('اتغيّر. سجّل دخول تاني بالباسورد الجديد.');
+    state.me = null; go('#/');
+  });
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {

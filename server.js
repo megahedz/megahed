@@ -14,6 +14,8 @@ import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
+import { normalisePhone, looksLikePhone } from './lib/phone.js';
+import { hashPass, checkPass } from './lib/pass.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -48,11 +50,6 @@ class HttpError extends Error { constructor(status, msg) { super(msg); this.stat
 const bad = (msg) => new HttpError(400, msg);
 const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
-function hashPass(pw) { const salt = crypto.randomBytes(16); return `${salt.toString('hex')}:${crypto.scryptSync(pw, salt, 64).toString('hex')}`; }
-function checkPass(pw, stored) {
-  const [s, h] = stored.split(':'); const a = crypto.scryptSync(pw, Buffer.from(s, 'hex'), 64); const b = Buffer.from(h, 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
 const sign = (v) => crypto.createHmac('sha256', secret).update(v).digest('base64url');
 const makeToken = (uid) => { const exp = Date.now() + 90 * 86400e3; const v = `${uid}.${exp}`; return `${v}.${sign(v)}`; };
 function readToken(tok) {
@@ -151,6 +148,47 @@ route('POST', '/api/register', { auth: false }, async ({ req, body, res, ip }) =
   setSession(req, res, uid); return { ok: true };
 });
 
+// الدخول: إيميل أو رقم تليفون في نفس الخانة. والمدام باسوردها سنة ميلادها (٤ أرقام)،
+// فالقواعد بتحكمها: ممنوعة من الفانل العام، وبتتقفل بعد ٥ غلطات.
+const LOCK_BASE_MIN = 15, LOCK_MAX_MIN = 24 * 60, LOCK_AFTER = 5;
+const funnel = (req) => !!(req.headers['tailscale-funnel-request'] || req.headers['Tailscale-Funnel-Request']);
+
+/** اللي داخل: إيميل أو رقم. بيرجع الحساب اللي بيخصه، أو null */
+async function accountFor(who) {
+  const v = String(who || '').trim();
+  if (!v) return null;
+  if (looksLikePhone(v)) {
+    const phone = normalisePhone(v);
+    return phone ? await one('SELECT * FROM users WHERE phone=$1', phone) : null;
+  }
+  return one('SELECT * FROM users WHERE email=$1', v.toLowerCase());
+}
+
+/** القفل: ٥ غلطات = ١٥ دقيقة، وبعدها كل ٥ غلطات بتضاعف المدة لحد ٢٤ ساعة */
+async function lockState(userId) {
+  const l = await one('SELECT * FROM login_locks WHERE user_id=$1', userId);
+  if (!l) return { fails: 0, level: 0, until: null, locked: false, minutes: 0 };
+  const until = l.until ? new Date(l.until).getTime() : 0;
+  const locked = until > Date.now();
+  return { fails: l.fails, level: l.level, until: l.until, locked, minutes: locked ? Math.ceil((until - Date.now()) / 60000) : 0 };
+}
+
+async function noteLoginFail(userId, who, ip) {
+  await q('INSERT INTO login_fails (user_id, who, ip) VALUES ($1,$2,$3)', userId, String(who).slice(0, 80), String(ip || '').slice(0, 60));
+  const l = await one('SELECT * FROM login_locks WHERE user_id=$1', userId);
+  const fails = (l ? l.fails : 0) + 1;
+  let level = l ? l.level : 0;
+  let until = l ? l.until : null;
+  if (fails % LOCK_AFTER === 0) {
+    level += 1;
+    const mins = Math.min(LOCK_BASE_MIN * Math.pow(2, level - 1), LOCK_MAX_MIN);
+    until = new Date(Date.now() + mins * 60e3);
+  }
+  await q(`INSERT INTO login_locks (user_id, fails, level, until) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (user_id) DO UPDATE SET fails=$2, level=$3, until=$4`, userId, fails, level, until);
+  return { fails, level, until };
+}
+
 route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
   // a plain browser form post from someone who is already signed in goes straight to the app,
   // instead of showing them a login form they do not need
@@ -160,14 +198,52 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
     const already = uid ? await one('SELECT id FROM users WHERE id=$1', uid) : null;
     if (already) { res.writeHead(302, { Location: '/' }); res.end(); return; }
   }
-  const email = String(body.email || '').trim().toLowerCase();
-  const key = `login:${ip}:${email}`; const acct = `acct:${email}`;
-  // الحد مرتين: مرة على (العنوان + الإيميل) ومرة على الإيميل نفسه، عشان تغيير العنوان ما يفتحش الباب
-  throttle(key); throttle(acct);
-  const u = await one('SELECT * FROM users WHERE email=$1', email);
-  if (!u || !checkPass(String(body.password || ''), u.pass)) { noteFail(key); noteFail(acct); throw new HttpError(401, 'الإيميل أو الباسورد غلط'); }
-  setSession(req, res, u.id); return { ok: true };
+  // خانة واحدة: إيميل أو رقم تليفون (الإيميل لسه اسم الحقل عشان الشل القديم مايتكسرش)
+  const who = String(body.email || body.phone || '').trim();
+  const acctKey = who.toLowerCase();
+  const key = `login:${ip}:${acctKey}`;
+  throttle(key); throttle(`acct:${acctKey}`);
+  const u = await accountFor(who);
+  if (!u) { noteFail(key); noteFail(`acct:${acctKey}`); throw new HttpError(401, 'الإيميل/الرقم أو الباسورد غلط'); }
+
+  // القفل بيتقرا من الداتابيز، فإعادة تشغيل السيرفر مابتفتحش الباب من جديد
+  const lock = await lockState(u.id);
+  if (lock.locked) {
+    throw new HttpError(429, `الحساب مقفول ${lock.minutes} دقيقة بعد محاولات غلط كتير. جرّب بعد كده.`);
+  }
+  // باسورد ضعيف (سنة الميلاد): مقبول من الشبكة وتيلسكيل بس، مش من الفانل العام
+  if (u.weak_password_ok && funnel(req)) {
+    await noteLoginFail(u.id, who, ip);
+    throw new HttpError(403, 'الحساب ده بيدخل من شبكة البيت أو تيلسكيل بس. افتح التطبيق على تيلسكيل وجرب تاني.');
+  }
+  if (!checkPass(String(body.password || ''), u.pass)) {
+    noteFail(key); noteFail(`acct:${acctKey}`);
+    const after = await noteLoginFail(u.id, who, ip);
+    if (after.until && new Date(after.until).getTime() > Date.now()) {
+      const mins = Math.ceil((new Date(after.until).getTime() - Date.now()) / 60000);
+      throw new HttpError(429, `باسورد غلط. الحساب اتقفل ${mins} دقيقة.`);
+    }
+    throw new HttpError(401, 'الإيميل/الرقم أو الباسورد غلط');
+  }
+  await q('DELETE FROM login_locks WHERE user_id=$1', u.id);
+  setSession(req, res, u.id);
+  return { ok: true, weak: !!u.weak_password_ok };
 });
+
+// تغيير الباسورد: من الحساب نفسه، وبالباسورد القديم. الباسورد الجديد ٨ حروف على الأقل،
+// وبعد التغيير الحساب مابقاش «باسورد ضعيف»، فبقى يدخل من أي مكان.
+route('POST', '/api/password', {}, async ({ user, body }) => {
+  const old = String(body.old || body.current || '');
+  const next = String(body.new || body.password || '');
+  if (!checkPass(old, user.pass)) throw bad('الباسورد القديم غلط');
+  if (next.length < 8) throw bad('الباسورد الجديد لازم يبقى ٨ حروف على الأقل');
+  if (next === old) throw bad('الباسورد الجديد هو نفسه القديم');
+  await q('UPDATE users SET pass=$1, weak_password_ok=false WHERE id=$2', hashPass(next), user.id);
+  // الأجهزة التانية بتخرج: باسورد اتغيّر معناه إن أي توكن قديم مابقاش موثوق
+  await q('DELETE FROM device_tokens WHERE user_id=$1', user.id);
+  return { ok: true };
+});
+
 // الخروج بيلغي توكن الجهاز كمان، وإلا الشل يرجع يدخّل نفس المستخدم بالتوكن المتخزّن بعد الخروج
 route('POST', '/api/logout', { auth: false }, async ({ res, body }) => {
   const tok = String((body && body.device_token) || '');
@@ -175,7 +251,7 @@ route('POST', '/api/logout', { auth: false }, async ({ res, body }) => {
   res.setHeader('Set-Cookie', 'mh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return { ok: true };
 });
-route('GET', '/api/me', {}, async ({ user }) => ({ id: user.id, name: user.name, role: user.role, members: await all('SELECT id,name,role FROM users WHERE household_id=$1', user.household_id), month: thisMonth() }));
+route('GET', '/api/me', {}, async ({ user }) => ({ id: user.id, name: user.name, role: user.role, phone: user.phone || null, weak: !!user.weak_password_ok, members: await all('SELECT id,name,role FROM users WHERE household_id=$1', user.household_id), month: thisMonth() }));
 
 route('POST', '/api/invite', { owner: true }, async ({ user }) => {
   const code = crypto.randomBytes(5).toString('hex').toUpperCase();
