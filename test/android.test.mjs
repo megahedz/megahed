@@ -35,6 +35,7 @@ assert.ok(main.includes('if (!Prefs.of(this).getString("token", "").isEmpty()) s
   'البرنامج بيشغّل الخدمة في كل فتحة، مش بس لما التوكن يتغيّر');
 assert.ok(boot.includes('ReminderService.class'), 'وبعد إقلاع الموبايل');
 assert.ok((main.match(/startReminders\(\)/g) || []).length >= 3, 'وكل الطرق بتعدي على نفس الدالة');
+assert.ok(main.includes('getBoolean("notify_on", false)) return;'), 'ومفتاح التنبيهات هو اللي بيقرر: مقفول يعني مفيش خدمة');
 
 // 4. فشل startForeground مابقاش بيقتل الخدمة في صمت
 assert.ok(!/startForeground\([\s\S]{0,400}stopSelf\(\)/.test(svc), 'مفيش stopSelf بعد فشل startForeground');

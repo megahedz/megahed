@@ -193,6 +193,8 @@ async function authView(mode) {
 async function todayView() {
   const t = await api('GET', '/api/today'); const h = t.household; const hb = t.habits;
   const ps = await pushState(); state.pushOn = ps.on;
+  // اللي كان مستني واللي وقته عدّى النهارده — عشان «مفيش إشعار» و«الإشعار ضاع» مايبقوش نفس الحاجة
+  const due = await api('GET', '/api/reminders/due').catch(() => ({ items: [], missed: [] }));
   const over = h.remaining != null && h.remaining < 0;
   const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
   const todays = hb.routines.filter((r) => r.today && r.kind !== 'wird' && !r.every_days); // الورد بقى في المواعيد
@@ -256,6 +258,7 @@ async function todayView() {
     <div class="row" style="border:0;padding:0"><div><div class="t">التنبيهات</div><div class="m">${ps.on ? 'شغالة على الجهاز ده، وبتوصل والبرنامج مقفول.' : ps.why}</div></div>
     ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
     <div class="sub" id="pushdiag" style="margin-top:8px"></div>
+    ${missedLine(due.missed, read)}
   </section>`);
   bindTicks($app);
   loadLive();
@@ -868,7 +871,7 @@ async function shellDiag() {
   let d = null;
   try { d = JSON.parse(String(sn.diag() || '{}')); } catch { return ''; }
   const hm = (ms) => { if (!ms) return ''; const t = new Date(Number(ms)); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
-  const bits = [d.run ? 'الخدمة شغالة' : 'الخدمة واقفة'];
+  const bits = [d.run ? (d.start ? `الخدمة شغالة من ${hm(d.start)}` : 'الخدمة شغالة') : 'الخدمة واقفة'];
   if (!d.perm) bits.push('إذن الإشعارات مش مدّي');
   else if (!d.allowed) bits.push('إشعارات التطبيق مقفولة من أندرويد');
   const n = Number(d.n) || 0;
@@ -876,6 +879,13 @@ async function shellDiag() {
   if (d.at) bits.push(d.code === 200 ? `آخر سؤال للسيرفر ${hm(d.at)} · ${howMany}` : `آخر محاولة ${hm(d.at)} · ${d.err || 'مفيش رد'}`);
   else bits.push('لسه مسألش السيرفر ولا مرة');
   return bits.join(' · ');
+}
+// التذكير اللي وقته عدّى قبل ما الموبايل يسأل: بيتقال على الشاشة بدل ما يختفي،
+// إلا لو هو قارا الأذكار خلاص — ساعتها مفيش حاجة فاتته
+function missedLine(missed, read) {
+  const m = (missed || []).filter((x) => String(x.key).startsWith('adhkar:') && !(read || {})[String(x.key).split(':')[1]]);
+  if (!m.length) return '';
+  return `<div class="sub" style="margin-top:6px;color:var(--ink2)">فات النهارده: ${m.map((x) => `${x.title} · وقتها ${x.at} لغاية ${x.until}`).join(' · ')}</div>`;
 }
 const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const b = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map((c) => c.charCodeAt(0))); };
 async function pushState() {

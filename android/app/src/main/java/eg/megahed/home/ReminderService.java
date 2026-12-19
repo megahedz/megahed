@@ -42,7 +42,7 @@ public class ReminderService extends Service {
 
     // what the last round did, read by MainActivity.Notify.diag() for the screen
     static volatile boolean RUNNING = false;
-    static volatile long LAST_AT = 0, LAST_OK = 0;
+    static volatile long STARTED_AT = 0, LAST_AT = 0, LAST_OK = 0;
     static volatile int LAST_CODE = 0, LAST_N = 0;
     static volatile String LAST_ERR = "";
 
@@ -74,6 +74,7 @@ public class ReminderService extends Service {
             catch (Throwable t2) { note("مش عارفة تفضل شغالة في الخلفية"); }
         }
         RUNNING = true;
+        STARTED_AT = System.currentTimeMillis();
         handler = new Handler(Looper.getMainLooper());
         handler.post(tick);                                   // ask straight away, not a minute after launch
     }

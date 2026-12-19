@@ -454,6 +454,22 @@ try {
   }
   ok('the reminders the Android shell asks for: token only, nothing stale, and each one opens its own screen');
 
+  // التذكير اللي وقته عدّى ما بيختفيش من غير أثر: بيرجع في missed مع وقته، والشاشة تقدر تقول «فات
+  // النهارده» بدل ما «مفيش إشعار» و«الإشعار ضاع» يبقوا نفس الحاجة
+  const dueFull = await (await fetch(base + '/api/reminders/due', { headers: { Authorization: 'Bearer ' + tok } })).json();
+  assert.ok(Array.isArray(dueFull.missed), 'الرد فيه missed');
+  const sun = prayerDay(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+  const at = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  // نافذة الأذكار ٩٠ دقيقة بعد وقتها (ADHKAR_GRACE_MIN في server.js)
+  const closed = ['morning', 'evening'].filter((part) => at(dueFull.now) >= at(sun[part]) + 90);
+  assert.deepEqual(dueFull.missed.map((x) => x.key).filter((k) => k.startsWith('adhkar:')).sort(), closed.map((p) => 'adhkar:' + p).sort(),
+    'اللي وقته عدّى النهارده بيتسجّل، واللي لسه ما جاش لأ');
+  for (const m of dueFull.missed) {
+    assert.ok(m.at && m.until && m.title && m.url, 'كل واحد معاه بدايته ونهايته: ' + JSON.stringify(m));
+    assert.ok(!dueFull.items.some((i) => i.key === m.key), 'ومش بيتقال مرتين في نفس الرد');
+  }
+  ok('اللي وقته عدّى بيرجع في missed مع وقته، بدل ما يختفي من غير أثر');
+
   // --- مواقيت الصلاة: الخمس صلوات، والصلاة الجاية، والتنبيه الاختياري ---
   const pr = (await him('GET', '/api/prayer')).body;
   assert.equal(pr.date, new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), 'مواقيت النهارده');

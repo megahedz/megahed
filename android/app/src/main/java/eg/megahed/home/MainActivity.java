@@ -206,6 +206,9 @@ public class MainActivity extends Activity {
 
     /** keep the reminder service up: the one thing every path that wants reminders calls */
     private void startReminders() {
+        // مفتاح التنبيهات هو اللي بيقرر: لو هو قافله، الخدمة مابتشتغلش حتى لو البرنامج اتفتح —
+        // وإلا كل فتحة كانت هترجّع تنبيهات هو قفلها بنفسه
+        if (!Prefs.of(this).getBoolean("notify_on", false)) return;
         try {
             Intent s = new Intent(this, ReminderService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
@@ -507,6 +510,7 @@ public class MainActivity extends Activity {
                 o.put("perm", hasNotifPermission());
                 o.put("allowed", notificationsAllowed());
                 o.put("on", p.getBoolean("notify_on", false));
+                o.put("start", live ? ReminderService.STARTED_AT : 0);
                 o.put("at", live ? ReminderService.LAST_AT : p.getLong("poll_at", 0));
                 o.put("ok", live ? ReminderService.LAST_OK : p.getLong("poll_ok", 0));
                 o.put("code", live ? ReminderService.LAST_CODE : p.getInt("poll_code", 0));

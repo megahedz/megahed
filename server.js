@@ -1133,6 +1133,11 @@ async function dueFor(user, ctx = {}) {
   const now = ctx.now || hhmm(); const nowMin = ctx.nowMin ?? hhmmMin(now);
   const solar = ctx.solar || solarToday();
   const items = [];
+  // التذكيرات اللي وقتها عدّى قبل ما الموبايل يسأل: بتترجّع مع الطلب بدل ما تختفي في السكات،
+  // عشان الشاشة تقول «فات النهارده» بدل ما يبقى «مفيش إشعار» و«الإشعار ضاع» شكلهم واحد
+  const missed = [];
+  items.missed = missed;
+  const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const routines = await all(`SELECT r.id, r.title, to_char(r.at_time,'HH24:MI') AS at FROM routines r
     WHERE r.user_id=$1 AND r.active AND r.at_time IS NOT NULL AND to_char(r.at_time,'HH24:MI') <= $2
       AND (CASE WHEN r.every_days IS NOT NULL AND r.every_from IS NOT NULL
@@ -1156,7 +1161,12 @@ async function dueFor(user, ctx = {}) {
   // adhkar: half an hour before sunrise and half an hour before maghrib, for Alexandria
   for (const part of ['morning', 'evening']) {
     const target = hhmmMin(part === 'morning' ? solar.morning : solar.evening);
-    if (nowMin < target || nowMin >= target + ADHKAR_GRACE_MIN) continue;
+    if (nowMin < target) continue;
+    if (nowMin >= target + ADHKAR_GRACE_MIN) {
+      // وقته خلص: مش هيتقال دلوقتي، بس بيتسجّل إنه كان فيه تذكير وضاع
+      missed.push({ key: 'adhkar:' + part, day, at: clock(target), until: clock(target + ADHKAR_GRACE_MIN), ...adhkarPayload(part, `وقتها كان ${solar[part]}`) });
+      continue;
+    }
     items.push({ key: 'adhkar:' + part, day, ...adhkarPayload(part, adhkarLine(part, solar, nowMin)) });
   }
   // a message from the other side, one per message: the shell remembers what it already showed, and
@@ -1214,7 +1224,12 @@ route('POST', '/auth/device', { auth: false, raw: true }, async ({ req, res, bod
   res.writeHead(302, { Location: '/' });
   res.end();
 });
-route('GET', '/api/reminders/due', {}, async ({ user }) => ({ now: hhmm(), items: await dueFor(user) }));
+route('GET', '/api/reminders/due', {}, async ({ user }) => {
+  const items = await dueFor(user);
+  // missed: التذكيرات اللي وقتها عدّى النهارده (الأذكار دلوقتي) — عشان اللي بيقرا يعرف الفرق بين
+  // «مفيش حاجة مستنية» و«كان فيه حاجة ووقتها فات»
+  return { now: hhmm(), items, missed: items.missed || [] };
+});
 
 route('GET', '/api/push/key', {}, async ({ user }) => ({
   key: VAPID ? VAPID.publicKey : null,
