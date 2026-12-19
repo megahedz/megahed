@@ -637,6 +637,43 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
 
+// ---------- تطبيق الموبايل: نسخته وملفه ----------
+// الشل بيسأل «فيه نسخة أحدث من اللي أنا شغال بيها؟» وياخد الملف من نفس السيرفر اللي هو متصل بيه،
+// بدل ما ينزل من صفحة 8091 بإيده. الأرقام بتتكتب وقت البناء في android/build/latest.json.
+const APK_DIR = process.env.MH_APK_DIR || path.join(__dirname, 'android', 'build');
+const apkLatest = () => {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(APK_DIR, 'latest.json'), 'utf8'));
+    const file = path.basename(String(j.file || ''));            // basename: مفيش طلوع بره المجلد
+    const full = path.join(APK_DIR, file);
+    if (!file || !fs.existsSync(full)) return null;
+    const st = fs.statSync(full);
+    if (!st.isFile() || st.size < 10000) return null;
+    return { file, full, size: st.size, sha: String(j.sha || ''), code: Number(j.code || 0), cert: String(j.cert || ''), built_at: String(j.built_at || st.mtime.toISOString()) };
+  } catch { return null; }
+};
+route('GET', '/api/app/version', {}, async () => {
+  const a = apkLatest();
+  if (!a) return { available: false, code: 0, sha: null, size: 0, url: null };
+  return { available: true, code: a.code, sha: a.sha, size: a.size, cert: a.cert, built_at: a.built_at, url: '/api/app/apk' };
+});
+route('GET', '/api/app/apk', {}, async ({ res }) => {
+  const a = apkLatest();
+  if (!a) throw new HttpError(404, 'مفيش نسخة جاهزة على السيرفر');
+  res.writeHead(200, {
+    'Content-Type': 'application/vnd.android.package-archive',
+    'Content-Length': a.size,
+    'Content-Disposition': `attachment; filename="${a.file}"`,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  await new Promise((ok, no) => {
+    const st = fs.createReadStream(a.full);
+    st.on('error', no); res.on('finish', ok); res.on('close', ok);
+    st.pipe(res);
+  });
+});
+
 route('GET', '/api/adhkar', {}, ({ query }) => {
   const part = query.part === 'morning' || query.part === 'evening' ? query.part : adhkarPart();
   return { part, items: ADHKAR[part], times: solarToday(), source: ADHKAR_SOURCE };

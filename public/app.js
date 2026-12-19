@@ -1108,11 +1108,39 @@ async function accountView() {
   </section>
   ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm" id="inv" style="margin-top:10px">اعمل كود دعوة</button></section>` : ''}
   ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm" href="/api/export" download style="display:inline-block;margin-top:10px;text-decoration:none">نزّل نسخة</a><div class="sub" style="margin-top:8px">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>` : ''}
+  <section class="card"><h2>التطبيق</h2><div class="sub" id="appup">بيجيب…</div></section>
   <section class="card"><h2>الأجهزة اللي داخلة</h2><div id="devices" class="sub">بيجيب…</div></section>
   <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button>
     <div class="sub" style="margin-top:8px">الخروج بيلغي توكن الجهاز ده كمان، فمش هيرجع يدخّلك لوحده.</div></section>`);
   const pdl = document.getElementById('pushdiag');
   if (pdl) shellDiag().then((line) => { if (line && pdl.isConnected) pdl.textContent = line; });
+  // التطبيق: رقم البناء اللي على الموبايل، واللي على السيرفر، والتحديث من جوّه البرنامج نفسه
+  const upBox = document.getElementById('appup');
+  if (upBox) {
+    const sh = typeof window !== 'undefined' ? window.MHUpdater : null;
+    let st = null; try { st = sh ? JSON.parse(String(sh.state() || '{}')) : null; } catch { st = null; }
+    let srv = null; try { srv = await api('GET', '/api/app/version'); } catch { srv = null; }
+    const cur = st && st.current ? Number(st.current) : null;
+    const latest = srv && srv.available ? Number(srv.code) : null;
+    const newer = cur != null && latest != null && latest > cur;
+    upBox.innerHTML = (cur != null
+      ? `اللي على الموبايل: <b>${esc(String(cur))}</b>${st.id ? ` (${esc(String(st.id))})` : ''}`
+      : 'رقم البناء بيبان جوّه التطبيق. من المتصفح مفيش نسخة على الجهاز ده تتحدّث.')
+      + (latest != null ? `<br>اللي على السيرفر: <b>${esc(String(latest))}</b>` : '')
+      + (newer ? '<br>فيه نسخة أحدث جاهزة.' : (cur != null && latest != null ? '<br>إنت على آخر نسخة.' : ''));
+    if (newer && sh) {
+      const b = document.createElement('button');
+      b.className = 'btn alt sm'; b.id = 'appupd'; b.textContent = 'حدّث التطبيق'; b.style.marginTop = '10px';
+      b.onclick = () => {
+        const r = String(sh.install() || '');
+        toast(r === 'downloading' ? 'بنزّل النسخة الجديدة، وشاشة التسطيب هتفتح لوحدها' :
+          r === 'perm' ? 'أندرويد محتاج إذن مرة واحدة: اسمح لـ Megahed\'s Home إنه يثبّت تطبيقات، وبعد كده كل التحديثات بتعدي' :
+          r === 'current' ? 'إنت على آخر نسخة' :
+          r === 'noauth' ? 'سجّل دخول الأول' : 'التحديث مش عارف يبدأ دلوقتي');
+      };
+      upBox.after(b);
+    }
+  }
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {

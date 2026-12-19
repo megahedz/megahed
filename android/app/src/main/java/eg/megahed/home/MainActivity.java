@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
                 String ck = CookieManager.getInstance().getCookie(url);
                 say("done " + url + " | cookie:" + (ck != null && ck.contains("mh=") ? "yes" : "no"));
                 CookieManager.getInstance().flush();
+                maybeCheckUpdate();
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
                 if (req == null || !req.isForMainFrame()) return;
@@ -136,6 +137,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Notify(), "MHNotify");
         web.addJavascriptInterface(new Player(), "MHPlayer");
         web.addJavascriptInterface(new Token(), "MHToken");
+        web.addJavascriptInterface(new UpdaterBridge(), "MHUpdater");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
         // a quiet line while the shell works out which address answers
@@ -205,6 +207,15 @@ public class MainActivity extends Activity {
     }
 
     /** keep the reminder service up: the one thing every path that wants reminders calls */
+    /** كل كام ساعة: فيه نسخة أحدث؟ مابيسألش مع كل تنقّل، ومابيعطّلش أي حاجة. */
+    private void maybeCheckUpdate() {
+        long last = Prefs.of(this).getLong("update_checked", 0);
+        if (System.currentTimeMillis() - last < 6L * 60 * 60 * 1000) return;
+        if (Prefs.of(this).getString("token", "").isEmpty()) return;
+        Prefs.of(this).edit().putLong("update_checked", System.currentTimeMillis()).apply();
+        new Thread(() -> { Updater.check(this); say("update: " + Updater.state()); }).start();
+    }
+
     private void startReminders() {
         // مفتاح التنبيهات هو اللي بيقرر: لو هو قافله، الخدمة مابتشتغلش حتى لو البرنامج اتفتح —
         // وإلا كل فتحة كانت هترجّع تنبيهات هو قفلها بنفسه
@@ -626,6 +637,23 @@ public class MainActivity extends Activity {
                 p.edit().putString("token", t).putString("base", base).apply();
                 startReminders();
             });
+        }
+    }
+
+    /**
+     * التحديث من جوّه التطبيق. الشاشة بتقرا الحالة (رقم البناء الحالي واللي على السيرفر)، ولو فيه
+     * أحدث بتضغط زرار، والشل بينزّل الملف ويسلّمه لمسطّب أندرويد.
+     */
+    private class UpdaterBridge {
+        @JavascriptInterface public String state() { return Updater.state(); }
+        @JavascriptInterface public String check() {
+            new Thread(() -> { Updater.check(MainActivity.this); say("update: " + Updater.state()); }).start();
+            return Updater.state();
+        }
+        @JavascriptInterface public String install() {
+            final String r = Updater.install(MainActivity.this);
+            say("update install: " + r);
+            return r;
         }
     }
 

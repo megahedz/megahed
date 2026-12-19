@@ -39,6 +39,9 @@ APK=$(ls -t android/build/megaheds-home-*.apk 2>/dev/null | head -1 || true)
 
 NAME=$(basename "$APK")
 SIZE=$(stat -c %s "$APK")
+# نفس اللي deploy/apk-autobuild.sh بيكتبه: البرنامج بيقرا منه رقم البناء وبصمة المفتاح
+printf '{"file":"%s","sha":"%s","code":%s,"size":%s,"cert":"%s","built_at":"%s"}\n' \
+  "$NAME" "$SHA" "$BUILD_CODE" "$SIZE" "$MH_CERT_SHA256" "$(date -Iseconds)" > android/build/latest.json
 BIND=${APK_BIND:-192.168.100.8}
 PORT=${APK_PORT:-8091}
 

@@ -219,6 +219,11 @@ cp -f "$built" "$OUT_DIR/$(basename "$built")"
 # الأقدم بيتشال، والأحدث بيفضل: عشان الصفحة تفضل واضحة ومفيش ملف قديم يتلخبط بالجديد
 ls -t "$OUT_DIR"/megaheds-home-*.apk 2>/dev/null | tail -n +$((KEEP + 1)) | while IFS= read -r old; do rm -f "$old"; done
 
+# وصف النسخة اللي البرنامج بيقراه من جوّه (/api/app/version): الملف ورقم البناء وبصمته.
+# من غير الملف ده الشل مش هيعرف فيه تحديث، فبيتكتب في نفس اللحظة اللي بيتحط فيها الـAPK.
+printf '{"file":"%s","sha":"%s","code":%s,"size":%s,"cert":"%s","built_at":"%s"}\n' \
+  "$(basename "$built")" "$short_target" "$BUILD_CODE" "$(stat -c %s "$OUT_DIR/$(basename "$built")")" "$MH_CERT_SHA256" "$(date -Iseconds)" > "$OUT_DIR/latest.json"
+
 printf '%s' "$tree" > "$TREE_FILE"
 printf '%s' "$target" > "$COMMIT_FILE"
 rm -f "$ERROR_FILE"

@@ -15,6 +15,8 @@
        الخدمة كانت بتقف في صمت وتفضل التذكيرات ميتة لحد ما الموبايل يتقفل ويتفتح -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- التحديث من جوّه التطبيق: أندرويد بيسأله إذن مرة واحدة، وبعد كده بينزّل ويسلّم للمسطّب -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
   <!-- الصفحة بتتفتح من عنوان الشبكة في البيت (http) ومن عنوان تيلسكيل بره (https)،
        فالشبكة مسموحة نص صريح للعنوان المحلي بس، مش لكل حاجة -->
@@ -49,5 +51,6 @@
         <action android:name="android.intent.action.BOOT_COMPLETED" />
       </intent-filter>
     </receiver>
-  </application>
+    <receiver android:name=".InstallReceiver" android:exported="false" />
+</application>
 </manifest>

@@ -47,4 +47,20 @@ assert.ok(main.includes('public String diag()'), 'وفيه تشخيص للسلس
 assert.ok(page.includes("'stalled'"), 'والصفحة عارفة حالة «الخدمة واقفة»');
 assert.ok(page.includes('shellDiag'), 'وبتوري آخر مرة الخدمة سألت السيرفر');
 
+// 6. التحديث من جوّه التطبيق: بيسأل السيرفر اللي هو متصل بيه، بينزّل الملف، وبيسلّمه للمسطّب
+const upd = read('android/app/src/main/java/eg/megahed/home/Updater.java');
+const inst = read('android/app/src/main/java/eg/megahed/home/InstallReceiver.java');
+assert.ok(man.includes('android.permission.REQUEST_INSTALL_PACKAGES'), 'إذن تسطيب التطبيقات معلن');
+assert.ok(man.includes('.InstallReceiver'), 'ونتيجة التسطيب ليها مستقبل');
+assert.ok(upd.includes('/api/app/version'), 'الشل بيسأل السيرفر عن نسخته');
+assert.ok(upd.includes('/api/app/apk'), 'وبينزّل الملف من نفس السيرفر، مش من صفحة 8091');
+assert.ok(upd.includes('PackageInstaller'), 'وبيسلّمه لمسطّب أندرويد');
+assert.ok(upd.includes('canRequestPackageInstalls'), 'وبيسأل إذن التسطيب قبل ما يعدي');
+assert.ok(upd.includes('Authorization", "Bearer "'), 'وبالتوكن بتاع الجهاز، زي التذكيرات');
+assert.ok(upd.includes('BuildInfo.CODE'), 'وبيقارن برقم البناء اللي هو شغال بيه');
+assert.ok(inst.includes('PackageInstaller.STATUS_SUCCESS'), 'والنتيجة بتتسجّل عشان تبان');
+assert.ok(build.includes('Updater InstallReceiver'), 'والبناء بيتأكد إن الكلاسات دي اتولدت');
+assert.ok(page.includes('MHUpdater'), 'والشاشة بتقرا الحالة وتضغط زرار التحديث');
+
 console.log('ok القشرة: أذون الخدمة، وخدمة التذكيرات بترجع لوحدها بعد أي تحديث، والشاشة بتقول الحقيقة');
+console.log('ok التحديث من جوّه التطبيق: بيسأل السيرفر، ينزّل بنفسه، ويسلّم للمسطّب');
