@@ -48,7 +48,10 @@ try {
   fs.mkdirSync(shots, { recursive: true });
   await page.screenshot({ path: shots + '/theme-light.png' });
 
-  // the toggle reaches the shell too
+  // the toggle reaches the shell too (it lives in the drawer now, not in the header)
+  await page.click('#menu');
+  await page.waitForFunction(() => { const d = document.getElementById('drawer'); return d && d.classList.contains('open'); });
+  await new Promise((r) => setTimeout(r, 350));
   await page.click('#theme');
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   const told = await page.evaluate(() => window.__themeCalls.at(-1));

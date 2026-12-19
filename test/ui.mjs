@@ -92,7 +92,8 @@ try {
   assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'light', 'the app starts light even on a phone in dark mode');
   await click(her, '#sw'); await fill(her, '[name=invite]', inv); await fill(her, '[name=name]', 'بسنت'); await fill(her, '[name=email]', 'her@example.com'); await fill(her, '[name=password]', 'password-456');
   await shot(her, '03-register', false); await click(her, 'button[type=submit]'); await sleep(500);
-  assert.ok(!(await text(her)).includes('شهري'), 'no money tab for her'); console.log('ok wife has no money tab');
+  // البار بقى فيه «شهري» للاتنين (كل واحد بيشوف فلوسه هو)، فاللي بيتأكد عليه هنا إن شاشتها مفيهاش فلوسه
+  assert.ok(!(await text(her)).includes('البنك الأهلي'), 'nothing of his money on her screen'); console.log('ok wife sees her own money, not his');
   await click(her, '#theme'); await sleep(400);
   assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'she can switch her phone to dark by hand');
   await her.goto(base + '/#/money'); await sleep(600); assert.ok(!(await text(her)).includes('البنك الأهلي')); console.log('ok wife opening #/money sees nothing of his');
@@ -185,19 +186,21 @@ try {
   // الرئيسية: the middle tab, and the day's cards
   await nav(him, '#/today'); await sleep(400);
   const tt = await text(him);
-  assert.ok(tt.includes('الباقي من مصروف البيت') && tt.includes('مواعيد النهارده') && tt.includes('حفظ النهارده') && tt.includes('القهوة'), 'الرئيسية is the four things');
-  assert.ok(tt.includes('التنبيهات'), 'and the way in to notifications');
+  // اللوحة الجديدة: الصلاة الجاية فوق، وبعدها النهاردة، وفلوس البيت، ودلوقتي، والقهوة، والأخبار
+  assert.ok(tt.includes('النهارده') && tt.includes('الباقي من مصروف البيت') && tt.includes('دلوقتي') && tt.includes('القهوة') && tt.includes('الأخبار'), 'الرئيسية is the board');
+  assert.ok(!tt.includes('التنبيهات'), 'التنبيهات moved out of الرئيسية to the account screen');
   assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'الرئيسية carries no editors');
   const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs a')].map((a) => a.textContent.trim()));
-  assert.deepEqual(tabsTxt, ['الميديا', 'المواعيد', 'الرئيسية', 'الاحتياجات', 'شهري'], 'الرئيسية sits in the middle of the bar, الميديا took القايمة');
-  const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs a.mid'); const b = document.querySelector('nav.tabs a'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
-  assert.ok(lifted, 'its icon is lifted above the bar');
+  assert.deepEqual(tabsTxt, ['الرئيسية', 'المواعيد', 'الاحتياجات', 'شهري'], 'four named tabs, and the + sits between المواعيد and الاحتياجات');
+  const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs .tabplus'); const b = document.querySelector('nav.tabs a'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
+  assert.ok(lifted, 'the + is lifted above the bar');
   await clickText(him, '[data-coffee]', '+'); await sleep(400);
   assert.ok((await text(him)).includes('1'), 'coffee counted from الرئيسية');
   await shot(him, '20-today-him-v2');
 
   await him.browserContext().overridePermissions(base, ['notifications']);
-  await nav(him, '#/today'); await sleep(500);
+  await nav(him, '#/account'); await sleep(600);
+  assert.ok((await text(him)).includes('التنبيهات'), 'التنبيهات lives in the account screen now');
   await click(him, '#pushon'); await sleep(1200);
   assert.ok((await text(him)).includes('شغالة على الجهاز ده'), 'the notifications card turns on after allowing');
   await shot(him, '19-notifications', false);
@@ -296,23 +299,21 @@ try {
   // الشريط بيعوم بعيد عن الحرف، وزرار الشات لوحده فوقه، ومفيش حاجة من المحتوى مستخبية وراهم
   const geom = () => him.evaluate(() => {
     const n = document.querySelector('nav.tabs').getBoundingClientRect();
-    const f = document.querySelector('.fab'); const fr = f && f.getBoundingClientRect();
+    const plus = document.querySelector('nav.tabs .tabplus'); const pr = plus && plus.getBoundingClientRect();
     return { navTop: n.top, navBottom: n.bottom, vh: window.innerHeight, tabs: document.querySelectorAll('nav.tabs a').length,
-      fabs: document.querySelectorAll('.fab').length, fab: fr && { top: fr.top, bottom: fr.bottom, left: fr.left, right: fr.right } };
+      fabs: document.querySelectorAll('.fab').length, plusTop: pr && pr.top };
   });
   const atBottom = () => him.evaluate(() => {
     window.scrollTo(0, document.body.scrollHeight);
     const n = document.querySelector('nav.tabs').getBoundingClientRect();
-    const f = document.querySelector('.fab'); const fr = f && f.getBoundingClientRect();
     const kids = [...document.querySelectorAll('main > *')]; const last = kids[kids.length - 1].getBoundingClientRect();
-    return { lastBottom: last.bottom, navTop: n.top, fabTop: fr ? fr.top : 1e9,
-      covered: last.bottom > n.top - 4 || (fr ? last.bottom > fr.top + 4 : false) };
+    return { lastBottom: last.bottom, navTop: n.top, covered: last.bottom > n.top - 4 };
   });
   await nav(him, '#/today'); await sleep(450);
   let g = await geom();
   assert.ok(g.navBottom <= g.vh - 8, 'the bar floats clear of the bottom edge');
-  assert.equal(g.fabs, 1, 'the chat is a floating button of its own');
-  assert.ok(g.fab.bottom <= g.navTop - 4, 'the chat button sits above the bar, not on it');
+  assert.equal(g.fabs, 0, 'الشات بقى في الهيدر، مفيش زرار طاير فوق البار');
+  assert.ok(g.plusTop <= g.navTop - 4, 'the + sits above the bar, not on it');
   for (const tab of ['today', 'habits', 'wants', 'media', 'money']) {
     await nav(him, '#/' + tab); await sleep(550);
     const b = await atBottom();
