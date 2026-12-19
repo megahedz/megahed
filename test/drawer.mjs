@@ -3,13 +3,12 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
-import { scratchDb, startServer, fakeNextcloud } from './lib.mjs';
+import { scratchDb, startServer } from './lib.mjs';
 
 const SHOTS = process.env.SHOTS || '/downloads/mh-shots'; fs.mkdirSync(SHOTS, { recursive: true });
 const db = await scratchDb();
 const port = 3600 + Math.floor(Math.random() * 300);
-const nc = await fakeNextcloud();
-const { srv, base } = await startServer(db.url, port, { NEXTCLOUD_URL: nc.url, NEXTCLOUD_USER: nc.user, NEXTCLOUD_APP_PASSWORD: nc.pass });
+const { srv, base } = await startServer(db.url, port);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browsers = [];
 async function phone(scheme = 'light') {
@@ -59,5 +58,5 @@ try {
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark');
   console.log('ok the drawer in dark');
 } catch (e) { console.error('DRAWER FAILED', e); process.exitCode = 1; } finally {
-  for (const b of browsers) await b.close(); srv.kill(); await nc.close(); await db.drop();
+  for (const b of browsers) await b.close(); srv.kill(); await db.drop();
 }
