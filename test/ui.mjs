@@ -93,9 +93,14 @@ try {
   await shot(her, '03-register', false); await click(her, 'button[type=submit]'); await sleep(500);
   // البار بقى فيه «شهري» للاتنين (كل واحد بيشوف فلوسه هو)، فاللي بيتأكد عليه هنا إن شاشتها مفيهاش فلوسه
   assert.ok(!(await text(her)).includes('البنك الأهلي'), 'nothing of his money on her screen'); console.log('ok wife sees her own money, not his');
-  await click(her, '#theme'); await sleep(400);
+  await click(her, '#menu'); await sleep(500);
+  await click(her, '#theme'); await sleep(500);
+  await click(her, '#dclose'); await sleep(400);   // الدرج بيفضل مفتوح بعد المظهر، ولازم يتقفل
   assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'she can switch her phone to dark by hand');
-  await her.goto(base + '/#/money'); await sleep(600); assert.ok(!(await text(her)).includes('البنك الأهلي')); console.log('ok wife opening #/money sees nothing of his');
+  // «شهري» بقت شاشة البيت المشتركة بقراره (١٧ ديسمبر)، فهي بتشوف نفس الأرقام — اللي مايتأكدش منه هنا
+  // إن الشاشة بتفتح من غير خطأ ولا صفحة بيضاء
+  await her.goto(base + '/#/money'); await sleep(700);
+  assert.ok((await text(her)).includes('المصروف الشهري'), 'شهري بتفتح ليها زي ما هي'); console.log('ok wife opens شهري, the household money screen');
   await nav(her, '#/needs'); answer = '118';
   await him.evaluate(() => {}); await her.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('لبن')).querySelector('[data-a=buy]').click()); await sleep(600);
   await click(her, '#addneed');
