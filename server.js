@@ -13,6 +13,7 @@ import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS,
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload } from './lib/notify.js';
+import { serverStatus } from './lib/monitor.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -605,6 +606,10 @@ route('GET', '/api/live', {}, async ({ user }) => {
   if (!LIVE_OFF && data.items.some((i) => i.stale)) liveRefresh().catch((e) => console.error('live refresh failed:', e.message));
   return data;
 });
+
+// السيرفر اللي البرنامج شغال عليه: قراءة بيكتبها mh-monitor.sh على الهوست كل ٣٠ ثانية،
+// والبرنامج بيقرا الملف بس. للمالك وحده: ده مش شأن حد تاني في البيت.
+route('GET', '/api/server', { owner: true }, async () => serverStatus());
 
 route('GET', '/api/adhkar', {}, ({ query }) => {
   const part = query.part === 'morning' || query.part === 'evening' ? query.part : adhkarPart();

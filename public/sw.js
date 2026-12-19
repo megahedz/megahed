@@ -19,6 +19,7 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/api/')) {
     // data: network first, last good answer when offline (read only). Never cache login state endpoints.
     if (url.pathname === '/api/status' || url.pathname === '/api/export' || url.pathname === '/api/push/key') return; // never cache login state, the backup file or the push key
+    if (url.pathname === '/api/server') return; // a reading of the server from an hour ago is worse than saying there is no connection
     e.respondWith(fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open('mh-data').then((d) => d.put(req, c)); } return r; })
       .catch(() => caches.open('mh-data').then((d) => d.match(req)).then((m) => m || new Response(JSON.stringify({ error: 'مفيش نت' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))));
     return;
