@@ -607,8 +607,8 @@ route('GET', '/api/live', {}, async ({ user }) => {
   return data;
 });
 
-// السيرفر اللي البرنامج شغال عليه: قراءة بيكتبها mh-monitor.sh على الهوست كل ٣٠ ثانية،
-// والبرنامج بيقرا الملف بس. للمالك وحده: ده مش شأن حد تاني في البيت.
+// السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
+// والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
 
 route('GET', '/api/adhkar', {}, ({ query }) => {

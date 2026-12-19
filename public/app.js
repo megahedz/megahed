@@ -814,8 +814,8 @@ async function prayerView() {
 }
 
 // ---------- السيرفر: أرقام اللابتوب اللي البرنامج نفسه شغال عليه ----------
-// كل حاجة هنا من قراءة واحدة بيكتبها mh-monitor.sh على السيرفر كل ٣٠ ثانية. الشاشة بتسأل عنها
-// كل ٢٠ ثانية وهي مفتوحة، ولو القراءة وقفت بتقول كده بدل ما تعرض رقم قديم كأنه دلوقتي.
+// كل حاجة هنا من رد واحد بيجي من الـ webhook بتاع بوت n8n على السيرفر. الشاشة بتسأل عنه
+// كل ٢٠ ثانية وهي مفتوحة، ولو الرد وقف أو جاله مشكلة بتقول كده بدل ما تعرض رقم قديم كأنه دلوقتي.
 const srvGB = (n) => nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10);
 // العد بالعربي: يوم/يومين/٣ أيام، مش «2 يوم»
 const arCount = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${nf.format(n)} ${few}` : `${nf.format(n)} ${many}`);
@@ -861,10 +861,11 @@ const srvBar = (pct, lvl) => `<div class="bar ${lvl}"><i style="width:${Math.max
 function srvHtml(d) {
   if (!d.ok) {
     return `<div class="warnbox">${esc(d.why)}</div>
-      <section class="card"><h2>التشغيل مرة واحدة</h2>
-        <div class="sub">الأمر ده بيثبّت اللي بيقرا الأرقام على السيرفر ويشغّله. مش بيوقف ولا يعيد تشغيل أي حاجة شغالة عندك.</div>
-        <pre class="cmd" dir="ltr">${esc(d.install)}</pre>
-        ${d.detail ? `<div class="sub" dir="ltr" style="text-align:start">${esc(d.detail)}</div>` : ''}
+      <section class="card"><h2>إزاي تظبطها</h2>
+        <div class="sub">الأرقام بتيجي من الـ webhook بتاع بوت n8n على السيرفر. الخطوات دي مرة واحدة:</div>
+        ${(d.steps || []).map((step, i) => `<div class="srvrow"><span class="step">${nf.format(i + 1)}</span><span class="n" style="white-space:normal;font-weight:500;font-size:13.5px;line-height:1.6">${esc(step.text)}
+          ${step.cmd ? `<pre class="cmd" dir="ltr" style="margin-top:8px">${esc(step.cmd)}</pre>` : ''}</span></div>`).join('')}
+        ${d.detail ? `<pre class="cmd" dir="ltr">${esc(d.detail)}</pre>` : ''}
       </section>`;
   }
   const h = d.host || {}, cpu = d.cpu || {}, mem = d.mem || null;
@@ -905,6 +906,8 @@ function srvHtml(d) {
       ${srvBar(k.pct, srvLevel(k.pct, 85, 93))}
       <div class="sub">${srvGB(k.used)} من ${srvGB(k.total)} جيجا · فاضل ${srvGB(k.avail)} جيجا</div>
     </div>`).join('') : '<div class="empty">مفيش ديسك اتقرا</div>'}
+    ${(d.missing || []).includes('/mnt/hdd') ? `<div class="sub" style="margin-top:10px;color:var(--gold)">الهارد الخارجي (/mnt/hdd) مش مربوط في n8n، فمساحته مش ظاهرة. ضيف السطر ده لخدمة n8n في <span dir="ltr" style="unicode-bidi:isolate">docker-compose</span>:</div>
+      <pre class="cmd" dir="ltr" style="margin-top:8px">- /mnt/hdd:/host/mnt/hdd:ro</pre>` : ''}
   </section>
   <section class="card"><h2>الحرارة</h2>
     ${temp == null ? '<div class="empty">مفيش حساس حرارة بيرد على السيرفر</div>' : `
@@ -920,7 +923,7 @@ function srvHtml(d) {
         <span class="s">${esc(srvBoxText(c))}</span></div>`).join('')}`
       : (d.docker_error ? '' : '<div class="empty">مفيش كونتينرات</div>')}
   </section>
-  <div class="sub" style="text-align:center;margin:6px 0 22px">بيتقرأ من السيرفر نفسه كل ٣٠ ثانية، والبرنامج بيقرا ملف القراءة بس.</div>`;
+  <div class="sub" style="text-align:center;margin:6px 0 22px">بيتقرأ من السيرفر عبر بوت n8n، والشاشة بتسأل كل ٢٠ ثانية وهي مفتوحة.</div>`;
 }
 
 async function serverView() {

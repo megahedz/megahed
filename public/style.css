@@ -641,3 +641,4 @@ html.pfull{overflow:hidden}
 .bar.bad>i{background:var(--red)}
 .cmd{background:var(--field);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin:10px 0 0;font-size:12.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .srvstate.bad{color:var(--red)}
+.step{flex:0 0 auto;width:22px;height:22px;border-radius:99px;background:var(--accent-soft);color:var(--accent-deep);font-size:12px;font-weight:800;display:grid;place-items:center;margin-top:2px}

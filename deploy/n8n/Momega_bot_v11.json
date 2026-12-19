@@ -1,0 +1,1638 @@
+{
+  "name": "Momega_bot_Full_Master_v11",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "e5a83ae5-080f-48a4-aa5a-7fa536451f7b",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        2432,
+        1296
+      ],
+      "webhookId": "003b7006-7017-56d8-bec7-3056cb818290",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "own",
+              "leftValue": "={{ $json.message?.from?.id ?? $json.callback_query?.from?.id }}",
+              "rightValue": 8622506998,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b962ac0d-de79-418e-8abd-6037dd1ebad0",
+      "name": "Owner Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2672,
+        1296
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is_cb",
+              "leftValue": "={{ Boolean($json.callback_query?.id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "66f68305-514d-4416-ad45-3239cdab49be",
+      "name": "Is Callback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2912,
+        976
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.callback_query.id }}",
+        "additionalFields": {}
+      },
+      "id": "34afbd94-f374-4dc2-b610-c1b3c560338b",
+      "name": "Answer Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3152,
+        976
+      ],
+      "webhookId": "2dada5c5-7231-49cc-af9e-b14ed98f7a97",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0",
+                    "leftValue": "={{ ($json.message?.text || $json.callback_query?.data || '').trim() }}",
+                    "rightValue": "^(/start|/help)",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "StartHelp"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ ($json.message?.text || '').replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]/g, '').trim() }}",
+                    "rightValue": "magnet:",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Magnet"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ ($json.message?.document?.file_name || '').trim() }}",
+                    "rightValue": ".torrent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "endsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "TorrentFile"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c3",
+                    "leftValue": "={{ ($json.message?.text || $json.callback_query?.data || '').trim() }}",
+                    "rightValue": "/download",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Downloads"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c_dl",
+                    "leftValue": "={{ ($json.message?.text || $json.callback_query?.data || '').replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]/g, '').trim() }}",
+                    "rightValue": "^(/dl(@\\w+)?(\\s|$)|https?://\\S+$)",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "DirectDownload"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c4",
+                    "leftValue": "={{ ($json.message?.text || $json.callback_query?.data || '').trim() }}",
+                    "rightValue": "^(/status|/ram|/containers|/disk|/portfolio|/restart|/rest|/sleep|/smart|/errors|/logs|/alerts|/check|رام|مساحة|راحة|فحص|اخطاء|أخطاء)",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ServerMonitor"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c5",
+                    "leftValue": "={{ ($json.message?.text || '').trim() }}",
+                    "rightValue": "^(/translate|/summarize)",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "AITools"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "895fb8c1-b1f5-458c-93b3-7ea1d976afe2",
+      "name": "Route Command",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2912,
+        1296
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has_txt",
+              "leftValue": "={{ Boolean($json.message && !$json.callback_query && ($json.message.text || '').trim().length > 0) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "705861ea-31f9-43f1-b2ea-e63bfc83d10b",
+      "name": "Has Text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3152,
+        1904
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "ℹ️ أرسل رابط تحميل مباشر أو فيديو، أو magnet / ملف .torrent، أو نصاً لسؤال Gemini، أو استخدم /help.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "1efea752-a47a-43a8-a154-465bf169e953",
+      "name": "Reply Unsupported",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3408,
+        2000
+      ],
+      "webhookId": "f9950469-d949-4bb3-ba8d-8274915f0944",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "👋 أهلاً بك يا محمد في مساعد سيرفر MegahedCloud (Momega Bot v10)!\n\n📋 الأوامر المتاحة:\n• /status — الرامات وSwap وحمل المعالج\n• /check — فحص شامل فوري لكل الخدمات والمساحة\n• /containers — حالة الخدمات والمنافذ وحاويات Docker\n• /disk — مساحة القرص والهارد الإضافي\n• /portfolio — اختبار البورتفوليو داخلياً وعاماً\n• /smart — قراءة صحة الهاردين (sda / sdb)\n• /errors — عرض آخر أخطاء n8n والنظام\n• /logs [خدمة] — آخر 20 سطراً من سجل حاوية أو system\n• /alerts — حالة المراقبة التلقائية\n• /dl [رابط] — تحميل رابط مباشر أو فيديو (أو أرسل الرابط وحده)\n• /downloads — حالة تحميلات qBittorrent والتحميلات المباشرة\n• /restart [خدمة] — إعادة تشغيل حاوية Docker\n• /rest [دقائق] — Suspend للجهاز (الافتراضي 60 دقيقة)\n• /rest light — إيقاف الخدمات الثقيلة ساعة (/rest wake للإيقاظ)\n• /translate [نص] — ترجمة فورية\n• /summarize [نص] — تلخيص نص\n• /help — عرض هذه القائمة\n\n🧲 أرسل رابط magnet أو ملف .torrent لـ qBittorrent، أو رابط http/https للتحميل المباشر على الهارد.",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🖥️ حالة الرامات",
+                    "additionalFields": {
+                      "callback_data": "/status"
+                    }
+                  },
+                  {
+                    "text": "🐳 الخدمات والحاويات",
+                    "additionalFields": {
+                      "callback_data": "/containers"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "💾 مساحة الهارد",
+                    "additionalFields": {
+                      "callback_data": "/disk"
+                    }
+                  },
+                  {
+                    "text": "🌐 البورتفوليو العام",
+                    "additionalFields": {
+                      "callback_data": "/portfolio"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "⬇️ التحميل المباشر",
+                    "additionalFields": {
+                      "callback_data": "/dl"
+                    }
+                  },
+                  {
+                    "text": "🩺 صحة الهاردات",
+                    "additionalFields": {
+                      "callback_data": "/smart"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🚨 آخر الأخطاء",
+                    "additionalFields": {
+                      "callback_data": "/errors"
+                    }
+                  },
+                  {
+                    "text": "✅ فحص شامل",
+                    "additionalFields": {
+                      "callback_data": "/check"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📥 كل التحميلات",
+                    "additionalFields": {
+                      "callback_data": "/downloads"
+                    }
+                  },
+                  {
+                    "text": "😴 ريّح السيرفر ساعة",
+                    "additionalFields": {
+                      "callback_data": "/rest"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "4f977e76-196d-4e65-badb-d79c04fb99f4",
+      "name": "Reply Start Menu",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3408,
+        736
+      ],
+      "webhookId": "8727c010-c020-4f46-b87e-27242fd7c341",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const envGet = (k, fb) => { try { return (typeof $env !== 'undefined' && $env[k]) ? $env[k] : fb; } catch (e) { return fb; } };\nconst QB = envGet('QB_URL', 'http://192.168.100.8:8080');\nconst QB_USER = envGet('QB_USER', 'PUT_QB_USERNAME');\nconst QB_PASS = envGet('QB_PASS', 'PUT_QB_PASSWORD');\nconst first = $input.first();\nif (QB_USER === 'PUT_QB_USERNAME' || QB_PASS === 'PUT_QB_PASSWORD') {\n  throw new Error('اضبط QB_USER و QB_PASS في متغيرات بيئة n8n أو داخل عقد qB Auth.');\n}\nconst res = await this.helpers.httpRequest({\n  method: 'POST',\n  url: QB + '/api/v2/auth/login',\n  headers: { Referer: QB, Origin: QB, 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'username=' + encodeURIComponent(QB_USER) + '&password=' + encodeURIComponent(QB_PASS),\n  returnFullResponse: true,\n  ignoreHttpStatusErrors: true,\n  json: false,\n  timeout: 10000,\n});\nconst setCookie = [].concat(res.headers['set-cookie'] || res.headers['Set-Cookie'] || []);\nconst sid = setCookie.map(c => c.split(';')[0]).find(c => /^(SID|QBT_SID[^=]*)=/.test(c));\nif (res.statusCode !== 200 || !sid) {\n  throw new Error('فشل تسجيل الدخول إلى qBittorrent (كود ' + res.statusCode + ').');\n}\nreturn [{ json: { cookie: sid, qbUrl: QB }, binary: first.binary }];\n"
+      },
+      "id": "28bc2d5f-808a-4100-b88e-00875b340cb6",
+      "name": "qB Auth Magnet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3408,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.qbUrl }}/api/v2/torrents/add",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookie }}"
+            },
+            {
+              "name": "Referer",
+              "value": "={{ $json.qbUrl }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "urls",
+              "value": "={{ ($('Telegram Trigger').first().json.message?.text || '').replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]/g, '').trim() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fe73af87-cf4e-4e4c-b6a0-61b43c7bda4c",
+      "name": "Add Magnet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3648,
+        912
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "={{ $json.error ? '❌ فشل الإرسال إلى qBittorrent: ' + String($json.error.message || $json.error).slice(0, 220).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : (String($json.data ?? '').includes('Ok') ? '⏳ تم إضافة رابط الماجنت إلى qBittorrent وجاري التحميل.' : '⚠️ qBittorrent لم يقبل الرابط (الرد: ' + String($json.data ?? 'فارغ').slice(0, 120).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + ').') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "65a56219-a89f-436d-82ed-768827151933",
+      "name": "Reply Magnet",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3888,
+        912
+      ],
+      "webhookId": "b8d1728e-3c37-49f3-9b3f-41596b048b96",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.document.file_id }}",
+        "additionalFields": {}
+      },
+      "id": "5f5b0b89-8de0-489e-8134-ac130175d5ef",
+      "name": "Get Torrent File",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3408,
+        1072
+      ],
+      "webhookId": "6feb475a-e9da-4615-b2d3-e994ef640ae2",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const envGet = (k, fb) => { try { return (typeof $env !== 'undefined' && $env[k]) ? $env[k] : fb; } catch (e) { return fb; } };\nconst QB = envGet('QB_URL', 'http://192.168.100.8:8080');\nconst QB_USER = envGet('QB_USER', 'PUT_QB_USERNAME');\nconst QB_PASS = envGet('QB_PASS', 'PUT_QB_PASSWORD');\nconst first = $input.first();\nif (QB_USER === 'PUT_QB_USERNAME' || QB_PASS === 'PUT_QB_PASSWORD') {\n  throw new Error('اضبط QB_USER و QB_PASS في متغيرات بيئة n8n أو داخل عقد qB Auth.');\n}\nconst res = await this.helpers.httpRequest({\n  method: 'POST',\n  url: QB + '/api/v2/auth/login',\n  headers: { Referer: QB, Origin: QB, 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'username=' + encodeURIComponent(QB_USER) + '&password=' + encodeURIComponent(QB_PASS),\n  returnFullResponse: true,\n  ignoreHttpStatusErrors: true,\n  json: false,\n  timeout: 10000,\n});\nconst setCookie = [].concat(res.headers['set-cookie'] || res.headers['Set-Cookie'] || []);\nconst sid = setCookie.map(c => c.split(';')[0]).find(c => /^(SID|QBT_SID[^=]*)=/.test(c));\nif (res.statusCode !== 200 || !sid) {\n  throw new Error('فشل تسجيل الدخول إلى qBittorrent (كود ' + res.statusCode + ').');\n}\nreturn [{ json: { cookie: sid, qbUrl: QB }, binary: first.binary }];\n"
+      },
+      "id": "6793c544-027c-4fff-bc20-f7c5a13a4a8a",
+      "name": "qB Auth File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3648,
+        1072
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.qbUrl }}/api/v2/torrents/add",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookie }}"
+            },
+            {
+              "name": "Referer",
+              "value": "={{ $json.qbUrl }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "torrents",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e948e7e8-3e37-4ac3-980c-cc2ad6addec4",
+      "name": "Upload Torrent File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3888,
+        1072
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "={{ $json.error ? '❌ فشل رفع ملف التورنت إلى qBittorrent: ' + String($json.error.message || $json.error).slice(0, 220).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : (String($json.data ?? '').includes('Ok') ? '📄 تم رفع ملف التورنت ' + ($('Telegram Trigger').first().json.message.document.file_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + ' وجاري التحميل.' : '⚠️ qBittorrent لم يقبل الملف (الرد: ' + String($json.data ?? 'فارغ').slice(0, 120).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + ').') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "1b237000-4a8e-48cb-814b-1e5a5a033754",
+      "name": "Reply Torrent File",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4128,
+        1072
+      ],
+      "webhookId": "930e0dc8-34ed-4e5b-afaa-65ca1bf5bf98",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const envGet = (k, fb) => { try { return (typeof $env !== 'undefined' && $env[k]) ? $env[k] : fb; } catch (e) { return fb; } };\nconst QB = envGet('QB_URL', 'http://192.168.100.8:8080');\nconst QB_USER = envGet('QB_USER', 'PUT_QB_USERNAME');\nconst QB_PASS = envGet('QB_PASS', 'PUT_QB_PASSWORD');\nconst first = $input.first();\nif (QB_USER === 'PUT_QB_USERNAME' || QB_PASS === 'PUT_QB_PASSWORD') {\n  throw new Error('اضبط QB_USER و QB_PASS في متغيرات بيئة n8n أو داخل عقد qB Auth.');\n}\nconst res = await this.helpers.httpRequest({\n  method: 'POST',\n  url: QB + '/api/v2/auth/login',\n  headers: { Referer: QB, Origin: QB, 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'username=' + encodeURIComponent(QB_USER) + '&password=' + encodeURIComponent(QB_PASS),\n  returnFullResponse: true,\n  ignoreHttpStatusErrors: true,\n  json: false,\n  timeout: 10000,\n});\nconst setCookie = [].concat(res.headers['set-cookie'] || res.headers['Set-Cookie'] || []);\nconst sid = setCookie.map(c => c.split(';')[0]).find(c => /^(SID|QBT_SID[^=]*)=/.test(c));\nif (res.statusCode !== 200 || !sid) {\n  throw new Error('فشل تسجيل الدخول إلى qBittorrent (كود ' + res.statusCode + ').');\n}\nreturn [{ json: { cookie: sid, qbUrl: QB }, binary: first.binary }];\n"
+      },
+      "id": "e8535a53-1ee6-4611-98cb-c6b8561ad329",
+      "name": "qB Auth List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3408,
+        1232
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.qbUrl }}/api/v2/torrents/info",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookie }}"
+            },
+            {
+              "name": "Referer",
+              "value": "={{ $json.qbUrl }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b18bea3a-ef5b-41bf-bcb0-5f03297251bb",
+      "name": "Fetch Torrents",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3648,
+        1232
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst items = $input.all().map(i => i.json);\nconst torrents = Array.isArray(items[0]) ? items[0] : items;\nconst lines = [];\nif (!torrents || torrents.length === 0 || !torrents[0].name) {\n  lines.push('🧲 <b>qBittorrent:</b> لا توجد تحميلات تورنت حالياً.');\n} else {\n  const formatSpeed = (bps) => {\n    if (!bps || bps <= 0) return '0 KB/s';\n    if (bps >= 1048576) return (bps / 1048576).toFixed(2) + ' MB/s';\n    return (bps / 1024).toFixed(0) + ' KB/s';\n  };\n  lines.push('🧲 <b>التحميلات في qBittorrent:</b>');\n  torrents.slice(0, 12).forEach((t, idx) => {\n    const pct = ((t.progress || 0) * 100).toFixed(1);\n    lines.push(`${idx + 1}. ${esc(t.name)}\\n   الحالة: ${esc(t.state)} | ${pct}% | السرعة: ${formatSpeed(t.dlspeed)}`);\n  });\n}\ntry {\n  const st = '/home/node/.n8n/dl-status.txt';\n  if (fs.existsSync(st)) {\n    const txt = fs.readFileSync(st, 'utf8').trim();\n    if (txt) lines.push('', '⬇️ <b>آخر التحميلات المباشرة:</b>', '<pre>' + esc(txt.slice(-1200)) + '</pre>');\n  }\n} catch (e) {}\nreturn [{ json: { report: lines.join('\\n').slice(0, 3900) } }];\n"
+      },
+      "id": "861eab47-9b3a-49a3-a4f6-5c4d0c9103eb",
+      "name": "Format Torrents",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3888,
+        1232
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "={{ $json.report }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "1044105f-71ff-44fa-84d8-a56650bfc032",
+      "name": "Send Torrents Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4128,
+        1232
+      ],
+      "webhookId": "78e434d6-ef8c-4710-9724-68eebd609f05",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst fs = require('fs');\nconst N8N_DIR = '/home/node/.n8n';\nconst TMP_DIR = `${N8N_DIR}/dl-tmp`;\nconst QUEUE_DIR = `${N8N_DIR}/dl-queue`;\nconst STATUS_FILE = `${N8N_DIR}/dl-status.txt`;\n\nconst item = $input.first().json;\nconst chatId = item.message?.chat?.id ?? item.callback_query?.message?.chat?.id ?? 8622506998;\nconst raw = (item.message?.text || item.callback_query?.data || '')\n  .replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]/g, '')\n  .trim();\nconst isCmd = /^\\/dl(\\s|$|@)/i.test(raw);\nconst target = isCmd ? raw.replace(/^\\/dl(@\\w+)?\\s*/i, '').trim() : raw;\n\nif (!target) {\n  let status = 'لا توجد تحميلات مباشرة مسجلة بعد.';\n  try {\n    if (fs.existsSync(STATUS_FILE)) {\n      const t = fs.readFileSync(STATUS_FILE, 'utf8').trim();\n      if (t) status = t;\n    }\n  } catch (e) {}\n  return [{\n    json: {\n      report: [\n        '⬇️ <b>التحميلات المباشرة (HTTP / HTTPS / فيديو)</b>', '',\n        'أرسل أي رابط ملف مباشر أو رابط فيديو وحده في رسالة، أو استخدم:',\n        '<code>/dl https://example.com/file.zip</code>', '',\n        '<b>آخر الحالة:</b>',\n        '<pre>' + esc(status.slice(-2000)) + '</pre>',\n      ].join('\\n'),\n    },\n  }];\n}\n\nif (/^magnet:/i.test(target)) {\n  return [{ json: { report: '🧲 ده رابط تورنت؛ ابعته مباشرة بدون <code>/dl</code> وهيضاف تلقائياً في qBittorrent.' } }];\n}\n\nconst match = target.match(/^(https?):\\/\\/(\\[[0-9a-fA-F:]+\\]|[^\\/\\s:?#@\\\\]+)(?::\\d{1,5})?(?:[\\/?#].*)?$/i);\nif (!match) {\n  return [{\n    json: {\n      report: '⚠️ الرابط غير صالح. تأكد أنه يبدأ بـ <code>http://</code> أو <code>https://</code> بدون مسافات.\\nالمرسل: <code>' + esc(target.slice(0, 120)) + '</code>',\n    },\n  }];\n}\n\nconst host = match[2].toLowerCase().replace(/^\\[|\\]$/g, '');\nconst isPrivate =\n  host === 'localhost' ||\n  host.endsWith('.local') ||\n  host === '::1' ||\n  /^fe80:/i.test(host) ||\n  /^f[cd][0-9a-f]{2}:/i.test(host) ||\n  /^127\\./.test(host) ||\n  /^0\\./.test(host) ||\n  /^10\\./.test(host) ||\n  /^192\\.168\\./.test(host) ||\n  /^169\\.254\\./.test(host) ||\n  /^172\\.(1[6-9]|2\\d|3[01])\\./.test(host);\nif (isPrivate) {\n  return [{ json: { report: '⛔ غير مسموح بتحميل روابط داخلية/محلية من السيرفر.' } }];\n}\n\nconst cleanUrl = target.replace(/[\\r\\n]/g, '');\ntry {\n  fs.mkdirSync(TMP_DIR, { recursive: true });\n  fs.mkdirSync(QUEUE_DIR, { recursive: true });\n  const id = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;\n  const tmpFile = `${TMP_DIR}/${id}.tmp`;\n  const jobFile = `${QUEUE_DIR}/${id}.job`;\n  fs.writeFileSync(tmpFile, `${chatId}\\n${cleanUrl}\\n`, 'utf8');\n  fs.renameSync(tmpFile, jobFile);\n  return [{\n    json: {\n      report: [\n        '📥 <b>تم إضافة الرابط لقائمة التحميل المباشر</b>', '',\n        `<code>${esc(cleanUrl.slice(0, 300))}</code>`,\n        '• سيبدأ التحميل تلقائياً خلال ثوانٍ ويصلك إشعار عند البداية والانتهاء.',\n        '• لمعرفة الحالة لاحقاً أرسل <code>/dl</code>',\n      ].join('\\n'),\n    },\n  }];\n} catch (e) {\n  return [{ json: { report: '⚠️ تعذر حفظ طلب التحميل في مجلد n8n: ' + esc(e.message) } }];\n}\n"
+      },
+      "id": "79283798-f109-4475-906f-2d17f1701144",
+      "name": "Queue Direct Download",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3408,
+        1376
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "={{ $json.report }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "6a82bfa4-52d8-45b4-baeb-7a99f27c12ff",
+      "name": "Reply Direct Download",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3648,
+        1376
+      ],
+      "webhookId": "5591c599-24c8-4bba-ae03-b296a9f78360",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst fs = require('fs');\nconst os = require('os');\n\nconst OWNER_ID = 8622506998;\nconst HOST = '192.168.100.8';\nconst DOCKER = 'http://docker-proxy:2375';\nconst N8N_DIR = '/home/node/.n8n';\n\nconst store = $getWorkflowStaticData('global');\nstore.errors = Array.isArray(store.errors) ? store.errors : [];\nconst pushErr = (src, msg) => {\n  store.errors.unshift({ time: new Date().toISOString().slice(0, 19).replace('T', ' '), src, msg: String(msg).slice(0, 200) });\n  store.errors = store.errors.slice(0, 20);\n};\n\nconst item = $input.first().json;\nconst senderId = item.message?.from?.id ?? item.callback_query?.from?.id;\nconst rawText = (item.message?.text || item.callback_query?.data || '').trim();\nconst parts = rawText.split(/\\s+/);\nconst cmd = parts[0].split('@')[0].toLowerCase();\nconst arg = (parts[1] || '').toLowerCase();\nconst out = (report, extra = {}) => [{ json: { report: String(report).slice(0, 3900), ...extra } }];\nconst denied = () => out('⛔ غير مصرح لك بتنفيذ أوامر الإدارة.');\nconst readSafe = (p, fallback) => {\n  try {\n    if (fs.existsSync(p)) {\n      const t = fs.readFileSync(p, 'utf8').trim();\n      return t || fallback;\n    }\n  } catch (e) {}\n  return fallback;\n};\n\nconst docker = async (method, path, isJson = true) => {\n  const r = await this.helpers.httpRequest({\n    method, url: DOCKER + path, json: isJson,\n    returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 15000,\n  });\n  return { status: r.statusCode, body: r.body };\n};\nconst cname = (c) => (c.Names?.[0] || '').replace(/^\\//, '');\nconst listContainers = async () => {\n  const r = await docker('GET', '/containers/json?all=true');\n  if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('docker-proxy رد بكود ' + r.status);\n  return r.body;\n};\nconst getMemStats = () => {\n  const memRaw = fs.readFileSync('/proc/meminfo', 'utf8');\n  const getVal = (key) => {\n    const m = memRaw.match(new RegExp('^' + key + ':\\\\s+(\\\\d+)', 'm'));\n    return m ? Number(m[1]) / 1048576 : 0;\n  };\n  const total = getVal('MemTotal');\n  const avail = getVal('MemAvailable');\n  const swapTotal = getVal('SwapTotal');\n  const swapFree = getVal('SwapFree');\n  return { total, avail, used: total - avail, swapTotal, swapUsed: swapTotal - swapFree };\n};\nconst getDisk = (p) => {\n  try {\n    const s = fs.statfsSync(p);\n    const total = (s.blocks * s.bsize) / 1073741824;\n    const free = (s.bavail * s.bsize) / 1073741824;\n    const pct = total > 0 ? (((total - free) / total) * 100).toFixed(1) : '0';\n    return `${free.toFixed(2)} GB متبقية من ${total.toFixed(2)} GB (${pct}%)`;\n  } catch (e) { return null; }\n};\nconst checkUrl = async (url, timeout = 3000, insecure = false) => {\n  const start = Date.now();\n  try {\n    const r = await this.helpers.httpRequest({\n      method: 'GET', url, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout, json: false,\n      skipSslCertificateValidation: insecure,\n    });\n    const ms = Date.now() - start;\n    return r.statusCode < 500 ? `🟢 يعمل (${ms}ms)` : `🟡 كود ${r.statusCode}`;\n  } catch (e) {\n    return /timeout|ETIMEDOUT/i.test(String(e.message)) ? '🔴 انتهت المهلة' : '🔴 غير متاح';\n  }\n};\nconst buildDiskLines = () => {\n  const lines = [`• قرص النظام (/): ${getDisk('/')}`];\n  let sawHdd = false;\n  ['/host/mnt', '/mnt', '/media/megahed'].forEach(base => {\n    try {\n      if (fs.existsSync(base)) {\n        fs.readdirSync(base).forEach(d => {\n          if (d === 'hdd') sawHdd = true;\n          const info = getDisk(`${base}/${d}`);\n          if (info) lines.push(`• ${esc(base + '/' + d)}: ${info}`);\n        });\n      }\n    } catch (e) {}\n  });\n  if (!sawHdd) lines.push('ℹ️ لإظهار /mnt/hdd هنا، اربطه داخل حاوية n8n كـ volume: /mnt/hdd:/host/mnt/hdd:ro');\n  return lines;\n};\n\n// 1) /rest و /sleep\nif (cmd === '/rest' || cmd === '/sleep' || cmd === 'راحة') {\n  if (senderId !== OWNER_ID) return denied();\n  const light = arg === 'light' || arg === 'wake' || arg === 'up';\n  if (!light) {\n    let mins = parseInt(arg, 10);\n    if (!Number.isFinite(mins)) mins = 60;\n    mins = Math.min(240, Math.max(5, mins));\n    return out([\n      `😴 <b>السيرفر هيدخل وضع Suspend لمدة ${mins} دقيقة</b>`, '',\n      '• المراوح هتقف والشبكة هتنقطع (Nextcloud وTailscale والبوت).',\n      `• هيصحى تلقائياً بعد ${mins} دقيقة (أو بزر الباور).`,\n      '💡 للإيقاف الخفيف للخدمات فقط: /rest light',\n    ].join('\\n'), { suspendMinutes: mins, autoWake: false });\n  }\n  const heavy = ['qbittorrent', 'homepage'];\n  try {\n    const targets = (await listContainers()).filter(c => heavy.some(s => cname(c).toLowerCase().includes(s)));\n    if (arg === 'wake' || arg === 'up') {\n      const started = [];\n      for (const c of targets) {\n        if (c.State !== 'running') {\n          const r = await docker('POST', `/containers/${c.Id}/start`);\n          if (r.status === 204 || r.status === 304) started.push(cname(c));\n        }\n      }\n      return out(`☀️ تم إيقاظ الخدمات: ${started.length ? esc(started.join(', ')) : 'كلها تعمل بالفعل'}`, { autoWake: false });\n    }\n    const before = getMemStats();\n    const stopped = [];\n    const failed = [];\n    for (const c of targets) {\n      if (c.State === 'running') {\n        const r = await docker('POST', `/containers/${c.Id}/stop?t=10`);\n        (r.status === 204 || r.status === 304 ? stopped : failed).push(cname(c));\n      }\n    }\n    const after = getMemStats();\n    const lines = [\n      '😴 <b>السيرفر دخل وضع الراحة الخفيف لمدة ساعة</b>', '',\n      `• إيقاف Docker: ${stopped.length ? esc(stopped.join(', ')) : 'لا يوجد (متوقفة بالفعل)'}`,\n    ];\n    if (failed.length) lines.push(`• ⚠️ تعذر إيقاف: ${esc(failed.join(', '))}`);\n    lines.push(`• الرامات المتاحة الآن: ${after.avail.toFixed(2)} GB (كانت ${before.avail.toFixed(2)} GB)`);\n    lines.push('💡 للإيقاظ قبل الساعة: /rest wake');\n    return out(lines.join('\\n'), { autoWake: stopped.length > 0, targetIds: targets.map(c => c.Id) });\n  } catch (e) {\n    pushErr('/rest', e.message);\n    return out('⚠️ تعذر تفعيل وضع الراحة: ' + esc(e.message), { autoWake: false });\n  }\n}\n\n// 2) /restart\nif (cmd === '/restart') {\n  if (senderId !== OWNER_ID) return denied();\n  const allowed = ['qbittorrent', 'adguard', 'adguardhome', 'homepage', 'portfolio', 'vaultwarden', 'dockge', 'megaheds-home'];\n  if (!arg || !allowed.includes(arg)) {\n    return out('ℹ️ حدد الخدمة:\\n' + allowed.map(s => `/restart ${s}`).join('\\n'));\n  }\n  try {\n    const target = (await listContainers()).find(c => cname(c).toLowerCase().includes(arg));\n    if (!target) return out(`⚠️ لم يتم العثور على حاوية باسم ${esc(arg)}.`);\n    const r = await docker('POST', `/containers/${target.Id}/restart?t=10`);\n    return r.status === 204\n      ? out(`🔄 تم إعادة تشغيل حاوية <b>${esc(cname(target))}</b> بنجاح.`)\n      : out(`⚠️ فشل إعادة التشغيل (كود ${r.status}).`);\n  } catch (e) {\n    pushErr('/restart', e.message);\n    return out(`⚠️ خطأ أثناء إعادة تشغيل ${esc(arg)}: ${esc(e.message)}`);\n  }\n}\n\n// 3) /smart\nif (cmd === '/smart') {\n  if (senderId !== OWNER_ID) return denied();\n  const raw = readSafe(`${N8N_DIR}/smart-status.txt`, '');\n  if (!raw) return out('ℹ️ لا يوجد تقرير SMART بعد. ثبّت سكريبت المراقبة momega-monitor.sh على السيرفر ليحدّث هذا التقرير تلقائياً.');\n  return out('🩺 <b>تقرير صحة الهاردات (SMART):</b>\\n\\n<pre>' + esc(raw.slice(0, 3500)) + '</pre>');\n}\n\n// 4) /errors\nif (cmd === '/errors' || cmd === 'اخطاء' || cmd === 'أخطاء') {\n  if (senderId !== OWNER_ID) return denied();\n  const lines = ['🚨 <b>آخر الأخطاء والتنبيهات:</b>', ''];\n  if (store.errors.length) {\n    lines.push('<b>أخطاء n8n / المراقبة:</b>');\n    store.errors.slice(0, 8).forEach(e => lines.push(`• [${esc(e.time)}] <b>${esc(e.src)}:</b> ${esc(e.msg)}`));\n  } else {\n    lines.push('• لا توجد أخطاء مسجلة داخل n8n حالياً ✅');\n  }\n  const hostErr = readSafe(`${N8N_DIR}/host-errors.txt`, '');\n  if (hostErr) {\n    lines.push('', '<b>أخطاء النظام (Ubuntu):</b>', '<pre>' + esc(hostErr.slice(0, 1500)) + '</pre>');\n  }\n  return out(lines.join('\\n'));\n}\n\n// 5) /logs [service]\nif (cmd === '/logs') {\n  if (senderId !== OWNER_ID) return denied();\n  if (!arg) return out('ℹ️ اكتب اسم الخدمة، مثال:\\n/logs qbittorrent\\n/logs adguardhome\\n/logs system');\n  if (arg === 'system' || arg === 'host') {\n    const t = readSafe(`${N8N_DIR}/host-errors.txt`, 'لا توجد أخطاء/سجلات نظام محفوظة حالياً.');\n    return out(`📜 <b>سجلات النظام:</b>\\n<pre>${esc(t.slice(-3300))}</pre>`);\n  }\n  try {\n    const target = (await listContainers()).find(c => cname(c).toLowerCase().includes(arg));\n    if (!target) return out(`⚠️ لم يتم العثور على حاوية باسم ${esc(arg)}.`);\n    const r = await docker('GET', `/containers/${target.Id}/logs?stdout=1&stderr=1&tail=20&timestamps=0`, false);\n    if (r.status !== 200) return out(`⚠️ تعذر جلب السجلات (كود ${r.status}). تأكد من تفعيل LOGS=1 في حاوية docker-proxy.`);\n    const clean = String(r.body || '').replace(/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]/g, '').trim();\n    return out(`📜 <b>آخر سجلات ${esc(cname(target))}:</b>\\n<pre>${esc(clean.slice(-3300) || '(فارغ)')}</pre>`);\n  } catch (e) {\n    return out('⚠️ خطأ في قراءة السجلات: ' + esc(e.message));\n  }\n}\n\n// 6) /alerts\nif (cmd === '/alerts') {\n  const downKeys = Object.keys(store.down || {});\n  const lines = [\n    '🔔 <b>حالة المراقبة التلقائية:</b>', '',\n    `• آخر فحص: ${esc(store.lastCheck ? store.lastCheck.slice(0, 19).replace('T', ' ') : 'لم يعمل بعد')}`,\n    `• المشاكل النشطة حالياً: ${downKeys.length ? esc(downKeys.join('، ')) : 'لا يوجد ✅'}`,\n    `• عدد الأخطاء المحفوظة: ${store.errors.length}`,\n  ];\n  return out(lines.join('\\n'));\n}\n\n// 7) /disk\nif (cmd === '/disk' || cmd === 'مساحة') {\n  return out(['💾 <b>مساحة التخزين على السيرفر:</b>', '', ...buildDiskLines()].join('\\n'));\n}\n\n// 8) /containers\nif (cmd === '/containers') {\n  const [nc, qb, pf, ag, dg, vw] = await Promise.all([\n    checkUrl(`http://${HOST}:80`), checkUrl(`http://${HOST}:8080`), checkUrl(`http://${HOST}:8085`),\n    checkUrl(`http://${HOST}:8083`), checkUrl(`http://${HOST}:5001`),\n    checkUrl(`https://${HOST}:8444`, 3500, true),\n  ]);\n  const lines = [\n    '🐳 <b>حالة الخدمات والمنافذ:</b>', '',\n    `• Nextcloud (80): ${nc}`, `• qBittorrent (8080): ${qb}`, `• Portfolio (8085): ${pf}`,\n    `• AdGuard Home (8083): ${ag}`, `• Dockge (5001): ${dg}`,\n    `• Vaultwarden (8444): ${vw}`,\n  ];\n  try {\n    const cs = await listContainers();\n    lines.push('', '<b>حاويات Docker:</b>');\n    cs.forEach(c => {\n      const icon = c.State === 'running' ? (/unhealthy/i.test(c.Status) ? '🟡' : '🟢') : (/Exited \\(0\\)/.test(c.Status) ? '⚪' : '🔴');\n      lines.push(`${icon} ${esc(cname(c))}: ${esc(c.Status)}`);\n    });\n  } catch (e) {\n    lines.push('', `⚠️ تعذر قراءة حاويات Docker: ${esc(e.message)}`);\n  }\n  return out(lines.join('\\n'));\n}\n\n// 9) /portfolio\nif (cmd === '/portfolio') {\n  const [local, pub] = await Promise.all([\n    checkUrl(`http://${HOST}:8085`, 2500),\n    checkUrl('https://megahed.tail6c6fc1.ts.net/', 4500),\n  ]);\n  return out([\n    '🌐 <b>اختبار موقع البورتفوليو:</b>', '',\n    `• الداخلي (8085): ${local}`,\n    `• العام (Tailscale Funnel): ${pub}`,\n    '🔗 https://megahed.tail6c6fc1.ts.net/',\n  ].join('\\n'));\n}\n\n// 10) /check (فحص شامل فوري)\nif (cmd === '/check' || cmd === 'فحص') {\n  const m = getMemStats();\n  const [nc, qb, ag, vw, pub] = await Promise.all([\n    checkUrl(`http://${HOST}:80`), checkUrl(`http://${HOST}:8080`),\n    checkUrl(`http://${HOST}:8083`), checkUrl(`https://${HOST}:8444`, 3500, true),\n    checkUrl('https://megahed.tail6c6fc1.ts.net/', 4500),\n  ]);\n  let badContainers = [];\n  try {\n    badContainers = (await listContainers())\n      .filter(c => c.State === 'restarting' || c.State === 'dead' || /unhealthy/i.test(c.Status) || (c.State === 'exited' && !/Exited \\(0\\)/.test(c.Status)))\n      .map(c => `${cname(c)} (${c.Status})`);\n  } catch (e) {}\n  return out([\n    '✅ <b>الفحص الشامل للسيرفر:</b>', '',\n    `🧠 الرامات المتاحة: ${m.avail.toFixed(2)} / ${m.total.toFixed(2)} GB | Load: ${os.loadavg()[0].toFixed(2)}`,\n    `⏱️ التشغيل المتواصل: ${(os.uptime() / 3600).toFixed(1)} ساعة`,\n    ...buildDiskLines(), '',\n    `• Nextcloud: ${nc} | qBittorrent: ${qb}`,\n    `• AdGuard: ${ag} | Vaultwarden: ${vw}`,\n    `• البورتفوليو العام: ${pub}`,\n    `• حاويات بها مشكلة: ${badContainers.length ? esc(badContainers.join('، ')) : 'لا يوجد ✅'}`,\n    `• أخطاء محفوظة: ${store.errors.length}`,\n  ].join('\\n'));\n}\n\n// 11) الافتراضي /status و /ram\nconst m = getMemStats();\nconst downCount = Object.keys(store.down || {}).length;\nreturn out([\n  '🖥️ <b>حالة سيرفر MegahedCloud:</b>', '',\n  `🧠 الرامات المتاحة: ${m.avail.toFixed(2)} GB من ${m.total.toFixed(2)} GB (المستخدم: ${m.used.toFixed(2)} GB)`,\n  `🗜️ ZRAM / Swap: ${m.swapUsed.toFixed(2)} GB من ${m.swapTotal.toFixed(2)} GB`,\n  `⚙️ حمل المعالج (Load): ${os.loadavg()[0].toFixed(2)}`,\n  `⏱️ التشغيل المتواصل: ${(os.uptime() / 3600).toFixed(1)} ساعة`,\n  `🔔 التنبيهات النشطة الآن: ${downCount ? downCount + ' مشكلة (/alerts)' : 'لا يوجد ✅'}`,\n].join('\\n'));\n"
+      },
+      "id": "c4a4c0c9-9bfc-4356-a538-6431602527ed",
+      "name": "Server Commands",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3408,
+        1552
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "={{ $json.report }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "f0941912-4230-47d2-9c9f-6913dd74f6b6",
+      "name": "Send Server Status",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3648,
+        1552
+      ],
+      "webhookId": "ba11d537-708f-486f-a397-bfe5cef86a38",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst mins = $('Server Commands').first().json.suspendMinutes;\nif (!mins) return [];\nfs.writeFileSync('/home/node/.n8n/rest-request', String(parseInt(mins, 10)) + '\\n');\nreturn [{ json: { requested: mins } }];\n"
+      },
+      "id": "c79279ad-f962-4690-9b57-cfbc774dec2a",
+      "name": "Request Suspend",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3888,
+        1680
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "aw",
+              "leftValue": "={{ $('Server Commands').first().json.autoWake === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4b6a5f7d-013c-4c45-b29a-c916640636a1",
+      "name": "Needs Auto-Wake",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3888,
+        1552
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "hours"
+      },
+      "id": "ad666762-1a80-4774-a40c-c1c262a3041d",
+      "name": "Wait One Hour",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4128,
+        1552
+      ],
+      "webhookId": "33b586e0-55f9-54b7-9002-b8b3e9f06590"
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst DOCKER = 'http://docker-proxy:2375';\nconst ids = $('Server Commands').first().json.targetIds || [];\nconst started = [];\nconst failed = [];\nfor (const id of ids) {\n  try {\n    const r = await this.helpers.httpRequest({\n      method: 'POST', url: `${DOCKER}/containers/${id}/start`,\n      returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 20000,\n    });\n    if (r.statusCode === 204 || r.statusCode === 304) started.push(id.slice(0, 12)); else failed.push(id.slice(0, 12));\n  } catch (e) { failed.push(id.slice(0, 12)); }\n}\nconst lines = ['☀️ <b>انتهت ساعة الراحة</b> وتم تشغيل الخدمات تلقائياً.', `• حاويات Docker العاملة: ${started.length}`];\nif (failed.length) lines.push(`• ⚠️ تعذر تشغيل: ${esc(failed.join(', '))}`);\nreturn [{ json: { report: lines.join('\\n') } }];\n"
+      },
+      "id": "cf1dd7a3-805a-4ce9-91b0-4de512ff0778",
+      "name": "Wake Services",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4368,
+        1552
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "={{ $json.report }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "c7eaefca-2bed-4791-9ef3-c763f88e84e4",
+      "name": "Send Wake Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4608,
+        1552
+      ],
+      "webhookId": "f0a0fd51-6a2a-4257-90bd-2d96a586b1cf",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = ($input.first().json.message?.text || '').trim();\nconst isTranslate = /^\\/translate/i.test(raw);\nconst content = raw.replace(/^\\/(translate|summarize)(@\\w+)?\\s*/i, '').trim();\nif (!content) {\n  const report = isTranslate\n    ? 'ℹ️ اكتب النص بعد الأمر مباشرة، مثال:\\n/translate Good morning, how is the server running?'\n    : 'ℹ️ الصق النص الطويل بعد الأمر مباشرة، مثال:\\n/summarize [النص هنا]';\n  return [{ json: { needsAI: false, report } }];\n}\nconst prompt = isTranslate\n  ? `ترجم النص التالي بدقة واحترافية (إذا كان بالعربية ترجمه إلى الإنجليزية، وإذا كان بالإنجليزية ترجمه إلى العربية) وأعطني الترجمة مباشرة دون مقدمات:\\n\\n${content}`\n  : `لخّص النص التالي باللغة العربية في نقاط واضحة ومختصرة تركز على أهم المعلومات:\\n\\n${content}`;\nreturn [{ json: { needsAI: true, prompt } }];\n"
+      },
+      "id": "19900be8-51dc-45a7-8193-b7737da5bd41",
+      "name": "Prepare AI Tool Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3152,
+        1744
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "need_ai",
+              "leftValue": "={{ $json.needsAI === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8fcdfb35-75e2-47e4-abfd-12e34ce4de6d",
+      "name": "AI Needs Call?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3408,
+        1744
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.prompt || $json.message?.text || '' }] }] }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "478e1f33-4ff8-4584-8766-0944ef2e95a1",
+      "name": "Ask Gemini AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3648,
+        1840
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "3G3MGXdYxg2XWZKf",
+          "name": "Gemeni"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst j = $input.first().json;\nlet text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();\nif (!text) {\n  const err = String(j.error?.message ?? j.error ?? '').slice(0, 220);\n  const store = $getWorkflowStaticData('global');\n  store.errors = Array.isArray(store.errors) ? store.errors : [];\n  store.errors.unshift({ time: new Date().toISOString().slice(0, 19).replace('T', ' '), src: 'Gemini AI', msg: err || 'رد فارغ' });\n  store.errors = store.errors.slice(0, 20);\n  text = err ? 'تعذر الحصول على رد من Gemini: ' + err : 'لم أتمكن من الحصول على رد من Gemini.';\n}\nreturn [{ json: { report: esc(text.slice(0, 3500)) } }];\n"
+      },
+      "id": "c1430766-3840-4c3f-b3b6-b04ebbd4d3e8",
+      "name": "Format AI Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3888,
+        1840
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message?.chat?.id ?? $('Telegram Trigger').first().json.callback_query?.message?.chat?.id ?? 8622506998 }}",
+        "text": "={{ $json.report }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ef327375-0c13-4f0d-b10e-fc7f51d9c31a",
+      "name": "Reply AI Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4128,
+        1776
+      ],
+      "webhookId": "8f09e81d-c68f-4096-971b-7a5e41279beb",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "qbittorrent-done",
+        "options": {}
+      },
+      "id": "71458481-091f-4758-b5eb-6f06e8582d09",
+      "name": "qBittorrent Done Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        2432,
+        2176
+      ],
+      "webhookId": "ad658533-a84c-5a3e-8eb1-3adf727d28e0"
+    },
+    {
+      "parameters": {
+        "jsCode": "const envGet = (k, fb) => { try { return (typeof $env !== 'undefined' && $env[k]) ? $env[k] : fb; } catch (e) { return fb; } };\nconst QB = envGet('QB_URL', 'http://192.168.100.8:8080');\nconst QB_USER = envGet('QB_USER', 'PUT_QB_USERNAME');\nconst QB_PASS = envGet('QB_PASS', 'PUT_QB_PASSWORD');\nconst EXPECTED = envGet('QB_WEBHOOK_SECRET', 'PUT_WEBHOOK_SECRET');\nconst first = $input.first();\nconst hdrs = first.json.headers || {};\nconst got = String(hdrs['x-webhook-secret'] || hdrs['X-Webhook-Secret'] || first.json.query?.secret || '').trim();\nif (EXPECTED !== 'PUT_WEBHOOK_SECRET' && got !== EXPECTED) {\n  throw new Error('تم رفض Webhook غير مصرح به (قيمة x-webhook-secret غير صحيحة).');\n}\nif (QB_USER === 'PUT_QB_USERNAME' || QB_PASS === 'PUT_QB_PASSWORD') {\n  throw new Error('اضبط QB_USER و QB_PASS في متغيرات بيئة n8n أو داخل عقد qB Auth.');\n}\nconst rawHash = String(first.json.body?.hash ?? first.json.hash ?? '').trim();\nif (!/^[a-f0-9]{40,64}$/i.test(rawHash)) throw new Error('قيمة hash غير صالحة في طلب الـ Webhook');\nconst res = await this.helpers.httpRequest({\n  method: 'POST',\n  url: QB + '/api/v2/auth/login',\n  headers: { Referer: QB, Origin: QB, 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'username=' + encodeURIComponent(QB_USER) + '&password=' + encodeURIComponent(QB_PASS),\n  returnFullResponse: true,\n  ignoreHttpStatusErrors: true,\n  json: false,\n  timeout: 10000,\n});\nconst setCookie = [].concat(res.headers['set-cookie'] || res.headers['Set-Cookie'] || []);\nconst sid = setCookie.map(c => c.split(';')[0]).find(c => /^(SID|QBT_SID[^=]*)=/.test(c));\nif (res.statusCode !== 200 || !sid) {\n  throw new Error('فشل تسجيل الدخول إلى qBittorrent (كود ' + res.statusCode + ').');\n}\nreturn [{ json: { cookie: sid, qbUrl: QB, hash: rawHash.toLowerCase() } }];\n"
+      },
+      "id": "5f40490c-7145-4021-a205-6fadae419eec",
+      "name": "qB Auth Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2672,
+        2176
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.qbUrl }}/api/v2/torrents/info?hashes={{ $json.hash }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookie }}"
+            },
+            {
+              "name": "Referer",
+              "value": "={{ $json.qbUrl }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "da2ce750-8d54-49b9-b214-d67cae29e7d7",
+      "name": "Fetch Completed Info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2912,
+        2176
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst t = $input.first().json || {};\nif (!t.name) {\n  return [{ json: { name: 'غير معروف', category: '-', size: 'غير معروف', save_path: '-' } }];\n}\nconst bytes = Number(t.total_size || t.size) || 0;\nlet size = 'غير معروف';\nif (bytes >= 1073741824) size = (bytes / 1073741824).toFixed(2) + ' GB';\nelse if (bytes > 0) size = (bytes / 1048576).toFixed(1) + ' MB';\nreturn [{ json: {\n  name: esc(t.name),\n  category: esc(t.category || 'عام'),\n  size,\n  save_path: esc(t.save_path || t.content_path || '/downloads'),\n} }];\n"
+      },
+      "id": "81416620-c4a8-4eec-8954-fdf3d703f216",
+      "name": "Format Completed Size",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3152,
+        2176
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "8622506998",
+        "text": "=✅ <b>اكتمل التحميل على السيرفر</b>\nالاسم: {{ $json.name }}\nالحجم: {{ $json.size }}\nالتصنيف: {{ $json.category }}\nالمسار: {{ $json.save_path }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ea555ccd-a700-4901-8ccc-963887947c8a",
+      "name": "Notify Completed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3408,
+        2176
+      ],
+      "webhookId": "275e4a23-5ddb-4346-970c-3ebd8beb93e3",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "7206deff-2b62-495d-8356-5fa75e1c751d",
+      "name": "Health Check (5m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        2432,
+        2400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst fs = require('fs');\nconst HOST = '192.168.100.8';\nconst DOCKER = 'http://docker-proxy:2375';\nconst store = $getWorkflowStaticData('global');\nstore.down = store.down || {};\nstore.errors = Array.isArray(store.errors) ? store.errors : [];\nconst nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');\nconst current = {};\n\nconst probe = async (label, url, timeout = 4000, insecure = false) => {\n  try {\n    const r = await this.helpers.httpRequest({\n      method: 'GET', url, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout, json: false,\n      skipSslCertificateValidation: insecure,\n    });\n    if (r.statusCode >= 500) current[label] = `HTTP ${r.statusCode}`;\n  } catch (e) {\n    current[label] = /timeout|ETIMEDOUT/i.test(String(e.message)) ? 'انتهت المهلة (Timeout)' : 'غير متاح / مفصول';\n  }\n};\n\nawait Promise.all([\n  probe('Nextcloud (80)', `http://${HOST}:80`),\n  probe('qBittorrent (8080)', `http://${HOST}:8080`),\n  probe('Portfolio (8085)', `http://${HOST}:8085`),\n  probe('AdGuard Home (8083)', `http://${HOST}:8083`),\n  probe('Dockge (5001)', `http://${HOST}:5001`),\n  probe('Vaultwarden (8444)', `https://${HOST}:8444`, 4500, true),\n  probe('Tailscale Funnel', 'https://megahed.tail6c6fc1.ts.net/', 6000),\n]);\n\ntry {\n  const r = await this.helpers.httpRequest({ method: 'GET', url: `${DOCKER}/containers/json?all=true`, returnFullResponse: true, ignoreHttpStatusErrors: true, json: true, timeout: 10000 });\n  if (r.statusCode === 200 && Array.isArray(r.body)) {\n    r.body.forEach(c => {\n      const name = (c.Names?.[0] || '').replace(/^\\//, '');\n      if (c.State === 'restarting' || c.State === 'dead' || /unhealthy/i.test(c.Status) || (c.State === 'exited' && !/Exited \\(0\\)/.test(c.Status))) {\n        current[`حاوية ${name}`] = c.Status;\n      }\n    });\n  } else {\n    current['docker-proxy'] = `HTTP ${r.statusCode}`;\n  }\n} catch (e) {\n  current['docker-proxy'] = String(e.message).slice(0, 100);\n}\n\n['/', '/host/mnt/hdd', '/mnt/hdd'].forEach(p => {\n  try {\n    if (fs.existsSync(p)) {\n      const s = fs.statfsSync(p);\n      const totalGb = (s.blocks * s.bsize) / 1073741824;\n      const freeGb = (s.bavail * s.bsize) / 1073741824;\n      if (totalGb > 1 && (freeGb < 15 || (freeGb / totalGb) < 0.1)) {\n        current[`مساحة ${p}`] = `متبقي ${freeGb.toFixed(1)} GB فقط`;\n      }\n    }\n  } catch (e) {}\n});\n\ntry {\n  const m = fs.readFileSync('/proc/meminfo', 'utf8').match(/^MemAvailable:\\s+(\\d+)/m);\n  if (m && (Number(m[1]) / 1048576) < 0.35) {\n    current['الرامات'] = `منخفضة جداً (${(Number(m[1]) / 1048576).toFixed(2)} GB متاحة)`;\n  }\n} catch (e) {}\n\nconst newAlerts = [];\nconst recovered = [];\nObject.keys(current).forEach(k => {\n  if (!store.down[k]) {\n    newAlerts.push(`• <b>${esc(k)}:</b> ${esc(current[k])}`);\n    store.errors.unshift({ time: nowStr, src: 'Monitor', msg: `${k} — ${current[k]}` });\n  }\n});\nObject.keys(store.down).forEach(k => {\n  if (!current[k]) recovered.push(`• <b>${esc(k)}</b> عاد للعمل ✅`);\n});\nstore.errors = store.errors.slice(0, 20);\nstore.down = current;\nstore.lastCheck = new Date().toISOString();\n\nif (!newAlerts.length && !recovered.length) return [];\nconst lines = [];\nif (newAlerts.length) lines.push('🚨 <b>تنبيه أعطال على سيرفر MegahedCloud</b>', '', ...newAlerts);\nif (recovered.length) {\n  if (lines.length) lines.push('');\n  lines.push('🟢 <b>خدمات عادت للعمل:</b>', ...recovered);\n}\nlines.push('', `🕒 ${nowStr} UTC`);\nreturn [{ json: { report: lines.join('\\n').slice(0, 3900) } }];\n"
+      },
+      "id": "cbe44e84-700f-4fac-9e1f-29bcd2267995",
+      "name": "Monitor Server & Errors",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2672,
+        2400
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "8622506998",
+        "text": "={{ $json.report }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "2c5a0bcd-0856-48a6-9685-2c5e84145f2c",
+      "name": "Send Health Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2912,
+        2400
+      ],
+      "webhookId": "b90b2220-d575-4ad3-b67c-a71080f5d971",
+      "credentials": {
+        "telegramApi": {
+          "id": "qc7UU1wuCkDg83dm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "mh-server-status",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a4291fc0-1fe2-44c5-9449-49c1627a1eb8",
+      "name": "Webhook: Server Status",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        2560
+      ],
+      "webhookId": "f7ba4d57-00fd-4ce0-94b9-229206e3e503"
+    },
+    {
+      "parameters": {
+        "jsCode": "// mh-server-status — قراءة للعرض بس، بترجع أرقام السيرفر في رد واحد.\n// بتتنادى من الـ Webhook اللي قبلها (GET /webhook/mh-server-status) بترويسة x-mh-token.\n// بتقرا /proc و/sys جوه حاوية n8n (دي أرقام الهوست نفسها)، والكونتينرات من docker-proxy.\n// اللي مش متاح بيتشال أو بيتقال في missing — مفيش رقم مخترع.\nconst fs = require('fs');\n\nconst DOCKER = 'http://docker-proxy:2375';\nconst TOKEN_HEADER = 'x-mh-token';\nconst GB = 1073741824;\nconst r1 = (n) => Math.round(Number(n) * 10) / 10;\nconst now = () => Date.now();\n\nconst headers = $json.headers || {};\nif (!headers[TOKEN_HEADER]) {\n  // التوكن بيتشيك في الـ Webhook (Header Auth)؛ ده احتياط لو الـ Auth اتفصل بالغلط\n  return [{ json: { v: 1, ok: false, ts: now(), why: 'التوكن مش واصل: شغّل Header Auth على الـ Webhook.' } }];\n}\n\nconst fail = (why, extra = {}) => [{ json: { v: 1, ok: false, ts: now(), why, ...extra } }];\n\ntry {\n  // ---------- المعالج: فرق ٤٠٠ مللي بين قراءتين، زي أي أداة مراقبة ----------\n  const readStat = () => {\n    const rows = fs.readFileSync('/proc/stat', 'utf8').split('\\n');\n    const out = {};\n    rows.forEach((line) => {\n      const m = /^(cpu\\d*)\\s+(.*)$/.exec(line);\n      if (!m) return;\n      const v = m[2].trim().split(/\\s+/).map(Number);\n      out[m[1]] = { total: v.reduce((a, b) => a + (b || 0), 0), idle: (v[3] || 0) + (v[4] || 0) };\n    });\n    return out;\n  };\n  const s1 = readStat();\n  await new Promise((r) => setTimeout(r, 400));\n  const s2 = readStat();\n  const share = (a, b) => {\n    if (!a || !b) return 0;\n    const dt = b.total - a.total;\n    if (dt <= 0) return 0;\n    return r1(Math.min(100, Math.max(0, ((dt - (b.idle - a.idle)) / dt) * 100)));\n  };\n  const cpuPct = share(s1.cpu, s2.cpu);\n  const perCore = Object.keys(s2)\n    .filter((k) => /^cpu\\d+$/.test(k))\n    .sort((x, y) => Number(x.slice(3)) - Number(y.slice(3)))\n    .map((k) => share(s1[k], s2[k]));\n\n  // ---------- الرام ----------\n  const mem = fs.readFileSync('/proc/meminfo', 'utf8');\n  const kb = (key) => {\n    const m = new RegExp('^' + key + ':\\\\s+(\\\\d+)', 'm').exec(mem);\n    return m ? Number(m[1]) * 1024 : 0;\n  };\n  const memTotal = kb('MemTotal');\n  const memAvail = kb('MemAvailable');\n  const swapTotal = kb('SwapTotal');\n  const swapFree = kb('SwapFree');\n\n  // ---------- الحمل ومدة التشغيل ----------\n  const load = fs.readFileSync('/proc/loadavg', 'utf8').trim().split(/\\s+/).slice(0, 3).map(Number);\n  const uptime = Math.round(Number(fs.readFileSync('/proc/uptime', 'utf8').split(/\\s+/)[0]) || 0);\n  const hostName = fs.readFileSync('/proc/sys/kernel/hostname', 'utf8').trim();\n  const kernel = fs.readFileSync('/proc/sys/kernel/osrelease', 'utf8').trim();\n\n  // ---------- الديسك: الجذر دايمًا، والباقي لو مربوط جوه حاوية n8n ----------\n  // '/' جوه الحاوية = الـ overlay، وstatfs بيرجع أرقام الفيل سيستم اللي تحته على الهوست (ديسك النظام).\n  // /home عادةً على نفس الديسك، و/mnt/hdd (الهارد الخارجي) مش شايفه الحاوية غير لو اتعمله mount.\n  const disks = [];\n  const missing = [];\n  const addDisk = (path, label) => {\n    try {\n      if (!fs.existsSync(path)) return false;\n      const s = fs.statfsSync(path);\n      const total = s.blocks * s.bsize;\n      const avail = s.bavail * s.bsize;\n      if (total < 1) return false;\n      disks.push({ mount: label, total, used: total - avail, avail, pct: r1(((total - avail) / total) * 100) });\n      return true;\n    } catch (e) {\n      return false;\n    }\n  };\n  addDisk('/', '/');\n  const root = disks[0];\n  // /home على نفس ديسك النظام غالبًا: لو نفس الأرقام مش بنكررها كسطر تاني\n  const addIfOwnDisk = (path, label) => {\n    const before = disks.length;\n    if (!addDisk(path, label)) return false;\n    const d = disks[disks.length - 1];\n    if (root && d.total === root.total && d.used === root.used) { disks.length = before; return false; }\n    return true;\n  };\n  addIfOwnDisk('/host/home', '/home');\n  addIfOwnDisk('/home', '/home');\n  if (!addIfOwnDisk('/host/mnt/hdd', '/mnt/hdd')) addIfOwnDisk('/mnt/hdd', '/mnt/hdd');\n  if (!disks.some((d) => d.mount === '/mnt/hdd')) missing.push('/mnt/hdd');\n\n  // ---------- الحرارة: thermal zones وhwmon (coretemp) ----------\n  const temps = [];\n  const seen = {};\n  const addTemp = (label, raw) => {\n    const c = Number(raw) / 1000;\n    if (!(c > 1 && c < 125)) return;\n    const key = String(label).toLowerCase();\n    if (seen[key]) return;\n    seen[key] = 1;\n    temps.push({ label: String(label), c: r1(c) });\n  };\n  try {\n    fs.readdirSync('/sys/class/thermal')\n      .filter((d) => /^thermal_zone\\d+$/.test(d))\n      .forEach((d) => {\n        try {\n          const type = fs.readFileSync('/sys/class/thermal/' + d + '/type', 'utf8').trim();\n          addTemp(type, fs.readFileSync('/sys/class/thermal/' + d + '/temp', 'utf8').trim());\n        } catch (e) {}\n      });\n  } catch (e) {}\n  try {\n    fs.readdirSync('/sys/class/hwmon')\n      .filter((d) => /^hwmon\\d+$/.test(d))\n      .forEach((d) => {\n        let files = [];\n        try { files = fs.readdirSync('/sys/class/hwmon/' + d); } catch (e) { return; }\n        files.filter((f) => /^temp\\d+_input$/.test(f)).forEach((f) => {\n          const base = '/sys/class/hwmon/' + d + '/' + f.replace('_input', '');\n          let label = '';\n          try { label = fs.readFileSync(base + '_label', 'utf8').trim(); } catch (e) {}\n          if (!label) { try { label = fs.readFileSync('/sys/class/hwmon/' + d + '/name', 'utf8').trim(); } catch (e) {} }\n          try { addTemp(label || 'sensor', fs.readFileSync('/sys/class/hwmon/' + d + '/' + f, 'utf8').trim()); } catch (e) {}\n        });\n      });\n  } catch (e) {}\n  temps.sort((a, b) => b.c - a.c);\n  const tempMax = temps.length ? temps[0].c : null;\n  const tempLabel = temps.length ? temps[0].label : '';\n\n  // ---------- الكونتينرات: GET بس من docker-proxy ----------\n  const containers = [];\n  let containersDown = 0;\n  let dockerError = '';\n  try {\n    const res = await this.helpers.httpRequest({\n      method: 'GET',\n      url: DOCKER + '/containers/json?all=true',\n      json: true,\n      returnFullResponse: true,\n      ignoreHttpStatusErrors: true,\n      timeout: 8000,\n    });\n    if (res.statusCode === 200 && Array.isArray(res.body)) {\n      res.body.forEach((c) => {\n        const name = String((c.Names && c.Names[0]) || '').replace(/^\\//, '');\n        const state = String(c.State || '');\n        containers.push({ name, state, status: String(c.Status || ''), image: String(c.Image || '') });\n        if (state !== 'running') containersDown += 1;\n      });\n      containers.sort((a, b) => (a.state === 'running') - (b.state === 'running') || a.name.localeCompare(b.name));\n    } else {\n      dockerError = 'docker-proxy رد بكود ' + res.statusCode;\n    }\n  } catch (e) {\n    dockerError = String(e.message || e).slice(0, 140);\n  }\n\n  return [{\n    json: {\n      v: 1,\n      ok: true,\n      ts: now(),\n      host: { name: hostName, kernel, uptime_s: uptime, cores: perCore.length, load },\n      cpu: { pct: cpuPct, per_core: perCore },\n      mem: {\n        total: memTotal,\n        avail: memAvail,\n        used: Math.max(0, memTotal - memAvail),\n        swap_total: swapTotal,\n        swap_used: Math.max(0, swapTotal - swapFree),\n      },\n      disks,\n      temps,\n      temp_max: tempMax,\n      temp_label: tempLabel,\n      containers,\n      containers_down: containersDown,\n      docker_error: dockerError,\n      missing,\n    },\n  }];\n} catch (e) {\n  return fail('القراءة نفسها وقعت: ' + String(e.message || e).slice(0, 140));\n}\n"
+      },
+      "id": "421b5419-0e84-41a2-aae1-0788e6ee6776",
+      "name": "Server Status (read-only)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        2560
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Owner Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Owner Check": {
+      "main": [
+        [
+          {
+            "node": "Route Command",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Callback?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Callback?": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Command": {
+      "main": [
+        [
+          {
+            "node": "Reply Start Menu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "qB Auth Magnet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Torrent File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "qB Auth List",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Queue Direct Download",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Server Commands",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare AI Tool Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Direct Download": {
+      "main": [
+        [
+          {
+            "node": "Reply Direct Download",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Text?": {
+      "main": [
+        [
+          {
+            "node": "Ask Gemini AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Unsupported",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "qB Auth Magnet": {
+      "main": [
+        [
+          {
+            "node": "Add Magnet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Magnet": {
+      "main": [
+        [
+          {
+            "node": "Reply Magnet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Torrent File": {
+      "main": [
+        [
+          {
+            "node": "qB Auth File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "qB Auth File": {
+      "main": [
+        [
+          {
+            "node": "Upload Torrent File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Torrent File": {
+      "main": [
+        [
+          {
+            "node": "Reply Torrent File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "qB Auth List": {
+      "main": [
+        [
+          {
+            "node": "Fetch Torrents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Torrents": {
+      "main": [
+        [
+          {
+            "node": "Format Torrents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Torrents": {
+      "main": [
+        [
+          {
+            "node": "Send Torrents Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Server Commands": {
+      "main": [
+        [
+          {
+            "node": "Send Server Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Server Status": {
+      "main": [
+        [
+          {
+            "node": "Needs Auto-Wake",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Request Suspend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Auto-Wake": {
+      "main": [
+        [
+          {
+            "node": "Wait One Hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait One Hour": {
+      "main": [
+        [
+          {
+            "node": "Wake Services",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wake Services": {
+      "main": [
+        [
+          {
+            "node": "Send Wake Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Tool Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Needs Call?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Needs Call?": {
+      "main": [
+        [
+          {
+            "node": "Ask Gemini AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply AI Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Gemini AI": {
+      "main": [
+        [
+          {
+            "node": "Format AI Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format AI Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply AI Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "qBittorrent Done Webhook": {
+      "main": [
+        [
+          {
+            "node": "qB Auth Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "qB Auth Done": {
+      "main": [
+        [
+          {
+            "node": "Fetch Completed Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Completed Info": {
+      "main": [
+        [
+          {
+            "node": "Format Completed Size",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Completed Size": {
+      "main": [
+        [
+          {
+            "node": "Notify Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health Check (5m)": {
+      "main": [
+        [
+          {
+            "node": "Monitor Server & Errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monitor Server & Errors": {
+      "main": [
+        [
+          {
+            "node": "Send Health Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: Server Status": {
+      "main": [
+        [
+          {
+            "node": "Server Status (read-only)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "b7a959c2-3d3b-4024-9caf-416fc317ec52",
+  "meta": {
+    "instanceId": "385cd2eb4130f23db5dbcf9e1d2a9ae129cb007624fe83be59fc19f2c7272e62"
+  },
+  "nodeGroups": [],
+  "id": "SK0iTxuw4rgyoDmD",
+  "tags": []
+}

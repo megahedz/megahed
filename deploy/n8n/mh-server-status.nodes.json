@@ -1,0 +1,48 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "mh-server-status",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a4291fc0-1fe2-44c5-9449-49c1627a1eb8",
+      "name": "Webhook: Server Status",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        2560
+      ],
+      "webhookId": "f7ba4d57-00fd-4ce0-94b9-229206e3e503"
+    },
+    {
+      "parameters": {
+        "jsCode": "// mh-server-status — قراءة للعرض بس، بترجع أرقام السيرفر في رد واحد.\n// بتتنادى من الـ Webhook اللي قبلها (GET /webhook/mh-server-status) بترويسة x-mh-token.\n// بتقرا /proc و/sys جوه حاوية n8n (دي أرقام الهوست نفسها)، والكونتينرات من docker-proxy.\n// اللي مش متاح بيتشال أو بيتقال في missing — مفيش رقم مخترع.\nconst fs = require('fs');\n\nconst DOCKER = 'http://docker-proxy:2375';\nconst TOKEN_HEADER = 'x-mh-token';\nconst GB = 1073741824;\nconst r1 = (n) => Math.round(Number(n) * 10) / 10;\nconst now = () => Date.now();\n\nconst headers = $json.headers || {};\nif (!headers[TOKEN_HEADER]) {\n  // التوكن بيتشيك في الـ Webhook (Header Auth)؛ ده احتياط لو الـ Auth اتفصل بالغلط\n  return [{ json: { v: 1, ok: false, ts: now(), why: 'التوكن مش واصل: شغّل Header Auth على الـ Webhook.' } }];\n}\n\nconst fail = (why, extra = {}) => [{ json: { v: 1, ok: false, ts: now(), why, ...extra } }];\n\ntry {\n  // ---------- المعالج: فرق ٤٠٠ مللي بين قراءتين، زي أي أداة مراقبة ----------\n  const readStat = () => {\n    const rows = fs.readFileSync('/proc/stat', 'utf8').split('\\n');\n    const out = {};\n    rows.forEach((line) => {\n      const m = /^(cpu\\d*)\\s+(.*)$/.exec(line);\n      if (!m) return;\n      const v = m[2].trim().split(/\\s+/).map(Number);\n      out[m[1]] = { total: v.reduce((a, b) => a + (b || 0), 0), idle: (v[3] || 0) + (v[4] || 0) };\n    });\n    return out;\n  };\n  const s1 = readStat();\n  await new Promise((r) => setTimeout(r, 400));\n  const s2 = readStat();\n  const share = (a, b) => {\n    if (!a || !b) return 0;\n    const dt = b.total - a.total;\n    if (dt <= 0) return 0;\n    return r1(Math.min(100, Math.max(0, ((dt - (b.idle - a.idle)) / dt) * 100)));\n  };\n  const cpuPct = share(s1.cpu, s2.cpu);\n  const perCore = Object.keys(s2)\n    .filter((k) => /^cpu\\d+$/.test(k))\n    .sort((x, y) => Number(x.slice(3)) - Number(y.slice(3)))\n    .map((k) => share(s1[k], s2[k]));\n\n  // ---------- الرام ----------\n  const mem = fs.readFileSync('/proc/meminfo', 'utf8');\n  const kb = (key) => {\n    const m = new RegExp('^' + key + ':\\\\s+(\\\\d+)', 'm').exec(mem);\n    return m ? Number(m[1]) * 1024 : 0;\n  };\n  const memTotal = kb('MemTotal');\n  const memAvail = kb('MemAvailable');\n  const swapTotal = kb('SwapTotal');\n  const swapFree = kb('SwapFree');\n\n  // ---------- الحمل ومدة التشغيل ----------\n  const load = fs.readFileSync('/proc/loadavg', 'utf8').trim().split(/\\s+/).slice(0, 3).map(Number);\n  const uptime = Math.round(Number(fs.readFileSync('/proc/uptime', 'utf8').split(/\\s+/)[0]) || 0);\n  const hostName = fs.readFileSync('/proc/sys/kernel/hostname', 'utf8').trim();\n  const kernel = fs.readFileSync('/proc/sys/kernel/osrelease', 'utf8').trim();\n\n  // ---------- الديسك: الجذر دايمًا، والباقي لو مربوط جوه حاوية n8n ----------\n  // '/' جوه الحاوية = الـ overlay، وstatfs بيرجع أرقام الفيل سيستم اللي تحته على الهوست (ديسك النظام).\n  // /home عادةً على نفس الديسك، و/mnt/hdd (الهارد الخارجي) مش شايفه الحاوية غير لو اتعمله mount.\n  const disks = [];\n  const missing = [];\n  const addDisk = (path, label) => {\n    try {\n      if (!fs.existsSync(path)) return false;\n      const s = fs.statfsSync(path);\n      const total = s.blocks * s.bsize;\n      const avail = s.bavail * s.bsize;\n      if (total < 1) return false;\n      disks.push({ mount: label, total, used: total - avail, avail, pct: r1(((total - avail) / total) * 100) });\n      return true;\n    } catch (e) {\n      return false;\n    }\n  };\n  addDisk('/', '/');\n  const root = disks[0];\n  // /home على نفس ديسك النظام غالبًا: لو نفس الأرقام مش بنكررها كسطر تاني\n  const addIfOwnDisk = (path, label) => {\n    const before = disks.length;\n    if (!addDisk(path, label)) return false;\n    const d = disks[disks.length - 1];\n    if (root && d.total === root.total && d.used === root.used) { disks.length = before; return false; }\n    return true;\n  };\n  addIfOwnDisk('/host/home', '/home');\n  addIfOwnDisk('/home', '/home');\n  if (!addIfOwnDisk('/host/mnt/hdd', '/mnt/hdd')) addIfOwnDisk('/mnt/hdd', '/mnt/hdd');\n  if (!disks.some((d) => d.mount === '/mnt/hdd')) missing.push('/mnt/hdd');\n\n  // ---------- الحرارة: thermal zones وhwmon (coretemp) ----------\n  const temps = [];\n  const seen = {};\n  const addTemp = (label, raw) => {\n    const c = Number(raw) / 1000;\n    if (!(c > 1 && c < 125)) return;\n    const key = String(label).toLowerCase();\n    if (seen[key]) return;\n    seen[key] = 1;\n    temps.push({ label: String(label), c: r1(c) });\n  };\n  try {\n    fs.readdirSync('/sys/class/thermal')\n      .filter((d) => /^thermal_zone\\d+$/.test(d))\n      .forEach((d) => {\n        try {\n          const type = fs.readFileSync('/sys/class/thermal/' + d + '/type', 'utf8').trim();\n          addTemp(type, fs.readFileSync('/sys/class/thermal/' + d + '/temp', 'utf8').trim());\n        } catch (e) {}\n      });\n  } catch (e) {}\n  try {\n    fs.readdirSync('/sys/class/hwmon')\n      .filter((d) => /^hwmon\\d+$/.test(d))\n      .forEach((d) => {\n        let files = [];\n        try { files = fs.readdirSync('/sys/class/hwmon/' + d); } catch (e) { return; }\n        files.filter((f) => /^temp\\d+_input$/.test(f)).forEach((f) => {\n          const base = '/sys/class/hwmon/' + d + '/' + f.replace('_input', '');\n          let label = '';\n          try { label = fs.readFileSync(base + '_label', 'utf8').trim(); } catch (e) {}\n          if (!label) { try { label = fs.readFileSync('/sys/class/hwmon/' + d + '/name', 'utf8').trim(); } catch (e) {} }\n          try { addTemp(label || 'sensor', fs.readFileSync('/sys/class/hwmon/' + d + '/' + f, 'utf8').trim()); } catch (e) {}\n        });\n      });\n  } catch (e) {}\n  temps.sort((a, b) => b.c - a.c);\n  const tempMax = temps.length ? temps[0].c : null;\n  const tempLabel = temps.length ? temps[0].label : '';\n\n  // ---------- الكونتينرات: GET بس من docker-proxy ----------\n  const containers = [];\n  let containersDown = 0;\n  let dockerError = '';\n  try {\n    const res = await this.helpers.httpRequest({\n      method: 'GET',\n      url: DOCKER + '/containers/json?all=true',\n      json: true,\n      returnFullResponse: true,\n      ignoreHttpStatusErrors: true,\n      timeout: 8000,\n    });\n    if (res.statusCode === 200 && Array.isArray(res.body)) {\n      res.body.forEach((c) => {\n        const name = String((c.Names && c.Names[0]) || '').replace(/^\\//, '');\n        const state = String(c.State || '');\n        containers.push({ name, state, status: String(c.Status || ''), image: String(c.Image || '') });\n        if (state !== 'running') containersDown += 1;\n      });\n      containers.sort((a, b) => (a.state === 'running') - (b.state === 'running') || a.name.localeCompare(b.name));\n    } else {\n      dockerError = 'docker-proxy رد بكود ' + res.statusCode;\n    }\n  } catch (e) {\n    dockerError = String(e.message || e).slice(0, 140);\n  }\n\n  return [{\n    json: {\n      v: 1,\n      ok: true,\n      ts: now(),\n      host: { name: hostName, kernel, uptime_s: uptime, cores: perCore.length, load },\n      cpu: { pct: cpuPct, per_core: perCore },\n      mem: {\n        total: memTotal,\n        avail: memAvail,\n        used: Math.max(0, memTotal - memAvail),\n        swap_total: swapTotal,\n        swap_used: Math.max(0, swapTotal - swapFree),\n      },\n      disks,\n      temps,\n      temp_max: tempMax,\n      temp_label: tempLabel,\n      containers,\n      containers_down: containersDown,\n      docker_error: dockerError,\n      missing,\n    },\n  }];\n} catch (e) {\n  return fail('القراءة نفسها وقعت: ' + String(e.message || e).slice(0, 140));\n}\n"
+      },
+      "id": "421b5419-0e84-41a2-aae1-0788e6ee6776",
+      "name": "Server Status (read-only)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        2560
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: Server Status": {
+      "main": [
+        [
+          {
+            "node": "Server Status (read-only)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

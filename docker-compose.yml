@@ -14,10 +14,6 @@ services:
       MH_BUILD_SHA: "${MH_BUILD_SHA:-}"
     extra_hosts:
       - "host.docker.internal:host-gateway"   # so the app can reach Nextcloud on the host (deploy/nextcloud)
-    volumes:
-      # قراءة السيرفر اللي mh-monitor.sh بيكتبها (deploy/monitor): ملف JSON واحد، للقراءة بس.
-      # الحاوية مش شايفة دوكر ولا ملفات السيرفر، والمراقبة بتشتغل على الهوست لوحدها.
-      - /var/lib/megaheds-monitor:/monitor:ro
     ports:
       # APP_BIND 0.0.0.0 means the home network and Tailscale can reach it; 127.0.0.1 means this
       # machine only. The funnel proxies to 127.0.0.1:8090, which still answers when bound to 0.0.0.0.
