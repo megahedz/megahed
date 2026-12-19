@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- أيقونة Megahed's Home: بيت أبيض على تدرّج أزرق، وشمس دهبية مستخبية ورا السقف،
+     والباب مفرّغ (مش مرسوم) عشان يبان لون الخلفية اللي وراه.
+     الملف ده هو المصدر الوحيد: منه بتتولّد كل الصور، مفيش نسخة مرسومة بالإيد في أي مكان. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#2f86ea"/>
+      <stop offset="0.55" stop-color="#2169cf"/>
+      <stop offset="1" stop-color="#1a58b4"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.35" cy="0.3" r="0.85">
+      <stop offset="0" stop-color="#fde08c"/>
+      <stop offset="0.55" stop-color="#f6c14b"/>
+      <stop offset="1" stop-color="#e2921f"/>
+    </radialGradient>
+    <mask id="doorhole">
+      <rect width="512" height="512" fill="#ffffff"/>
+      <path d="M226 402 L226 328 A31 31 0 0 1 288 328 L288 402 Z" fill="#000000"/>
+    </mask>
+  </defs>
+  <rect width="512" height="512" rx="125" ry="125" fill="url(#bg)"/>
+  <circle cx="348" cy="176" r="48" fill="url(#sun)"/>
+  <g mask="url(#doorhole)">
+    <path d="M91 259 L258 108 L421 259" fill="none" stroke="#ffffff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="134" y="240" width="244" height="162" rx="12" ry="12" fill="#ffffff"/>
+  </g>
+</svg>
