@@ -1478,7 +1478,26 @@ route('GET', '/api/export', { owner: true }, async ({ user, res }) => {
 // ---------- static + PWA ----------
 const PUB = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-function buildVersion() { const h = crypto.createHash('sha256'); for (const f of fs.readdirSync(PUB).sort()) if (f !== 'sw.js') h.update(f).update(fs.readFileSync(path.join(PUB, f))); return h.digest('hex').slice(0, 12); }
+// بصمة كل ملفات الواجهة، ومعاها الموديولات اللي تحت /js (الشاشات بقت موديولات مش ملف واحد).
+// أي تغيير في أي موديول بيغيّر الرقم، فالخدمة (sw.js) بتعمل كاش جديد بدل ما تفضل على القديم.
+function walkFiles(dir, out = []) {
+  for (const f of fs.readdirSync(dir).sort()) {
+    const full = path.join(dir, f);
+    const st = fs.statSync(full);
+    if (st.isDirectory()) walkFiles(full, out);
+    else out.push(full);
+  }
+  return out;
+}
+function buildVersion() {
+  const h = crypto.createHash('sha256');
+  for (const full of walkFiles(PUB)) {
+    const rel = path.relative(PUB, full);
+    if (rel === 'sw.js') continue;
+    h.update(rel).update(fs.readFileSync(full));
+  }
+  return h.digest('hex').slice(0, 12);
+}
 const VERSION = buildVersion();
 
 // A file's own hash, so the HTML can point at the exact version of it that is on disk right now.

@@ -2,7 +2,10 @@
 // so every deploy that changes a file gives the phone a new worker and a fresh cache.
 const VERSION = '__VERSION__';
 const CACHE = 'mh-shell-' + VERSION;
-const SHELL = ['/', '/index.html', '/app.js', '/icons.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/badge-96.png'];
+const SHELL = ['/', '/index.html', '/app.js', '/icons.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/badge-96.png',
+  '/js/core.js', '/js/router.js', '/js/auth.js', '/js/push.js',
+  '/js/screens/today.js', '/js/screens/media.js', '/js/screens/appointments.js', '/js/screens/wants.js', '/js/screens/money.js',
+  '/js/screens/news.js', '/js/screens/prayer.js', '/js/screens/server.js', '/js/screens/chat.js', '/js/screens/adhkar.js', '/js/screens/account.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -29,7 +32,8 @@ self.addEventListener('fetch', (e) => {
   // server has to show on the next launch, not whenever the worker happens to update. Everything
   // else (icons, the manifest) stays cache first, and the offline fallback is unchanged.
   const FRESH = new Set(['/', '/index.html', '/app.js', '/icons.js', '/style.css']);
-  if (req.mode === 'navigate' || FRESH.has(url.pathname)) {
+  // الموديولات بتتسأل من الشبكة زي app.js بالظبط، وإلا تعديل في موديول بيستنى دورة الكاش
+  if (req.mode === 'navigate' || FRESH.has(url.pathname) || url.pathname.startsWith('/js/')) {
     e.respondWith(fetch(req)
       .then((r) => { if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return r; })
       .catch(() => caches.match(req, { ignoreSearch: true }).then((m) => m || caches.match('/index.html'))));

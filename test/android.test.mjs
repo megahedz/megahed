@@ -11,7 +11,9 @@ const svc = read('android/app/src/main/java/eg/megahed/home/ReminderService.java
 const main = read('android/app/src/main/java/eg/megahed/home/MainActivity.java');
 const boot = read('android/app/src/main/java/eg/megahed/home/BootReceiver.java');
 const build = read('android/build.sh');
-const page = read('public/app.js');
+// الشاشات بقت موديولات تحت public/js، فالفحص بيقرا اللي بيتحمّل فعلًا كله
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(new URL(e.name + '/', dir)) : [fs.readFileSync(new URL(e.name, dir), 'utf8')]));
+const page = read('public/app.js') + walk(new URL('../public/js/', import.meta.url)).join('\n');
 
 // 1. كل نوع خدمة في المقدمة بيعلنه المانيفست لازم يبقى معاه إذنه.
 //    أندرويد ١٤ بيرفض startForeground من غير الإذن، وبيرفضه برمي استثناء: الخدمة كانت بتقف في صمت.

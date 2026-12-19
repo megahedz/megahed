@@ -798,3 +798,44 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .hero .hact.solid small,.hero .pchip.on small{color:#14539f}
 .tcard .chead .link,.mcard .mlink{font-size:13px;font-weight:700;color:var(--accent-deep)}
 .mcard .mlink{display:inline-block;margin-top:12px;padding-inline:0}
+/* ---------- أدوات صغيرة: مكانها هنا بدل style="..." جوّه الشاشات ---------- */
+.mt8{margin-top:8px}
+.mt10{margin-top:10px}
+.red{color:var(--red)}
+.w52{width:52px}
+.fs14{font-size:14px}
+.mt12{margin-top:12px}
+.fs13{font-size:13px}
+.iso{unicode-bidi:isolate}
+.note{text-align:center;margin:4px 0 22px}
+.mb12{margin-bottom:12px}
+.fs12{font-size:12px}
+.flat{border:0;padding:0}
+.keyline{white-space:pre-wrap;word-break:break-all;font-size:11px;margin:8px 0 0}
+.srvstep{white-space:normal;font-weight:500;font-size:13.5px;line-height:1.6}
+.done{text-decoration:line-through;opacity:.6}
+.tstart{text-align:start}
+.tend{text-align:end}
+.empty16{text-align:center;padding:16px 0}
+.empty10{text-align:center;padding:10px 0 20px}
+.shellid{text-align:center;opacity:.7;font-size:11px}
+.note2{text-align:center;margin:6px 0 22px}
+.note3{text-align:center;margin:6px 0 18px}
+.note4{text-align:center;margin:2px 0 14px}
+.tiny{padding:0 6px;min-height:0}
+.dim{opacity:.45}
+.scroll52{max-height:52vh;overflow:auto;margin-top:10px}
+.mb10{margin:2px 2px 10px}
+.mt6muted{margin-top:6px;color:var(--ink2)}
+.mt6{margin-top:6px}
+.mt10gold{margin-top:10px;color:var(--gold)}
+.mb2{margin-bottom:2px}
+.mb14{margin-bottom:14px}
+.grid21{grid-template-columns:2fr 1fr}
+.span2{grid-column:1/-1}
+.big26{font-size:26px;margin-top:8px}
+.btnlink{display:inline-block;margin-top:10px;text-decoration:none}
+.red13{color:var(--red);font-size:13px}
+.muted13{color:var(--ink2);font-size:13px}
+.goldmt4{color:var(--gold);margin-top:4px}
+.flat6{border:0;padding:6px 0}
