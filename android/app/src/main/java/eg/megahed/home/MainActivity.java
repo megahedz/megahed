@@ -158,6 +158,7 @@ public class MainActivity extends Activity {
         // التوكن موجود بالفعل فالصفحة مش بتبعتّه تاني، والتذكيرات تفضل ميتة لحد ما الموبايل يتقفل ويتفتح.
         // دلوقتي كل فتحة للبرنامج بتتأكد إن الخدمة شغالة، فالتحديث بيسيب نفسه لوحده.
         if (!Prefs.of(this).getString("token", "").isEmpty()) startReminders();
+        AlarmScheduler.reschedule(this);
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
@@ -558,6 +559,36 @@ public class MainActivity extends Activity {
                 try { stopService(new Intent(MainActivity.this, ReminderService.class)); } catch (Throwable t) { say("notify disable: " + t); }
             });
         }
+        /** المنبّهات: كام محجوز، وأول واحد إمتى، وهل دقيق، والبطرية مسموحة ولا لأ */
+        @JavascriptInterface public String alarms() { return AlarmScheduler.state(MainActivity.this); }
+
+        /** إذن المنبّهات الدقيقة (أندرويد ١٢+): من غيره المنبّه بييجي متأخر دقايق */
+        @JavascriptInterface public void askExact() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 31) return;
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        android.net.Uri.parse("package:" + getPackageName())));
+                } catch (Throwable t) { say("askExact: " + t); }
+            });
+        }
+
+        /** البطارية: يستثني البرنامج من تحسين البطارية، وإلا أندرويد بيقفل الخدمة في صمت */
+        @JavascriptInterface public void askBattery() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Throwable t) { say("askBattery: " + t); }
+            });
+        }
+
+        /** إعادة حجز المنبّهات من آخر قايمة، عشان فتح البرنامج يصلّح أي حاجة ضاعت */
+        @JavascriptInterface public void reschedule() {
+            new Thread(() -> { AlarmScheduler.reschedule(MainActivity.this); say("alarms: " + AlarmScheduler.state(MainActivity.this)); }).start();
+        }
+
         /** answers with what actually happened, so the page never claims a notification it did not send */
         @JavascriptInterface public String test() {
             // called on the bridge thread and answered there: posting to the UI thread would return
@@ -592,6 +623,9 @@ public class MainActivity extends Activity {
             if (nm == null) return "no_service";
             if (!hasNotifPermission()) return "no_perm";
             if (!nm.areNotificationsEnabled()) return "blocked";
+            // الحاجات اللي بتخلي الإشعار يوصل في وقته: الإذن الدقيق والبطرية. التجربة بتقول
+            // السبب الحقيقي بدل «التجربة ماجاتش»
+            if (!AlarmScheduler.exactAllowed(this)) return "no_exact";
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationChannel ch = new NotificationChannel(ReminderService.CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH);
                 ch.setShowBadge(true);

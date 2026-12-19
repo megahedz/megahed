@@ -63,4 +63,32 @@ assert.ok(build.includes('Updater InstallReceiver'), 'والبناء بيتأك�
 assert.ok(page.includes('MHUpdater'), 'والشاشة بتقرا الحالة وتضغط زرار التحديث');
 
 console.log('ok القشرة: أذون الخدمة، وخدمة التذكيرات بترجع لوحدها بعد أي تحديث، والشاشة بتقول الحقيقة');
+// 7. المنبّهات: كل تذكير بيبقى منبّه دقيق في أندرويد، واللي بيمنعه بيتقال بالاسم
+const sched = read('android/app/src/main/java/eg/megahed/home/AlarmScheduler.java');
+const alarmRx = read('android/app/src/main/java/eg/megahed/home/AlarmReceiver.java');
+const bootRx = read('android/app/src/main/java/eg/megahed/home/BootReceiver.java');
+assert.ok(man.includes('SCHEDULE_EXACT_ALARM'), 'إذن المنبّهات الدقيقة معلن');
+assert.ok(man.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'), 'وإذن البطارية');
+assert.ok(man.includes('.AlarmReceiver'), 'ومستقبل المنبّه معلن');
+assert.ok(sched.includes('setExactAndAllowWhileIdle'), 'والمنبّه دقيق ومابيتأثرش بالخمول');
+assert.ok(sched.includes('canScheduleExactAlarms'), 'وبيسأل أندرويد إذا كان الإذن موجود');
+assert.ok(sched.includes('setAndAllowWhileIdle'), 'ولو الإذن مش موجود بيحجز منبّه عادي بدل ما يسكت');
+assert.ok(sched.includes('"upcoming"'), 'والمواعيد الجاية بتيجي من السيرفر');
+assert.ok(sched.includes('am.cancel'), 'والمنبّهات اللي مابقاش لها لازمة بتتلغي');
+assert.ok(alarmRx.includes('ReminderService.post'), 'والمنبّه بينزّل نفس إشعار الخدمة');
+assert.ok(alarmRx.includes('markShown'), 'وبيعمل علامة عشان مفيش تذكير يتكرر');
+// المانيفست بيسمّي الأفعال بأسمائها الكاملة، والجافا بتستخدم ثوابتها
+for (const [inMan, inJava] of [['BOOT_COMPLETED', 'ACTION_BOOT_COMPLETED'], ['MY_PACKAGE_REPLACED', 'ACTION_MY_PACKAGE_REPLACED'],
+  ['TIME_SET', 'ACTION_TIME_CHANGED'], ['TIMEZONE_CHANGED', 'ACTION_TIMEZONE_CHANGED']]) {
+  assert.ok(man.includes(inMan), `المانيفست بيسمع ${inMan}`);
+  assert.ok(bootRx.includes(inJava), `وبعد ${inMan} المنبّهات بتتحجز تاني`);
+}
+assert.ok(svc.includes('AlarmScheduler.schedule(this, upcoming)'), 'والخدمة بتحجز مع كل سؤال للسيرفر');
+assert.ok(main.includes('AlarmScheduler.reschedule(this)'), 'وفتح البرنامج بيعيد الحجز');
+assert.ok(main.includes('ACTION_REQUEST_SCHEDULE_EXACT_ALARM'), 'وفيه زرار بيطلب الإذن');
+assert.ok(main.includes('ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'), 'وزرار للبطارية');
+assert.ok(main.includes('return "no_exact"'), 'والتجربة بتقول السبب الحقيقي');
+assert.ok(page.includes('alarms()'), 'والشاشة بتقرا حالة المنبّهات');
+
 console.log('ok التحديث من جوّه التطبيق: بيسأل السيرفر، ينزّل بنفسه، ويسلّم للمسطّب');
+console.log('ok المنبّهات: دقيقة في أندرويد، بتتحجز مع كل سؤال ومع الإقلاع والتحديث، واللي بيمنعها بيتقال');

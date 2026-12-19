@@ -1102,6 +1102,7 @@ async function accountView() {
     ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link" id="pushoff" style="color:var(--ink2);font-size:13px">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
     <div class="sub" id="pushdiag" style="margin-top:8px"></div>
     ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
+    <div class="sub" id="alarmline" style="margin-top:8px"></div>
   </section>
   <section class="card"><h2>${esc(me.name)}</h2>
     <div class="sub">${me.role === 'owner' ? 'صاحب البيت' : 'فرد في البيت'} · ${esc(me.members.map((m) => m.name).join(' · '))}</div>
@@ -1141,6 +1142,32 @@ async function accountView() {
       upBox.after(b);
     }
   }
+  // المنبّهات: التذكيرات بقت منبّهات دقيقة في أندرويد، واللي بيمنعها بيبان هنا بالاسم
+  const alBox = document.getElementById('alarmline');
+  if (alBox) {
+    const sn = shellNotify();
+    if (!sn || typeof sn.alarms !== 'function') alBox.textContent = 'المنبّهات الدقيقة جوّه التطبيق بس.';
+    else {
+      let a = {}; try { a = JSON.parse(String(sn.alarms() || '{}')); } catch { a = {}; }
+      const when = a.next ? time12(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(a.next))) : '';
+      const bits = [a.n ? `${a.n} منبّه محجوز${when ? ` · أقربها ${when}` : ''}` : 'مفيش منبّه محجوز دلوقتي'];
+      if (a.exact_allowed === false) bits.push('أندرويد مش مدّي إذن المنبّهات الدقيقة، فالتذكير ممكن يتأخر دقايق');
+      if (a.battery_ok === false) bits.push('تحسين البطارية ممكن يقفل الخدمة في الخلفية');
+      alBox.innerHTML = bits.map((b, i) => `<div${i ? ' style="color:var(--gold);margin-top:4px"' : ''}>${esc(b)}</div>`).join('');
+      if (a.exact_allowed === false) {
+        const b = document.createElement('button');
+        b.className = 'btn alt sm'; b.textContent = 'اسمح بالمنبّهات الدقيقة'; b.style.marginTop = '10px';
+        b.onclick = () => { try { sn.askExact(); } catch { toast('من إعدادات الموبايل: التطبيقات ← Megahed\'s Home ← المنبّهات والتذكيرات'); } };
+        alBox.after(b);
+      }
+      if (a.battery_ok === false) {
+        const b = document.createElement('button');
+        b.className = 'btn alt sm'; b.textContent = 'اسمح بالبطارية'; b.style.marginTop = '10px';
+        b.onclick = () => { try { sn.askBattery(); } catch { toast('من إعدادات الموبايل: البطارية ← بدون قيود'); } };
+        alBox.after(b);
+      }
+    }
+  }
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {
@@ -1150,7 +1177,8 @@ async function accountView() {
     toast(r === 'sent' ? 'اتبعتت تجربة' :
       r === 'no_perm' ? 'أندرويد مش مدي للتطبيق إذن الإشعارات. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' :
       r === 'blocked' ? 'الإشعارات مقفولة من إعدادات الموبايل للتطبيق ده.' :
-      r === 'channel_off' ? 'قناة التذكيرات مقفولة في إعدادات الإشعارات.' : 'التجربة ماجاتش');
+      r === 'channel_off' ? 'قناة التذكيرات مقفولة في إعدادات الإشعارات.' :
+      r === 'no_exact' ? 'أندرويد مش مدّي إذن المنبّهات الدقيقة. افتح: إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← المنبّهات والتذكيرات ← اسمح.' : 'التجربة ماجاتش');
   });
   // الأجهزة: كل واحد بيتشال من هنا، والتوكن بتاعه بيبقى لاغي في الساعة دي
   api('GET', '/api/devices').then((d) => {

@@ -106,9 +106,16 @@ public class ReminderService extends Service {
             java.util.List<String> order = new java.util.ArrayList<>();
             if (!remembered.isEmpty()) order.add(remembered);
             for (String a : Shell.ORDER) if (!order.contains(a)) order.add(a);
-            JSONArray items = null;
-            for (String base : order) { items = fetch(base, token); if (items != null) break; }
-            if (items == null) { save(); return; }
+            JSONObject answer = null;
+            for (String base : order) { answer = fetch(base, token); if (answer != null) break; }
+            if (answer == null) { save(); return; }
+            JSONArray items = answer.optJSONArray("items");
+            if (items == null) items = new JSONArray();
+            // الجاي في الـ٢٤ ساعة بيتحوّل منبّهات دقيقة في أندرويد نفسه: الخدمة ممكن تتقتل،
+            // والمنبّه بيصحّي الجهاز في وقته بالظبط
+            JSONArray upcoming = answer.optJSONArray("upcoming");
+            AlarmScheduler.remember(this, upcoming);
+            AlarmScheduler.schedule(this, upcoming);
             LAST_CODE = 200;
             LAST_N = items.length();
             LAST_OK = LAST_AT;
@@ -142,7 +149,7 @@ public class ReminderService extends Service {
         } catch (Throwable ignored) { }
     }
 
-    private JSONArray fetch(String base, String token) {
+    private JSONObject fetch(String base, String token) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(base + "/api/reminders/due").openConnection();
@@ -154,7 +161,7 @@ public class ReminderService extends Service {
             byte[] buf = new byte[4096]; int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             in.close();
-            return new JSONObject(new String(out.toByteArray(), "UTF-8")).optJSONArray("items");
+            return new JSONObject(new String(out.toByteArray(), "UTF-8"));
         } catch (Exception e) {
             note("مفيش رد من " + base);
             return null;
@@ -163,19 +170,40 @@ public class ReminderService extends Service {
         }
     }
 
-    private void show(String title, String body, String url) {
-        Intent open = new Intent(this, MainActivity.class);
+    /** نفس الإشعار من الخدمة ومن المنبّه: مكان واحد، عشان الشكل مايختلفش حسب مين بعته */
+    static void post(Context ctx, String title, String body, String url) {
+        Intent open = new Intent(ctx, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         open.putExtra("url", url);
-        PendingIntent pi = PendingIntent.getActivity(this, (title + url).hashCode(), open,
+        PendingIntent pi = PendingIntent.getActivity(ctx, (title + url).hashCode(), open,
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
         b.setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
             .setSmallIcon(R.drawable.ic_stat_reminder).setAutoCancel(true)
             .setContentIntent(pi).setPriority(Notification.PRIORITY_HIGH);
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify((title + url).hashCode(), b.build());
     }
+
+    /** علامة «ده اتقال النهارده» — بيكتبها المنبّه كمان عشان مفيش تذكير يتكرر */
+    static void markShown(Context ctx, String mark) {
+        try {
+            SharedPreferences p = Prefs.of(ctx);
+            Set<String> shown = new HashSet<>(p.getStringSet("shown", new HashSet<>()));
+            if (!shown.add(mark)) return;
+            p.edit().putStringSet("shown", shown).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /** هل أندرويد بيسمح للخدمة تفضل صاحية؟ لو لأ، المنبّهات هي اللي بتوصّل التذكيرات */
+    static boolean batteryOk(Context ctx) {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        } catch (Throwable t) { return false; }
+    }
+
+    private void show(String title, String body, String url) { post(this, title, body, url); }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
