@@ -41,6 +41,15 @@ fi
 exit 0
 EOF
 chmod +x "$T/bin/docker"
+# keytool مزيّف: بصمة ثابتة، عشان الاختبار مايحتاجش JDK ولا مفتاح حقيقي
+cat > "$T/bin/keytool" <<'EOF'
+#!/usr/bin/env bash
+case " $* " in
+  *" -list "*) printf 'Keystore type: PKCS12\nSHA256: AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99\n' ;;
+esac
+exit 0
+EOF
+chmod +x "$T/bin/keytool"
 export PATH="$T/bin:$PATH"
 
 say() { echo "  ok $*"; }
@@ -61,7 +70,7 @@ git clone -q "$T/origin.git" "$T/app" 2>/dev/null
 git clone -q "$T/origin.git" "$T/other" 2>/dev/null
 for c in app other; do git -C "$T/$c" config user.email t@example.com; git -C "$T/$c" config user.name t; done
 mkdir -p "$T/app/deploy/systemd" "$T/app/android/keys"
-cp "$repo/deploy/autodeploy.sh" "$repo/deploy/rollback.sh" "$repo/deploy/apk-autobuild.sh" "$T/app/deploy/"
+cp "$repo/deploy/autodeploy.sh" "$repo/deploy/rollback.sh" "$repo/deploy/apk-autobuild.sh" "$repo/deploy/apk-key.sh" "$T/app/deploy/"
 echo "secret" > "$T/app/android/keys/mh.jks"
 printf 'android/keys/\nandroid/build/\n' > "$T/app/.gitignore"   # زي .gitignore الحقيقي: مخرجات البناء مش تغييرات محلية
 echo one > "$T/app/file.txt"

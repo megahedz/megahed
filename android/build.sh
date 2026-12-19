@@ -25,6 +25,13 @@ fi
 # اللي بينادي البناء بيعرف الكوميت أكتر من الصورة (الصورة فيها أدوات الأندرويد بس، من غير git)
 SHA=${BUILD_SHA:-$(git rev-parse --short HEAD 2>/dev/null || echo nogit)}
 CODE=${BUILD_CODE:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
+# رقم البناء بيمشي لفوق بس: لو الملف اللي جنب المفتاح فيه رقم أكبر، هو اللي يمشي
+# (التحديث بيتقارن بالرقم ده، فرقم بيرجع لورا معناه تحديث مش هيتسطّب)
+case $CODE in ''|*[!0-9]*) echo "BUILD_CODE مش رقم: $CODE"; exit 1;; esac
+if [ -f keys/version-code ]; then
+  stored=$(tr -dc '0-9' < keys/version-code 2>/dev/null || true)
+  [ -n "$stored" ] && [ "$stored" -gt "$CODE" ] && CODE=$stored
+fi
 APK="megaheds-home-$SHA.apk"
 mkdir -p app/src/main/java/eg/megahed/home
 cat > app/src/main/java/eg/megahed/home/BuildInfo.java <<JAVA
@@ -73,15 +80,37 @@ echo "   packaged with $PKG"
 "$BT/zipalign" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
 
 echo "5/6 key"
-mkdir -p keys
+# المفتاح اللي على الموبايل هو اللي يوقّع. لو مش موجود البناء بيوقف — مش بيعمل مفتاح جديد،
+# لأن المفتاح الجديد معناه إن التحديث مش هيتسطّب فوق التطبيق اللي عنده.
 if [ ! -f keys/mh.jks ]; then
-  keytool -genkeypair -keystore keys/mh.jks -alias mh -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass megahome -keypass megahome -dname "CN=Megahed's Home" >/dev/null 2>&1
-  echo "   made a new signing key in android/keys/mh.jks - keep it, updates must be signed with the same one"
+  echo "مفيش مفتاح توقيع في android/keys/mh.jks"
+  echo "مش بعمل مفتاح جديد من نفسي: التحديث لازم يتوقّع بنفس المفتاح اللي متسطّب على الموبايل."
+  echo "المفتاح بيتنقل من السيرفر أو من نسخة احتياطية. لو ده أول تنصيب أصلًا: MH_INIT_KEY=1 bash deploy/apk-key.sh"
+  exit 1
+fi
+if [ -z "${MH_KEY_PASS:-}" ]; then
+  echo "باسورد المفتاح مش واصل للبناء (MH_KEY_PASS) — اللي بينادي البناء بيقراه من android/keys/mh.pass"
+  exit 1
+fi
+if [ -z "${MH_CERT_SHA256:-}" ]; then
+  echo "بصمة الشهادة مش واصلة للبناء (MH_CERT_SHA256) — اللي بينادي البناء بيقراها من android/keys/mh-cert.sha256"
+  exit 1
 fi
 
 echo "6/6 sign"
-"$BT/apksigner" sign --ks keys/mh.jks --ks-pass pass:megahome --key-pass pass:megahome \
+"$BT/apksigner" sign --ks keys/mh.jks --ks-pass "pass:$MH_KEY_PASS" --key-pass "pass:$MH_KEY_PASS" \
   --out "$OUT/$APK" "$OUT/aligned.apk"
+
+# البصمة اللي في الـ APK نفسه لازم تكون هي المتسجّلة. لو اختلفت، الملف بيتمسح
+# بدل ما يتقدّم لحد ما يكتشف على الموبايل إنه مش هيتسطّب.
+got=$("$BT/apksigner" verify --print-certs "$OUT/$APK" | awk '/SHA-256 digest:/{print $NF; exit}' | tr -d ':' | tr 'A-F' 'a-f')
+want=$(printf '%s' "$MH_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')
+if [ -z "$got" ] || [ "$got" != "$want" ]; then
+  rm -f "$OUT/$APK"
+  echo "الـ APK متوقّع بمفتاح مختلف عن المتسجّل — اتمسح."
+  echo "   المتسجّل: $want"
+  echo "   اللي في الملف: ${got:-مقروء}"
+  exit 1
+fi
 "$BT/apksigner" verify --print-certs "$OUT/$APK" | head -4
 ls -l "$OUT/$APK"

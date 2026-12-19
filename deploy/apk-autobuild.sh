@@ -199,8 +199,15 @@ fail() {
 docker build -q -f "$APP_DIR/deploy/android/Dockerfile" -t "$IMAGE" "$APP_DIR" >>"$STATE/apk-docker.log" 2>&1 \
   || fail "بناء صورة الأندرويد فشل — آخر سطور: $(tail -n 2 "$STATE/apk-docker.log" | tr '\n' ' ')"
 
-code=$(git rev-list --count "$target" 2>/dev/null || echo 1)
-docker run --rm -e BUILD_SHA="$short_target" -e BUILD_CODE="$code" \
+# الباسورد والبصمة ورقم البناء من مكان واحد (deploy/apk-key.sh): المفتاح مش بيتعمل هنا،
+# وبصمته لازم تطابق المتسجّلة، والرقم بيمشي لفوق بس
+if ! keyout=$(MH_APP_DIR="$APP_DIR" MH_KEYS_DIR="$KEYS" MH_APK_IMAGE="$IMAGE" bash "$APP_DIR/deploy/apk-key.sh" 2>"$STATE/apk-key.err"); then
+  fail "مفتاح التوقيع: $(tail -n 2 "$STATE/apk-key.err" | tr '\n' ' ')"
+fi
+eval "$keyout"
+
+docker run --rm -e BUILD_SHA="$short_target" -e BUILD_CODE="$BUILD_CODE" \
+  -e MH_KEY_PASS="$MH_KEY_PASS" -e MH_CERT_SHA256="$MH_CERT_SHA256" \
   -v "$WT":/src -v "$KEYS":/src/android/keys:ro "$IMAGE" >>"$STATE/apk-docker.log" 2>&1 \
   || fail "بناء الـ APK جوه الصورة فشل — آخر سطور: $(tail -n 2 "$STATE/apk-docker.log" | tr '\n' ' ')"
 
