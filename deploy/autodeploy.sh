@@ -24,7 +24,23 @@ FAILED=$STATE/failed-commit
 PREV=$STATE/previous-commit
 mkdir -p "$STATE"
 
+STATUS_DIR=$APP_DIR/deploy-state
+STATUS=$STATUS_DIR/status.json
+mkdir -p "$STATUS_DIR"
+
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
+# ملف الحالة اللي التطبيق بيعرضه: رقم الكوميت، وقت آخر فحص، نجح ولا فشل، والسبب بالعربي.
+# بيتكتب في كل دورة (حتى لو مفيش جديد) عشان الشاشة تعرف تقول «آخر فحص» بصدق.
+write_status() {
+  local ok=$1 note=${2:-}
+  note=${note//\\/}; note=${note//\"/\'}
+  printf '{"ok":%s,"at":"%s","sha":"%s","prev":"%s","remote":"%s","note":"%s","branch":"%s"}\n' \
+    "$ok" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
+    "$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '')" \
+    "$(cat "$PREV" 2>/dev/null | cut -c1-12)" \
+    "$(git -C "$APP_DIR" rev-parse --short "origin/$BRANCH" 2>/dev/null || echo '')" \
+    "$note" "$BRANCH" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+}
 log() { printf '%s %s\n' "$(ts)" "$*" | tee -a "$LOG"; }
 short() { git rev-parse --short "$1" 2>/dev/null || echo "$1"; }
 
@@ -96,7 +112,7 @@ if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 200000 ]; then
   tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 fi
 
-[ -f "$PAUSE" ] && return 0                       # paused on purpose: stay quiet
+[ -f "$PAUSE" ] && { write_status true "متوقف مؤقتًا من $(cat "$PAUSE")"; return 0; }   # paused on purpose
 
 # one at a time: scripts/apk.sh holds the same lock, so a deploy never lands in the middle of a build
 exec 9>"$LOCK"
@@ -108,6 +124,7 @@ fi
 cd "$APP_DIR" || { log "مش لاقي مجلد البرنامج: $APP_DIR"; return 1; }
 if ! git fetch --quiet origin "$BRANCH"; then
   log "فشل: مش عارف أجيب origin/$BRANCH (الشبكة؟) — هجرب تاني في الدورة الجاية"
+  write_status false "مش عارف يوصل GitHub (الشبكة؟). هيحاول تاني في الدورة الجاية."
   return 1
 fi
 remote=$(git rev-parse "origin/$BRANCH")
@@ -124,7 +141,7 @@ need=0
 [ "$remote" != "$deployed" ] && need=1
 [ "$head" != "$deployed" ] && need=1
 [ -n "$running" ] && [ "$running" != "$(short "$head")" ] && need=1
-if [ "$need" = 0 ]; then return 0; fi        # مفيش جديد فعلًا: مفيش دوشة في اللوج
+if [ "$need" = 0 ]; then write_status true "مفيش جديد"; return 0; fi        # مفيش جديد فعلًا
 
 # الملفات المتولّدة من البناء (زي Build.java اللي build.sh بيكتبه) مش تعديلاته: لو وقفنا عليها
 # النشر هيتقفل للأبد بعد أول بناء APK. فبنبص على الملفات المتتبعة بس — أي تعديل حقيقي بإيده
@@ -132,6 +149,7 @@ if [ "$need" = 0 ]; then return 0; fi        # مفيش جديد فعلًا: م�
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   log "اتخطّى: فيه تعديلات محلية في ملفات متتبعة في $APP_DIR - النشر بيقف لحد ما تتشال"
   log "التعديلات: $(git status --porcelain --untracked-files=no | head -n 5 | tr '\n' ' ')"
+  write_status false "فيه تعديلات محلية في ملفات المشروع، فالنشر واقف لحد ما تتشال."
   return 0
 fi
 # the signing keys live on his server only. If a commit ever starts tracking them, stop before
@@ -159,16 +177,19 @@ export MH_BUILD_SHA=$(git rev-parse --short HEAD)
 if out=$(docker compose up -d --build 2>&1); then
   if wait_healthy; then
     log "تم: شغال على $(git rev-parse --short HEAD)"
+    write_status true "اتنشر $(git rev-parse --short HEAD)"
     printf '%s %s %s\n' "$(ts)" "$(git rev-parse HEAD)" "$(git log -1 --pretty=%s)" >> "$STATE/deploys"
     git rev-parse HEAD > "$STATE/last-deploy"
     rm -f "$FAILED"
   else
     log "فشل: البرنامج مش سليم بعد النشر. رجوع بأمر واحد: bash $APP_DIR/deploy/rollback.sh"
+    write_status false "النشر خلص بس البرنامج مش سليم. محتاج رجوع: bash deploy/rollback.sh"
     git rev-parse HEAD > "$FAILED"
     return 1
   fi
 else
   log "فشل البناء: $(printf '%s' "$out" | tail -n 3 | tr '\n' ' ')"
+  write_status false "البناء فشل. اللوج: bash deploy/autodeploy.sh log 40"
   log "رجوع بأمر واحد: bash $APP_DIR/deploy/rollback.sh"
   git rev-parse HEAD > "$FAILED"
   return 1

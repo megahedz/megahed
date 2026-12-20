@@ -83,6 +83,16 @@ export function srvHtml(d) {
     </div>
     <div class="srvmeta"><div><b class="iso" dir="ltr">${esc(h.kernel || '—')}</b>النواة</div><div><b>${nf.format(Number(h.cores) || 0)}</b>أنوية</div><div><b>${srvAge(d.age_s)}</b>آخر قراءة</div></div>
   </section>
+  <section class="card"><h2>التحديث الأوتوماتيكي</h2>
+    ${(() => {
+      const u = d.deploy || {};
+      if (!u.known) return `<div class="sub">مفيش ملف حالة من <span class="iso" dir="ltr">deploy/autodeploy.sh</span>، يعني التحديث الأوتوماتيكي <b>مش متثبت</b> على السيرفر. أمر التثبيت مرة واحدة: <span class="iso" dir="ltr">bash /opt/megaheds-home/deploy/install-autodeploy.sh</span></div>`;
+      const when = u.at ? srvAge(Math.max(0, Math.round((Date.now() - Date.parse(u.at)) / 1000))) : '—';
+      return `<div class="srvstate ${u.ok ? '' : 'bad'}">${u.ok ? 'شغال أوتوماتيك' : 'آخر محاولة فشلت'}</div>
+        <div class="srvmeta"><div><b class="iso" dir="ltr">${esc(u.sha || '—')}</b>الشغال</div><div><b class="iso" dir="ltr">${esc(u.remote || '—')}</b>على GitHub</div><div><b>${when}</b>آخر فحص</div></div>
+        ${u.ok ? `<div class="sub mt8">مش محتاج تعمل حاجة: أول ما يوصل كوميت جديد على ${esc(u.branch || 'main')}، السيرفر بينزّله ويعيد البناء لوحده.</div>` : `<div class="sub mt8 goldmt4">${esc(u.note || 'المحاولة الأخيرة مافحلتش.')} وده بيبان كمان في اللوج: <span class="iso" dir="ltr">bash deploy/autodeploy.sh log 40</span></div>`}`;
+    })()}
+  </section>
   <section class="card"><h2>المعالج</h2>
     <div class="srvbig">${nf.format(Math.round(Number(cpu.pct || 0) * 10) / 10)}<small>%</small></div>
     ${srvBar(cpu.pct, srvLevel(cpu.pct, 80, 95))}

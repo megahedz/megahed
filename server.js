@@ -1,6 +1,7 @@
 // Megahed's Home - phase 1 server. Node 22 + Postgres (pg). No file store: everything lives in DATABASE_URL.
 import http from 'node:http';
-import fs from 'node:fs';
+import fs from 'node:fs'
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
@@ -746,7 +747,28 @@ route('GET', '/api/live', {}, async ({ user }) => {
 
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
-route('GET', '/api/server', { owner: true }, async () => serverStatus());
+// حالة التحديث الأوتوماتيكي: ملف صغير بيكتبه deploy/autodeploy.sh على الهوست، ومتوصّل بالحاوية
+// قراءة بس (./deploy-state:/data/deploy:ro). مفيش ملف = التايمر مش متثبت، والشاشة بتقول كده.
+const DEPLOY_STATUS = process.env.MH_DEPLOY_STATUS || '/data/deploy/status.json';
+async function deployState() {
+  try {
+    const raw = await fsp.readFile(DEPLOY_STATUS, 'utf8');
+    const d = JSON.parse(raw);
+    return {
+      known: true,
+      ok: !!d.ok,
+      at: d.at || '',
+      sha: d.sha || BUILD_SHA,
+      remote: d.remote || '',
+      note: d.note || '',
+      branch: d.branch || 'main',
+    };
+  } catch {
+    return { known: false, sha: BUILD_SHA };
+  }
+}
+
+route('GET', '/api/server', { owner: true }, async () => ({ ...(await serverStatus()), deploy: await deployState(), build_sha: BUILD_SHA }));
 
 // ---------- التقارير: شهر أو مدى، إجماليات وتصنيفات ومقارنة، وتصدير xlsx/csv ----------
 // الخصوصية زي شاشة «شهري» بالظبط: المالك بيشوف مصروفات البيت كله، والعضو بيشوف مصروفاته هو،
