@@ -86,7 +86,9 @@ export function srvHtml(d) {
   <section class="card"><h2>التحديث الأوتوماتيكي</h2>
     ${(() => {
       const u = d.deploy || {};
-      if (!u.known) return `<div class="sub">مفيش ملف حالة من <span class="iso" dir="ltr">deploy/autodeploy.sh</span>، يعني التحديث الأوتوماتيكي <b>مش متثبت</b> على السيرفر. أمر التثبيت مرة واحدة: <span class="iso" dir="ltr">bash /opt/megaheds-home/deploy/install-autodeploy.sh</span></div>`;
+      // مفيش ملف حالة ≠ التايمر مش متثبت: الملف بيتكتب في أول دورة بعد ما التحديث ده ينزل.
+      // فبنقول اللي إحنا عارفينه بس، ومابنطلبش تثبيت على أساس غياب الملف.
+      if (!u.known) return `<div class="sub">لسه مافيش تقرير من التحديث الأوتوماتيكي على الجهاز ده. لو التايمر متثبت، أول دورة بتكتب التقرير في خلال دقيقتين. تتأكد بالأمر: <span class="iso" dir="ltr">bash deploy/autodeploy.sh status</span></div>`;
       const when = u.at ? srvAge(Math.max(0, Math.round((Date.now() - Date.parse(u.at)) / 1000))) : '—';
       return `<div class="srvstate ${u.ok ? '' : 'bad'}">${u.ok ? 'شغال أوتوماتيك' : 'آخر محاولة فشلت'}</div>
         <div class="srvmeta"><div><b class="iso" dir="ltr">${esc(u.sha || '—')}</b>الشغال</div><div><b class="iso" dir="ltr">${esc(u.remote || '—')}</b>على GitHub</div><div><b>${when}</b>آخر فحص</div></div>
