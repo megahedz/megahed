@@ -27,7 +27,7 @@ import { seedLibrary } from './lib/library.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import * as serverctl from './lib/serverctl.js';
-import { VEGETABLES, CARBS, UNITS, buildWords } from './lib/fridge.js';
+import { VEGETABLES, CARBS, UNITS, buildWords, planUse } from './lib/fridge.js';
 import * as billfetch from './lib/billfetch.js';
 import { policyError } from './lib/pass.js';
 import * as totp from './lib/totp.js';
@@ -1570,7 +1570,12 @@ route('POST', '/api/meals', {}, async ({ user, body }) => {
   await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,library_id,title) VALUES ($1,$2::date,$3,$4,$5,$6)
     ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=excluded.dish_id, library_id=excluded.library_id, title=excluded.title`,
     user.household_id, day, slot, dishId, libraryId, title);
-  return { ok: true };
+  // اللي الطبق ده استهلكه من التلاجة (لو الحاجة موجودة عندنا بمقاديرها)
+  let dish = null;
+  if (libraryId) dish = await one('SELECT title, ingredients, amounts FROM dish_library WHERE id=$1', libraryId);
+  else if (dishId) dish = await one('SELECT name AS title, ingredients, \'{}\'::jsonb AS amounts FROM dishes WHERE id=$1', dishId);
+  const fridge = await useFromFridge(user, dish);
+  return { ok: true, fridge };
 });
 route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
   await q('DELETE FROM meal_plan WHERE household_id=$1 AND day=$2::date AND slot=$3', user.household_id, mealDay(params.day), String(params.slot));
@@ -1581,10 +1586,36 @@ route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
 // الشاشة الجديدة: «عندي إيه في التلاجة» فوق، ولما يدوس غدا/فطار/عشا يختار بروتين من التلاجة،
 // وخضار من القايمة الكاملة، والطبق الآخر (ممكن اتنين). الاقتراح بيتحسب من التلاتة دول.
 const fridgeOut = (r) => ({ id: r.id, name: r.name, kind: r.kind, qty: Number(r.qty), unit: r.unit });
-route('GET', '/api/fridge', {}, async ({ user }) => ({
-  items: (await all('SELECT * FROM fridge_items WHERE household_id=$1 ORDER BY kind, id', user.household_id)).map(fridgeOut),
-  vegetables: VEGETABLES, carbs: CARBS, units: UNITS,
-}));
+route('GET', '/api/fridge', {}, async ({ user }) => {
+  const month = cairo().slice(0, 7);
+  const items = (await all('SELECT * FROM fridge_items WHERE household_id=$1 ORDER BY kind, id', user.household_id)).map(fridgeOut);
+  const saved = await one('SELECT month, items FROM fridge_stock WHERE household_id=$1 AND month=$2', user.household_id, month);
+  const prev = await one('SELECT month, items FROM fridge_stock WHERE household_id=$1 AND month<$2 ORDER BY month DESC LIMIT 1', user.household_id, month);
+  return {
+    items, vegetables: VEGETABLES, carbs: CARBS, units: UNITS,
+    // استوك الشهر: لو الشهر ده لسه مابدأش، بنعرض اللي فات بنفس كمياته عشان يعدّل ويحفظ
+    restock: { month, done: !!saved, due: !saved, from: prev ? prev.month : null, items: (prev && Array.isArray(prev.items)) ? prev.items : (saved ? null : items) },
+  };
+});
+// استوك الشهر: نفس الحاجات بأرقام جديدة. بيحدّث الكميات (وبيضيف الجديد)، وبيحفظ صورة الشهر.
+route('POST', '/api/fridge/restock', {}, async ({ user, body }) => {
+  const list = (Array.isArray(body.items) ? body.items : []).map((x) => ({
+    name: str(x && x.name, 60), kind: ['protein', 'veg', 'other'].includes(x && x.kind) ? x.kind : 'protein',
+    qty: Number(x && x.qty), unit: str(x && x.unit, 20) || 'كيلو',
+  })).filter((x) => x.name && Number.isFinite(x.qty) && x.qty >= 0);
+  if (!list.length) throw bad('مفيش حاجات في الاستوك');
+  const month = cairo().slice(0, 7);
+  for (const it of list) {
+    const cur = await one('SELECT id FROM fridge_items WHERE household_id=$1 AND name=$2', user.household_id, it.name);
+    if (cur) await q('UPDATE fridge_items SET qty=$1, unit=$2, kind=$3, updated_at=now() WHERE id=$4', it.qty, it.unit, it.kind, cur.id);
+    else await q('INSERT INTO fridge_items (household_id,name,kind,qty,unit) VALUES ($1,$2,$3,$4,$5)', user.household_id, it.name, it.kind, it.qty, it.unit);
+  }
+  const after = (await all('SELECT * FROM fridge_items WHERE household_id=$1 ORDER BY kind, id', user.household_id)).map(fridgeOut);
+  await q(`INSERT INTO fridge_stock (household_id,month,items) VALUES ($1,$2,$3::jsonb)
+    ON CONFLICT (household_id,month) DO UPDATE SET items=excluded.items, saved_at=now()`,
+    user.household_id, month, JSON.stringify(after));
+  return { ok: true, month, items: after };
+});
 route('POST', '/api/fridge', {}, async ({ user, body }) => {
   const name = str(body.name, 60);
   if (!name) throw bad('اسم الحاجة فاضي');
@@ -1614,6 +1645,18 @@ route('DELETE', '/api/fridge/:id', {}, async ({ user, params }) => {
   if (!r.rowCount) throw new HttpError(404, 'مش موجود في التلاجة');
   return { ok: true };
 });
+
+// اللي الوجبة استهلكته من التلاجة: بنخصم بنفس وحدة اللي هو كتبها، وبنقف عند صفر،
+// وبنقول اللي مش واضح بدل ما نخمّن في السكوت.
+async function useFromFridge(user, dish) {
+  if (!dish || !(dish.ingredients || []).length) return { takes: [], notes: [] };
+  const items = await all('SELECT * FROM fridge_items WHERE household_id=$1', user.household_id);
+  const plan = planUse(items.map((r) => ({ ...r, qty: Number(r.qty) })), dish);
+  for (const t of plan.takes) {
+    if (t.take > 0) await q('UPDATE fridge_items SET qty=$1, updated_at=now() WHERE id=$2 AND household_id=$3', t.left, t.id, user.household_id);
+  }
+  return { takes: plan.takes.filter((t) => t.take > 0), notes: plan.notes };
+}
 
 // بناء الوجبة: البروتين + الخضار + النشويات اللي اختارها = كلمات البحث في مكتبته.
 // الترتيب على التغطية زي البحث بالظبط، واللي مش موجود في المكتبة بيتجاب من النت.
@@ -1758,7 +1801,8 @@ route('POST', '/api/meals/from-web', {}, async ({ user, body }) => {
   await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,library_id,title) VALUES ($1,$2::date,$3,NULL,$4,$5)
     ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=NULL, library_id=excluded.library_id, title=excluded.title`,
     user.household_id, day, slot, row.id, title);
-  return { ok: true, library_id: row.id };
+  const fridge = await useFromFridge(user, { title, ingredients: ings, amounts: [] });
+  return { ok: true, library_id: row.id, fridge };
 });
 
 // «اقترح لي»: طبق من المكتبة مش متخطّط في آخر ٧ أيام، ولو كله متخطّط بيرجع أقدم واحد اتخطّط

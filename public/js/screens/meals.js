@@ -1,7 +1,7 @@
 // نطبخ إيه: خطة أسبوع (فطار/غدا/عشا) من مكتبة أطباق البيت، واقتراح من اللي مش متخطّط،
 // وزرار واحد بيحوّل مكونات الأسبوع لمشتريات الشهر.
 
-import { act, api, closeSheet, esc, formSheet, nf, sheet, shell, toast } from '../core.js';
+import { act, api, closeSheet, esc, formSheet, monthName, nf, sheet, shell, toast } from '../core.js';
 import { render } from '../router.js';
 
 const DAY_NAME = ['السبت', 'الأحد', 'الاتنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
@@ -16,6 +16,7 @@ export function mealSlot(day, slot, meal, slots) {
 
 export async function mealsView() {
   const d = await api('GET', '/api/meals');
+  const fr = await api('GET', '/api/fridge').catch(() => ({ items: [], vegetables: [], carbs: [], units: [] }));
   // التاريخين معزولين، وإلا الترتيب بيتقلب في واجهة من اليمين
   const weekLabel = `من <span class="iso" dir="ltr">${mealDate(d.days[0].day)}</span> لـ <span class="iso" dir="ltr">${mealDate(d.days[6].day)}</span>`;
   shell('meals', `
@@ -24,6 +25,14 @@ export async function mealsView() {
     <a class="link fs14" href="#/meals" id="wprev">‹ الأسبوع اللي فات</a>
     <a class="link fs14" id="wnext" href="#/meals">الأسبوع الجاي ›</a>
   </div>
+  <section class="card"><h2>عندي إيه في التلاجة</h2>
+    ${fr.restock && fr.restock.due ? `<div class="restock"><span>${fr.restock.from ? `استوك ${monthName(fr.restock.month)} — نفس حاجات الشهر اللي فات، عدّل الكميات بس` : `استوك ${monthName(fr.restock.month)} — ابدأ من اللي عندك دلوقتي`}</span>
+      <button class="btn sm" id="restock">ابدأ الاستوك</button></div>` : ''}
+    ${fr.items.length ? fr.items.map((x) => `<div class="fridge"><span class="fn">${esc(x.name)}</span>
+      <span class="fq">${x.qty > 0 ? `${nf.format(x.qty)} ${esc(x.unit)}` : 'خلص'}</span>
+      <button class="link fs13" data-fedit="${x.id}">تعديل</button></div>`).join('') : '<div class="empty">لسه مفيش حاجة. ضيف اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
+    <button class="btn alt sm mt10" id="addfridge">+ ضيف حاجة للتلاجة</button>
+  </section>
   <button class="btn alt" id="shop">ضيف مكونات الأسبوع للمشتريات</button>
   <section class="card"><h2>الأسبوع</h2>
     ${d.days.map((x, i) => `<div class="mday ${x.day === d.today ? 'today' : ''}">
@@ -44,7 +53,12 @@ export async function mealsView() {
   document.getElementById('wnext').onclick = (e) => { e.preventDefault(); goWeek(1); };
   document.getElementById('adddish').onclick = () => dishForm(null, d);
   document.querySelectorAll('[data-editd]').forEach((b) => { b.onclick = () => dishForm(d.dishes.find((x) => String(x.id) === b.dataset.editd), d); });
-  document.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => slotSheet(b.dataset.day, b.dataset.slot, d); });
+  document.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => slotSheet(b.dataset.day, b.dataset.slot, d, fr); });
+  const addFridge = () => fridgeForm(null, fr);
+  document.getElementById('addfridge').onclick = addFridge;
+  const rs = document.getElementById('restock');
+  if (rs) rs.onclick = () => restockSheet(fr);
+  document.querySelectorAll('[data-fedit]').forEach((b) => { b.onclick = () => fridgeForm(fr.items.find((x) => String(x.id) === b.dataset.fedit), fr); });
   document.getElementById('shop').onclick = () => act(async () => {
     const r = await api('POST', '/api/meals/shopping', { week: d.start });
     toast(r.total ? `اتضاف ${nf.format(r.added)}، و${nf.format(r.skipped)} كان موجود` : 'مفيش مكونات في أطباق الأسبوع ده');
@@ -53,92 +67,137 @@ export async function mealsView() {
 
 const shiftDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
-// اختيار الوجبة: هو بيكتب «فراخ وبطاطس» ويدوس «اقترح لي»، والاقتراحات بتيجي من مكتبة
-// البرنامج (٥٤٨ طبق) ومن أطباق البيت. اللي بيختاره بيتحفظ في مربع اليوم، والدوس عليه تاني
-// بيفتح الوصفة/الفيديو ويقدر يغيّرها.
-function slotSheet(day, slot, d) {
+// بناء الوجبة: البروتين من التلاجة، والخضار من قايمة كاملة (ممكن أكتر من واحدة)، والطبق الآخر
+// (ممكن اتنين). الاقتراح من مكتبته على قد اللي اختاره، والوصفة بتفتح في نفس الشيت.
+// لو مش عاجبه، بيقترح من النت — واللي يختاره بيتحفظ في مربع اليوم.
+function slotSheet(day, slot, d, fr) {
   const meal = (d.days.find((x) => x.day === day) || { meals: {} }).meals[slot];
   const head = `<h2>${esc(d.slots[slot])} · ${esc(day)}</h2>`;
   if (meal) return mealSheet(day, slot, d, meal, head);
 
+  const pick = { protein: '', vegs: [], carbs: [] };
+  const proteins = (fr.items || []).filter((x) => x.kind === 'protein');
   const s = sheet(`<div class="f">${head}
-    <input name="q" placeholder="اكتب اسم الأكل أو مكوناته (فراخ وبطاطس)" aria-label="اسم الأكل">
-    <button class="btn" id="find">اقترح لي</button>
-    <div id="res" class="sub">اكتب وادوس «اقترح لي»: بندوّر في مكتبتك الأول، ولو مش موجودة بندوّر بره.</div>
-    <button class="btn ghost" id="freesave">احفظ الاسم زي ما كتبته</button>
-    <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
-  s.querySelector('#cancelsheet').onclick = closeSheet;
-  const box = s.querySelector('#res');
-  const btn = s.querySelector('#find');
-  const save = async (payload) => { await api('POST', '/api/meals', { day, slot, ...payload }); closeSheet(); toast('اتحفظ'); render(); };
-  const saveWeb = async (item) => { await api('POST', '/api/meals/from-web', { day, slot, ...item }); closeSheet(); toast('اتحفظ'); render(); };
-  const q = () => String(s.querySelector('[name=q]').value || '').trim();
-  // آخر بحث هو اللي بيرسم بس. البحث القديم مابيرسمش ومابيسيبش السبينر شغال لوحده.
-  let seq = 0;
-  const label = (x, words) => {
-    const mins = x.minutes ? ` · ${nf.format(x.minutes)} دقيقة` : '';
-    if (x.cov >= 1) return `فيه كل اللي كتبته${mins}`;
-    const miss = (x.missing_words || []).join('، ');
-    return `فيه ${nf.format(x.covered)} من ${nf.format(words.length)}${miss ? ` · ناقص ${esc(miss)}` : ''}${mins}`;
+    <div class="sub">اختار من اللي عندك في البيت، وإحنا نقترح.</div>
+    <div class="bstep"><b>١. البروتين</b><div id="bp" class="seg chips wrap"></div></div>
+    <div class="bstep"><b>٢. الخضار المتاح عندي</b><div id="bv" class="seg chips wrap"></div></div>
+    <div class="bstep"><b>٣. الطبق الآخر</b><div id="bc" class="seg chips wrap"></div></div>
+    <button class="btn" id="bsug">اقترح الوجبة</button>
+    <div id="bres"></div>
+    <button class="btn ghost" id="bcancel" type="button">إلغاء</button></div>`);
+  s.querySelector('#bcancel').onclick = closeSheet;
+  const res = s.querySelector('#bres');
+
+  const drawPick = () => {
+    const bp = s.querySelector('#bp');
+    const bv = s.querySelector('#bv');
+    const bc = s.querySelector('#bc');
+    bp.innerHTML = proteins.length
+      ? proteins.map((x) => `<button class="chipx${pick.protein === x.name ? ' on' : ''}" data-p="${esc(x.name)}">${esc(x.name)} <i>${nf.format(x.qty)} ${esc(x.unit)}</i></button>`).join('')
+      : '<span class="sub">التلاجة فاضية من البروتين. اقفل وضيف اللي عندك فوق.</span>';
+    bv.innerHTML = (fr.vegetables || []).map((v) => `<button class="chipx${pick.vegs.includes(v) ? ' on' : ''}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+    bc.innerHTML = (fr.carbs || []).map((c) => `<button class="chipx${pick.carbs.includes(c) ? ' on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+    bp.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { pick.protein = pick.protein === b.dataset.p ? '' : b.dataset.p; drawPick(); }; });
+    bv.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => { const v = b.dataset.v; pick.vegs = pick.vegs.includes(v) ? pick.vegs.filter((x) => x !== v) : [...pick.vegs, v]; drawPick(); }; });
+    bc.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { const c = b.dataset.c; pick.carbs = pick.carbs.includes(c) ? pick.carbs.filter((x) => x !== c) : [...pick.carbs, c]; drawPick(); }; });
   };
-  const sugLib = (x, words) => `<button class="sug" data-lib="${x.library_id || ''}" data-dish="${x.dish_id || ''}">
-    <b>${esc(x.title)}</b><span>${label(x, words)}${x.video ? ' · فيديو' : ''}</span></button>`;
-  const sugWeb = (x, words) => `<button class="sug" data-web="${esc(x.web_id)}">
-    <b>${esc(x.title)} <span class="pill">من النت</span></b>
-    <span>${label(x, words)}${x.video ? ' · فيديو' : ''}</span></button>`;
-  const bindRows = (root, items) => root.querySelectorAll('.sug').forEach((b) => { b.onclick = () => act(async () => {
-    if (b.dataset.web) {
-      const it = items.find((x) => String(x.web_id) === b.dataset.web);
-      if (!it) return;
-      await saveWeb({ web_id: it.web_id, title: it.title, minutes: it.minutes, url: it.url, video: it.video, ingredients: it.ingredients });
-    } else if (b.dataset.lib) await save({ library_id: Number(b.dataset.lib) });
-    else await save({ dish_id: Number(b.dataset.dish) });
-  }); });
-  const find = async () => {
-    const term = q();
-    const mine = ++seq;
-    box.innerHTML = 'بيدوّر…';
-    btn.classList.add('busy');
-    let r;
-    try { r = await api('GET', `/api/meals/find?q=${encodeURIComponent(term)}`); }
-    catch (e) { if (mine === seq) { box.innerHTML = esc(e.message); btn.classList.remove('busy'); } return; }
-    if (mine !== seq) return;                        // فيه بحث أحدث: النتيجة دي قديمة ومش بنرسمها
-    btn.classList.remove('busy');
-    if (!term) { box.innerHTML = 'المكتبة فيها أطباق كتير — اكتب مكوّن أو اسم طبق.'; return; }
-    if (!r.items.length && !r.need_web) { box.innerHTML = `مفيش حاجة فيها «${esc(term)}» في مكتبتك. جرّب كلمة تانية، أو احفظ الاسم زي ما هو.`; return; }
-    box.innerHTML = `${r.items.length ? `<div class="sub">من مكتبتك${r.partial ? ' — مفيش طبق فيه كل اللي كتبته، دي أقرب حاجة' : ''}</div>` : ''}
-      ${r.items.map((x) => sugLib(x, r.words)).join('')}`;
-    bindRows(box, r.items);
-    if (!r.need_web) return;
+  drawPick();
+
+  // بعد الحفظ: بنقول من التلاجة اتخصم إيه بالظبط، ولو حاجة مش واضحة بنقولها
+  const sayUsed = (r) => {
+    const takes = (r && r.fridge && r.fridge.takes) || [];
+    const notes = (r && r.fridge && r.fridge.notes) || [];
+    const line = takes.map((t) => `${t.name} ${nf.format(t.take)} ${t.unit}`).join('، ');
+    const msg = [line ? `اتحفظ · خصمت ${line}` : 'اتحفظ', ...notes].join(' · ');
+    toast(msg.length > 180 ? `${msg.slice(0, 177)}…` : msg);
+  };
+  const saveLib = async (x) => { const r = await api('POST', '/api/meals', { day, slot, ...(x.library_id ? { library_id: x.library_id } : { dish_id: x.dish_id }) }); closeSheet(); sayUsed(r); render(); };
+  const saveWeb = async (x) => { const r = await api('POST', '/api/meals/from-web', { day, slot, web_id: x.web_id, title: x.title, minutes: x.minutes, url: x.url, video: x.video, ingredients: x.ingredients }); closeSheet(); sayUsed(r); render(); };
+
+  const recipe = (x, fromWeb) => {
+    res.innerHTML = `<div class="mealbig"><b>${esc(x.title)}${fromWeb ? ' <span class="pill">من النت</span>' : ''}</b>
+        <span>${[x.minutes ? `${nf.format(x.minutes)} دقيقة` : '', fromWeb ? 'من النت' : (x.source || '')].filter(Boolean).join(' · ')}</span></div>
+      <div class="sub">${esc((x.ingredients || []).join('، ') || 'المقادير في الوصفة')}</div>
+      ${x.url ? `<a class="btn alt sm" href="${esc(x.url)}" target="_blank" rel="noopener">${x.video ? 'شوف الفيديو' : 'شوف الوصفة'}</a>` : ''}
+      <button class="btn" id="bput">حطها في ${esc(d.slots[slot])}</button>
+      <button class="btn ghost" id="bback">رجّع الاقتراحات</button>`;
+    res.querySelector('#bput').onclick = () => act(async () => { if (fromWeb) await saveWeb(x); else await saveLib(x); });
+    res.querySelector('#bback').onclick = () => drawSug(lastLib, lastWeb);
+  };
+
+  let lastLib = null; let lastWeb = null;
+  const sugRow = (x, fromWeb) => `<button class="sug" data-${fromWeb ? 'w' : 'l'}="${esc(String(fromWeb ? x.web_id : (x.library_id || x.dish_id)))}">
+    <b>${esc(x.title)}${fromWeb ? ' <span class="pill">من النت</span>' : ''}</b>
+    <span>${x.cov >= 1 ? 'فيه كل اللي اختارته' : `فيه ${nf.format(x.covered)} من ${nf.format(lastLib ? lastLib.words.length : 0)}`}${x.minutes ? ` · ${nf.format(x.minutes)} دقيقة` : ''}${x.video ? ' · فيديو' : ''}</span></button>`;
+
+  const drawSug = (lib, web) => {
+    lastLib = lib || lastLib; lastWeb = web || lastWeb;
+    const L = (lastLib && lastLib.items) || [];
+    const W = (lastWeb && lastWeb.items) || [];
+    if (!L.length && !W.length) {
+      res.innerHTML = '<div class="sub mt8">مفيش اقتراح على اللي اختارته. جرّب اختيار تاني، أو دوّر من النت.</div>';
+    } else {
+      res.innerHTML = `${L.length ? `<div class="sub mt8">${lastLib.partial ? 'مفيش طبق فيه كل اللي اختارته — دي أقرب حاجة' : 'من مكتبتك'}</div>${L.map((x) => sugRow(x, false)).join('')}` : ''}
+        ${W.length ? '<div class="sub mt8">من النت — مش من مكتبتك</div>' + W.map((x) => sugRow(x, true)).join('') : ''}`;
+    }
+    res.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => recipe(L.find((x) => String(x.library_id || x.dish_id) === b.dataset.l), false); });
+    res.querySelectorAll('[data-w]').forEach((b) => { b.onclick = () => recipe(W.find((x) => String(x.web_id) === b.dataset.w), true); });
+    const webBtn = res.querySelector('#bweb');
+    if (webBtn) webBtn.onclick = () => askWeb();
+  };
+  const askWeb = async () => {
     const note = document.createElement('div');
     note.className = 'sub mt8';
-    note.textContent = 'بدوّر بره المكتبة كمان…';
-    box.appendChild(note);
-    let w;
-    try { w = await api('GET', `/api/meals/web?q=${encodeURIComponent(term)}`); }
-    catch { if (mine === seq) note.textContent = 'مش قادر أوصل لوصفات النت دلوقتي.'; return; }
-    if (mine !== seq) return;
-    if (!w.ok) { note.textContent = w.reason || 'مش قادر أوصل لوصفات النت دلوقتي.'; return; }
-    if (!w.items.length) { note.textContent = 'ومفيش برضه في النت حاجة فيها كل اللي كتبته.'; return; }
-    note.remove();
-    const wrap = document.createElement('div');
-    wrap.innerHTML = `<div class="sub mt8">من النت — مش من مكتبتك، ومكتوب كل واحد مصدره</div>${w.items.map((x) => sugWeb(x, r.words)).join('')}`;
-    box.appendChild(wrap);
-    bindRows(wrap, w.items);
+    note.textContent = 'بدوّر بره المكتبة…';
+    res.appendChild(note);
+    try {
+      const w = await api('POST', '/api/meals/build/web', { protein: pick.protein, veg: pick.vegs, carbs: pick.carbs });
+      note.remove();
+      if (!w.ok) { res.insertAdjacentHTML('beforeend', '<div class="sub mt8">مش قادر أوصل لوصفات النت دلوقتي.</div>'); return; }
+      drawSug(lastLib, w);
+    } catch { note.textContent = 'مش قادر أوصل لوصفات النت دلوقتي.'; }
   };
-  btn.onclick = find;
-  let typing = null;
-  s.querySelector('[name=q]').oninput = (e) => {
-    clearTimeout(typing);
-    const v = String(e.target.value || '').trim();
-    if (v.length < 3) return;
-    typing = setTimeout(find, 350);          // وقفة قصيرة: مش طلب لكل حرف
+
+  s.querySelector('#bsug').onclick = async () => {
+    if (!pick.protein && !pick.vegs.length && !pick.carbs.length) { toast('اختار حاجة الأول'); return; }
+    res.innerHTML = 'بدوّر…';
+    try {
+      const r = await api('POST', '/api/meals/build', { protein: pick.protein, veg: pick.vegs, carbs: pick.carbs });
+      lastLib = r; lastWeb = null;
+      drawSug(r, null);
+      if (r.need_web) {
+        res.insertAdjacentHTML('beforeend', '<button class="btn ghost" id="bweb">مش عاجبني — اقترح من النت</button>');
+        const wb = res.querySelector('#bweb');
+        if (wb) wb.onclick = () => askWeb();
+      }
+    } catch (e) {
+      res.innerHTML = `مش قادر أجيب اقتراح: ${esc(e.message || String(e))}`;
+    }
   };
-  s.querySelector('#freesave').onclick = () => act(async () => {
-    const t = String(s.querySelector('[name=q]').value || '').trim();
-    if (!t) { toast('اكتب اسم الأكل الأول'); return; }
-    await save({ title: t });
+}
+
+// التلاجة: الاسم والكمية والوحدة، وإضافة/تعديل/حذف
+function fridgeForm(item, fr) {
+  const fs = formSheet({
+    title: item ? 'تعديل حاجة في التلاجة' : 'حاجة جديدة في التلاجة', submit: item ? 'احفظ' : 'ضيف',
+    fields: [
+      { name: 'name', placeholder: 'الاسم (فراخ، لحمة، بانيه…)', required: true, max: 60, wide: true, value: item ? item.name : '' },
+      { name: 'qty', placeholder: 'الكمية', inputmode: 'decimal', value: item ? String(item.qty) : '1' },
+      { name: 'unit', options: (fr.units || ['كيلو']).map((u) => [u, u]), value: item ? item.unit : 'كيلو' },
+      { name: 'kind', options: [['protein', 'بروتين'], ['veg', 'خضار'], ['other', 'حاجة تانية']], value: item ? item.kind : 'protein' },
+    ],
+    onSubmit: (v) => api(item ? 'PATCH' : 'POST', item ? `/api/fridge/${item.id}` : '/api/fridge', v),
   });
+  if (item) {
+    // الحذف من نفس الشيت: زرار تحت خالص
+    const box = fs.querySelector('.f') || fs;
+    const del = document.createElement('button');
+    del.className = 'btn ghost';
+    del.type = 'button';
+    del.textContent = 'شيلها من التلاجة';
+    del.onclick = () => act(async () => { await api('DELETE', `/api/fridge/${item.id}`); closeSheet(); toast('اتشالت'); render(); });
+    box.appendChild(del);
+  }
 }
 
 // وجبة محفوظة: الوصفة والفيديو، وتغييرها، وشيلها

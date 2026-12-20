@@ -49,6 +49,37 @@ try {
   assert.ok(web.reason, 'ورسالته موجودة');
   ok('لو النت مش متاح بيقول، مابيقعش');
 
+  // الخصم من التلاجة لما الوجبة تتحفظ: بنفس الوحدة، وبيقف عند صفر
+  const lib = (await him('GET', '/api/meals')).body.library;
+  const chickenDish = lib.find((x) => (x.ingredients || []).some((i) => /فراخ|دجاج/.test(i)));
+  assert.ok(chickenDish, 'فيه طبق فراخ في المكتبة');
+  const before = (await him('GET', '/api/fridge')).body.items.find((x) => x.name === 'فراخ');
+  const day = (await him('GET', '/api/meals')).body.today;
+  const saved = (await him('POST', '/api/meals', { day, slot: 'lunch', library_id: chickenDish.id })).body;
+  assert.ok(saved.fridge, 'الحفظ بيرجّع اللي اتخصم');
+  const took = saved.fridge.takes.find((t) => t.name === 'فراخ');
+  assert.ok(took, 'الفراخ اتخصمت');
+  assert.equal(took.unit, 'فرخة', 'بنفس الوحدة اللي كتبها');
+  const afterFridge = (await him('GET', '/api/fridge')).body.items.find((x) => x.name === 'فراخ');
+  assert.ok(afterFridge.qty < before.qty, 'الكمية قلت');
+  ok('الوجبة بتخصم من التلاجة بنفس الوحدة، وبتقول خصمت إيه');
+
+  // مش بتنزل تحت الصفر
+  await him('POST', '/api/meals', { day, slot: 'dinner', library_id: chickenDish.id });
+  await him('POST', '/api/meals', { day, slot: 'breakfast', library_id: chickenDish.id });
+  const zero = (await him('GET', '/api/fridge')).body.items.find((x) => x.name === 'فراخ');
+  assert.ok(zero.qty >= 0, 'مش بيبقى سالب');
+  assert.ok(saved.fridge.notes !== undefined, 'وفي notes لما الحاجة مش واضحة');
+  ok('الخصم بيقف عند صفر ومابينزلش سالب');
+
+  // استوك الشهر: نفس الحاجات بأرقام جديدة، ومرة واحدة في الشهر
+  const rf = (await him('GET', '/api/fridge')).body;
+  assert.equal(rf.restock.due, true, 'الشهر لسه مابدأش: محتاج استوك');
+  const rs = (await him('POST', '/api/fridge/restock', { items: [{ name: 'فراخ', kind: 'protein', qty: 3, unit: 'فرخة' }, { name: 'لحمة', kind: 'protein', qty: 2, unit: 'كيلو' }] })).body;
+  assert.equal(rs.items.find((x) => x.name === 'فراخ').qty, 3, 'الكمية اتحدثت');
+  assert.equal((await him('GET', '/api/fridge')).body.restock.done, true, 'الاستوك اتحفظ للشهر');
+  ok('استوك الشهر بيعدّل الكميات ويحفظ صورة الشهر');
+
   const del = (await him('DELETE', `/api/fridge/${ch.id}`)).status;
   assert.equal(del, 200);
   assert.equal((await him('GET', '/api/fridge')).body.items.length, 1, 'اتشال');
