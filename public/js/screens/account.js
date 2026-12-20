@@ -1,6 +1,6 @@
 // حسابك: هويتك، دعوة المدام، النسخة الاحتياطية، والخروج.
 
-import { act, api, cairoNow, esc, go, shell, state, time12, toast } from '../core.js';
+import { act, api, cairoNow, closeSheet, esc, go, shell, sheet, state, time12, toast } from '../core.js';
 import { disablePush, enablePush, missedLine, pushState, shellDiag, shellNotify } from '../push.js';
 import { render } from '../router.js';
 
@@ -36,6 +36,7 @@ export async function accountView() {
   </section>
   ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm mt10" id="inv">اعمل كود دعوة</button></section>` : ''}
   ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm btnlink" href="/api/export" download>نزّل نسخة</a><div class="sub mt8">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>` : ''}
+  ${me.role === 'owner' ? '<section class="card"><h2>التحقق بخطوتين</h2><div class="sub" id="totpbox">بيجيب…</div><div id="totpacts" class="mt10"></div></section>' : ''}
   <section class="card"><h2>التطبيق</h2><div class="sub" id="appup">بيجيب…</div>
     <div class="sub mt8" id="shellorigin"></div></section>
   <section class="card"><h2>الأجهزة اللي داخلة</h2><div id="devices" class="sub">بيجيب…</div></section>
@@ -139,6 +140,7 @@ export async function accountView() {
   }).catch(() => { const box = document.getElementById('devices'); if (box) box.textContent = 'مش متاح دلوقتي'; });
   const iv = document.getElementById('inv');
   if (iv) iv.onclick = () => act(async () => { const r = await api('POST', '/api/invite'); document.getElementById('invbox').innerHTML = `<div class="big big26" dir="ltr">${esc(r.code)}</div>`; });
+  loadTotp();
   document.getElementById('logout').onclick = () => act(async () => {
     let dev = '';
     try { dev = window.MHToken && window.MHToken.get ? String(window.MHToken.get() || '') : ''; } catch { /* a browser has no shell */ }
@@ -151,3 +153,88 @@ export async function accountView() {
 }
 
 // ---------- router ----------
+
+// ---------- التحقق بخطوتين ----------
+// TOTP قياسي: السر بيتولد على السيرفر، والـQR بيتولد على السيرفر كمان (مفيش خدمة برة بتشوف
+// السر). لو ماعرفش يصوّر الـQR، فيه المفتاح مكتوب بيتكتب بالإيد في الأبليكيشن.
+async function loadTotp() {
+  const box = document.getElementById('totpbox');
+  if (!box) return;
+  const acts = document.getElementById('totpacts');
+  const st = await api('GET', '/api/totp').catch(() => null);
+  if (!st) { box.textContent = 'مش متاح دلوقتي'; return; }
+  if (st.on) {
+    box.innerHTML = 'مفعّل. الدخول من أي جهاز جديد بيطلب كود من أبليكيشن المصادقة، وأكواد الاسترجاع اللي حفظتها بتشتغل مكانه.';
+    acts.innerHTML = '<button class="btn ghost sm" id="totpoff">اقفله</button>';
+    document.getElementById('totpoff').onclick = totpOff;
+  } else {
+    box.innerHTML = 'مقفول. لو فعّلته، أي دخول جديد هيطلب كود من أبليكيشن المصادقة (Google Authenticator أو أي واحد بيقرا TOTP).';
+    acts.innerHTML = '<button class="btn sm" id="totpon">فعّله</button>';
+    document.getElementById('totpon').onclick = totpOn;
+  }
+}
+
+function totpOn() {
+  const s = sheet(`<div class="f"><h2>تفعيل التحقق بخطوتين</h2>
+    <div class="sub">اكتب باسوردك الأول، وبعدها هتشوف QR تمسحه بالأبليكيشن.</div>
+    <input name="password" type="password" placeholder="الباسورد" autocomplete="current-password" dir="auto">
+    <button class="btn" id="tnext">التالي</button>
+    <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelector('#tnext').onclick = () => act(async () => {
+    const password = s.querySelector('[name=password]').value;
+    const r = await api('POST', '/api/totp/start', { password });
+    totpScan(r);
+  });
+}
+
+function totpScan({ secret, qr }) {
+  const pretty = String(secret).replace(/(.{4})/g, '$1 ').trim();
+  const s = sheet(`<div class="f"><h2>امسح الكود</h2>
+    <div class="sub">افتح أبليكيشن المصادقة وامسح الـQR. لو مش عارف تصوّره، اكتب المفتاح بالإيد.</div>
+    <div class="qrbox">${qr}</div>
+    <div class="sub mt6">المفتاح (لو محتاج تكتبه):</div>
+    <pre class="keyline" dir="ltr">${esc(pretty)}</pre>
+    <div class="sub mt6">وبعدها اكتب الكود اللي الأبليكيشن بيظهره:</div>
+    <input name="code" inputmode="numeric" placeholder="٦ أرقام" dir="ltr" autocomplete="one-time-code">
+    <button class="btn" id="tcode">خلّص التفعيل</button>
+    <button class="btn ghost" id="cancelsheet" type="button">بعدين</button></div>`);
+  s.querySelector('#cancelsheet').onclick = () => { closeSheet(); loadTotp(); };
+  s.querySelector('#tcode').onclick = () => act(async () => {
+    const r = await api('POST', '/api/totp/enable', { code: String(s.querySelector('[name=code]').value || '') });
+    totpCodes(r.recovery || []);
+  });
+}
+
+function totpCodes(codes) {
+  const text = codes.join('\n');
+  const s = sheet(`<div class="f"><h2>أكواد الاسترجاع</h2>
+    <div class="sub">دي بتتعرض مرة واحدة. كل كود بيشتغل مرة واحدة بدل كود الأبليكيشن لو الموبايل ضاع أو الأبليكيشن اتمسح. احفظهم أو اطبعهم دلوقتي.</div>
+    <pre class="keyline codes" dir="ltr">${esc(text)}</pre>
+    <button class="btn alt" id="tdl">نزّلهم ملف</button>
+    <button class="btn alt" id="tprint">اطبعهم</button>
+    <button class="btn ghost" id="cancelsheet" type="button">حفظتهم، اقفل</button></div>`);
+  s.querySelector('#cancelsheet').onclick = () => { closeSheet(); render(); };
+  s.querySelector('#tdl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`Megahed's Home — أكواد الاسترجاع\nكل كود بيشتغل مرة واحدة.\n\n${text}\n`], { type: 'text/plain;charset=utf-8' }));
+    a.download = 'megaheds-home-recovery-codes.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  s.querySelector('#tprint').onclick = () => window.print();
+}
+
+function totpOff() {
+  const s = sheet(`<div class="f"><h2>إلغاء التحقق بخطوتين</h2>
+    <div class="sub">الباسورد + الكود الحالي. بعد كده الدخول هيبقى باسورد وبس.</div>
+    <input name="password" type="password" placeholder="الباسورد" autocomplete="current-password" dir="auto">
+    <input name="code" inputmode="numeric" placeholder="الكود الحالي" dir="ltr">
+    <button class="btn danger" id="toff">اقفله</button>
+    <button class="btn ghost" id="cancelsheet" type="button">رجوع</button></div>`);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelector('#toff').onclick = () => act(async () => {
+    await api('POST', '/api/totp/disable', { password: s.querySelector('[name=password]').value, code: s.querySelector('[name=code]').value });
+    closeSheet(); toast('اتقفل'); render();
+  });
+}

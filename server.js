@@ -28,6 +28,7 @@ import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import * as billfetch from './lib/billfetch.js';
 import { policyError } from './lib/pass.js';
+import * as totp from './lib/totp.js';
 import { hashPass, checkPass } from './lib/pass.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -242,9 +243,88 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
   if (weakOnFunnel) {
     throw new HttpError(403, 'الحساب ده بيدخل من شبكة البيت أو تيلسكيل بس. افتح التطبيق على تيلسكيل وجرب تاني.');
   }
+  // التحقق بخطوتين للمالك: الباسورد لوحده مش كفاية، ومفيش جلسة قبل الكود.
+  if (u.role === 'owner' && u.totp_on) {
+    return { ok: false, need_totp: true, ticket: totpTicket(u.id) };
+  }
   await q('DELETE FROM login_locks WHERE user_id=$1', u.id);
   setSession(req, res, u.id);
   return { ok: true, weak: !!u.weak_password_ok };
+});
+
+// تكت بين الباسورد والكود: موقّع، عمره ٥ دقايق، ومربوط بالمستخدم. مش جلسة ومابيدخلش البرنامج.
+const totpTicket = (uid) => {
+  const body = Buffer.from(JSON.stringify({ u: uid, e: Date.now() + 5 * 60e3 })).toString('base64url');
+  return body + '.' + sign('totp:' + body);
+};
+const readTotpTicket = (t) => {
+  const [body, sig] = String(t || '').split('.');
+  if (!body || !sig) return null;
+  const want = sign('totp:' + body);
+  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+  try {
+    const j = JSON.parse(Buffer.from(body, 'base64url').toString());
+    return j.e > Date.now() ? j.u : null;
+  } catch { return null; }
+};
+
+route('POST', '/api/login/totp', { auth: false }, async ({ req, res, body, ip }) => {
+  const key = `totp:${ip}`;
+  throttle(key);
+  const uid = readTotpTicket(body.ticket);
+  if (!uid) throw new HttpError(400, 'خلص الوقت، ارجع اكتب الباسورد تاني');
+  const u = await one('SELECT * FROM users WHERE id=$1', uid);
+  if (!u || !u.totp_on || !u.totp_secret) throw new HttpError(400, 'الحساب مش مفعّل عليه التحقق بخطوتين');
+  const code = String(body.code || '').replace(/\s/g, '');
+  let okStep = null;
+  if (code.includes('-') || code.replace(/[^A-Za-z0-9]/g, '').length > 6) {
+    // كود استرجاع: بيتستخدم مرة واحدة وبيتعلّم مستعمل
+    const h = totp.codeHash(code);
+    const row = await one('SELECT id FROM recovery_codes WHERE user_id=$1 AND code_hash=$2 AND used_at IS NULL', u.id, h);
+    if (row) { await q('UPDATE recovery_codes SET used_at=now() WHERE id=$1', row.id); okStep = -1; }
+  } else {
+    okStep = totp.verify(u.totp_secret, code, { after: Number(u.totp_step) || 0 });
+  }
+  if (okStep === null) { noteFail(key); throw new HttpError(401, 'الكود غلط أو خلص وقته. جرّب الكود اللي بعده.'); }
+  if (okStep > 0) await q('UPDATE users SET totp_step=$2 WHERE id=$1', u.id, okStep);
+  await q('DELETE FROM login_locks WHERE user_id=$1', u.id);
+  setSession(req, res, u.id);
+  return { ok: true, used_recovery: okStep === -1, left: await one('SELECT count(*)::int AS n FROM recovery_codes WHERE user_id=$1 AND used_at IS NULL', u.id).then((r) => r.n) };
+});
+
+// تفعيل/إلغاء التحقق بخطوتين — للمالك بس، وبالباسورد. السر مابيخرجش لأي حد غير صاحب الحساب،
+// والـQR بيتولد على السيرفر (مفيش خدمة برة بتشوف السر).
+route('GET', '/api/totp', {}, async ({ user }) => ({ on: !!user.totp_on, owner: user.role === 'owner' }));
+
+route('POST', '/api/totp/start', { owner: true }, async ({ user, body }) => {
+  if (!checkPass(String(body.password || ''), user.pass)) throw bad('الباسورد غلط');
+  const secret = totp.newSecret();
+  await q('UPDATE users SET totp_secret=$2, totp_on=false WHERE id=$1', user.id, secret);
+  const uri = totp.otpauth({ secret, account: user.email || user.name });
+  return { secret, otpauth: uri, qr: await totp.qrSvg(uri) };
+});
+
+route('POST', '/api/totp/enable', { owner: true }, async ({ user, body, ip }) => {
+  if (!user.totp_secret) throw bad('ابدأ التفعيل من الأول');
+  const s = totp.verify(user.totp_secret, String(body.code || ''), { window: 1, after: Number(user.totp_step) || 0 });
+  if (!s) throw bad('الكود مش مظبوط. اتأكد إن ساعة الموبايل مظبوطة وجرب الكود اللي بعده.');
+  const codes = totp.recoveryCodes(10);
+  await tx(async (t) => {
+    await t.q('UPDATE users SET totp_on=true, totp_step=0 WHERE id=$1', user.id);
+    await t.q('DELETE FROM recovery_codes WHERE user_id=$1', user.id);
+    for (const c of codes) await t.q('INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1,$2)', user.id, totp.codeHash(c));
+  });
+  await audit(user, 'totp_on', 'التحقق بخطوتين', 'اتفعّل', ip);
+  return { ok: true, recovery: codes };
+});
+
+route('POST', '/api/totp/disable', { owner: true }, async ({ user, body, ip }) => {
+  if (!checkPass(String(body.password || ''), user.pass)) throw bad('الباسورد غلط');
+  if (user.totp_on && !totp.verify(user.totp_secret, String(body.code || ''), { window: 1 })) throw bad('اكتب الكود الحالي عشان تلغي');
+  await q('UPDATE users SET totp_on=false, totp_secret=NULL, totp_step=0 WHERE id=$1', user.id);
+  await q('DELETE FROM recovery_codes WHERE user_id=$1', user.id);
+  await audit(user, 'totp_off', 'التحقق بخطوتين', 'اتلغى', ip);
+  return { ok: true };
 });
 
 // تغيير الباسورد: من الحساب نفسه، وبالباسورد القديم. الباسورد الجديد ٨ حروف على الأقل،
@@ -625,6 +705,7 @@ route('POST', '/api/schedules/:id/tick', {}, async ({ user, params, body }) => {
 
 // كافايين تقديري لكل كوب — في مكان واحد، وبيتبعت للواجهة من هنا عشان الرقم مايتكررش.
 const COFFEE_DRINKS = [
+  { key: 'coffee', name: 'قهوة', mg: 60 },
   { key: 'espresso', name: 'اسبريسو', mg: 63 },
   { key: 'macchiato', name: 'ماكياتو', mg: 75 },
   { key: 'nescafe', name: 'نسكافيه بالحليب', mg: 50 },
@@ -634,6 +715,9 @@ const CAFFEINE_LIMIT = 400;
 const coffeeOut = (row) => {
   const drinks = {};
   for (const d of COFFEE_DRINKS) drinks[d.key] = Math.max(0, Math.min(12, Number((row && row.drinks && row.drinks[d.key]) || 0)));
+  // العداد القديم كان بيعدّ «أكواب قهوة» وبس: لو مفيش تفصيل مسجّل، عدّاد الأمس بيتحسب قهوة
+  const saved = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key], 0);
+  if (!saved && row && Number(row.cups) > 0) drinks.coffee = Math.min(12, Number(row.cups));
   const cups = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key], 0);
   const mg = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key] * d.mg, 0);
   return { drinks, cups, mg, limit: CAFFEINE_LIMIT, left: Math.max(0, CAFFEINE_LIMIT - mg), over: mg > CAFFEINE_LIMIT, menu: COFFEE_DRINKS };
