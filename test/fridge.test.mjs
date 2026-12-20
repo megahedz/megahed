@@ -40,6 +40,20 @@ try {
   assert.ok(two.words.includes('باذنجان') && two.words.includes('فاصوليا ناشفة'), 'الخضار المتعددة والنشويات المتعددة بيشتغلوا');
   ok('ممكن يعلّم على أكتر من خضار وأكتر من نشوي');
 
+  // الرز مش مكوّن لازم: الطبق اللي فيه الفراخ والبطاطس بيكسب من غير ما «رز» تتحسب عليه،
+  // ومفيش طبق من غير البروتين اللي اختاره (سمك مش اقتراح لحد عايز لحمة)
+  const cp = (await him('POST', '/api/meals/build', { protein: 'فراخ', veg: 'بطاطس', carbs: ['رز'] })).body;
+  assert.equal(cp.partial, false, 'فيه طبق فيه الفراخ والبطاطس: مش «أقرب حاجة»');
+  assert.ok(cp.items.length > 0);
+  assert.ok(cp.items.every((x) => x.covered === 2), 'واللي رجع فيهم الاتنين');
+  assert.ok(cp.items.every((x) => /فراخ|دجاج/.test(x.title) || (x.ingredients || []).some((i) => /فراخ|دجاج/.test(i))), 'وكلهم فيهم الفراخ');
+  ok('الفراخ + البطاطس بيرجّع اللي فيهم الاتنين، والرز مش شرط');
+
+  const noVeg = (await him('POST', '/api/meals/build', { protein: 'لحمة', veg: 'باذنجان', carbs: ['رز'] })).body;
+  assert.equal(noVeg.need_web, true, 'مفيش طبق فيه الاتنين: يروح للنت');
+  assert.ok(noVeg.items.every((x) => (x.covered_words || []).includes('لحمة')), 'واللي بيتعرض فيه اللحمة، مش سمك بالبتنجان');
+  ok('لما المكتبة مافيهاش الاختيار بيروح للنت، ومابيعرضش طبق من غير البروتين');
+
   const none = (await him('POST', '/api/meals/build', {})).body;
   assert.ok(none.error, 'من غير اختيار: بيقول اختار حاجة');
   ok('مفيش اختيار = رسالة مفهومة');

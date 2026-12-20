@@ -169,6 +169,8 @@ function slotSheet(day, slot, d, fr) {
         res.insertAdjacentHTML('beforeend', '<button class="btn ghost" id="bweb">مش عاجبني — اقترح من النت</button>');
         const wb = res.querySelector('#bweb');
         if (wb) wb.onclick = () => askWeb();
+        // مكتبته مافيهاش اللي اختاره: بندوّر بره على طول بدل ما نقول «أقرب حاجة» وخلاص
+        if (r.partial || !r.items.length) askWeb();
       }
     } catch (e) {
       res.innerHTML = `مش قادر أجيب اقتراح: ${esc(e.message || String(e))}`;

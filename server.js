@@ -1678,13 +1678,22 @@ route('POST', '/api/meals/build', {}, async ({ user, body }) => {
     ...mine.map((d) => ({ dish_id: d.id, title: d.name, ingredients: d.ingredients || [], minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 })),
     ...lib.map((d) => ({ library_id: d.id, title: d.title, ingredients: d.ingredients || [], minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier || 0 })),
   ];
-  const r = rec.rankCoverage(rows, b.words);
-  const items = r.items.slice(0, 8).map((x) => ({
+  // البروتين والخضار أساسيين، والنشويات (رز/مكرونة/عدس) بتتقدم مع الطبق: وجودها بيرجّح،
+  // وغيابها مش بيخلي الطبق غلط — الرز مش مكوّن في الشوربة ولا في صينية الفراخ.
+  const core = [b.protein, ...b.vegs].filter(Boolean);
+  const r = rec.rankCoverage(rows, b.words, { core, extra: b.carbs });
+  // الطبق اللي مش فيه البروتين اللي هو اختاره مش إجابة: سمك بالبتنجان مش اقتراح لحد عايز لحمة.
+  // لو مفيش حاجة فيها البروتين، بنرجّع فاضي والشاشة تروح للنت.
+  const pool = b.protein ? r.items.filter((x) => (x.coveredWords || []).includes(b.protein)) : r.items;
+  const items = pool.slice(0, 8).map((x) => ({
     library_id: x.library_id || null, dish_id: x.dish_id || null, title: x.title,
-    covered: x.covered, cov: x.cov, have: x.have, total: x.total, missing_words: x.missingWords || [],
+    covered: x.covered, cov: x.cov, extra: x.extra, core_total: r.coreTotal, covered_words: x.coveredWords || [],
+    have: x.have, total: x.total, missing_words: x.missingWords || [],
     minutes: x.minutes, source: x.source, url: x.url, video: x.video, ingredients: x.ingredients, origin: 'library',
   }));
-  return { words: b.words, protein: b.protein, veg: b.veg, vegs: b.vegs, carbs: b.carbs, items, partial: r.partial, best: r.best,
+  return { words: b.words, protein: b.protein, veg: b.veg, vegs: b.vegs, carbs: b.carbs, core, items,
+    partial: r.partial || pool.length !== r.items.length, best: r.best, core_total: r.coreTotal,
+    // مفيش طبق في مكتبته فيه البروتين والخضار اللي اختارهم: الشاشة تروح للنت بدل «أقرب حاجة»
     need_web: items.length === 0 || r.partial };
 });
 route('POST', '/api/meals/build/web', {}, async ({ body }) => {
