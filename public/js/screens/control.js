@@ -171,12 +171,11 @@ function bindControl(root) {
   }).catch(() => { const box = root.querySelector('.auditbox'); if (box) box.textContent = 'مش متاح دلوقتي'; });
 }
 
-export async function usersView() {
-  const { shell } = await import('../core.js');
+/** قسم الحسابات (للمالك بس) جاهز للعرض: html + ربط. شاشة «حسابك» بتحطه تحت حسابك. */
+export async function usersPanel() {
   const data = await api('GET', '/api/users');
   const users = data.users || [];
-  shell('users', `
-  <div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>الحسابات</b><span class="w52"></span></div>
+  const html = `
   ${!grant ? `<section class="card"><h2>مقفول</h2><div class="sub">إدارة الحسابات محتاجة باسوردك، وبتشتغل من البيت أو تيلسكيل بس.</div>
     <button class="btn mt10" id="unlock">اكتب الباسورد</button></section>` : ''}
   <section class="card"><h2>اللي عندهم حساب</h2>
@@ -196,11 +195,14 @@ export async function usersView() {
     <input id="npass" type="password" placeholder="الباسورد" autocomplete="new-password" dir="auto" class="mt8">
     <button class="btn mt10" id="adduser">ضيفه</button>
     <div class="sub mt8">القفل بيوقف الدخول وكل الأجهزة الداخلة بحسابه، ومابيمسحش أي بيانات. الحذف مابيتمّش لو الحساب ليه بيانات في البيت.</div>
-  </section>`);
+  </section>`;
+  return { html, bind: bindUsers };
+}
 
-  const un = document.getElementById('unlock'); if (un) un.onclick = () => askPassword('إدارة الحسابات');
+function bindUsers(root) {
+  const un = root.querySelector('#unlock'); if (un) un.onclick = () => askPassword('إدارة الحسابات');
 
-  document.querySelectorAll('[data-u]').forEach((row) => {
+  root.querySelectorAll('[data-u]').forEach((row) => {
     const id = row.dataset.u;
     const lock = row.querySelector('[data-lock]');
     if (lock) lock.onclick = () => act(async () => {
@@ -217,11 +219,11 @@ export async function usersView() {
     });
   });
 
-  const add = document.getElementById('adduser');
+  const add = root.querySelector('#adduser');
   if (add) add.onclick = () => act(async () => {
-    const name = String(document.getElementById('nname').value || '').trim();
-    const phone = String(document.getElementById('nphone').value || '').trim();
-    const password = String(document.getElementById('npass').value || '');
+    const name = String(root.querySelector('#nname').value || '').trim();
+    const phone = String(root.querySelector('#nphone').value || '').trim();
+    const password = String(root.querySelector('#npass').value || '');
     if (!name || !phone || !password) { toast('كمّل الاسم والرقم والباسورد'); return; }
     await call('POST', '/api/users', { name, phone, password });
     toast('اتضاف'); render();

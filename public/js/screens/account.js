@@ -3,6 +3,7 @@
 import { act, api, cairoNow, closeSheet, esc, go, shell, sheet, state, time12, toast } from '../core.js';
 import { disablePush, enablePush, missedLine, pushState, shellDiag, shellNotify } from '../push.js';
 import { render } from '../router.js';
+import { usersPanel } from './control.js';
 
 // الطريق اللي الطلب وصل منه، من السيرفر نفسه (via في /api/me)
 const VIA = { lan: 'شبكة البيت', tailnet: 'تيلسكيل', funnel: 'الإنترنت (فانل)', other: 'عنوان تاني' };
@@ -41,7 +42,17 @@ export async function accountView() {
     <div class="sub mt8" id="shellorigin"></div></section>
   <section class="card"><h2>الأجهزة اللي داخلة</h2><div id="devices" class="sub">بيجيب…</div></section>
   <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button>
-    <div class="sub mt8">الخروج بيلغي توكن الجهاز ده كمان، فمش هيرجع يدخّلك لوحده.</div></section>`);
+    <div class="sub mt8">الخروج بيلغي توكن الجهاز ده كمان، فمش هيرجع يدخّلك لوحده.</div></section>
+  ${me.role === 'owner' ? '<div id="usersec"></div>' : ''}
+`);
+  // قسم الحسابات تحت حسابك، للمالك بس
+  if (me.role === 'owner') {
+    const sec = document.getElementById('usersec');
+    if (sec) {
+      const panel = await usersPanel().catch(() => null);
+      if (panel && sec.isConnected) { sec.innerHTML = panel.html; panel.bind(sec); }
+    }
+  }
   const pdl = document.getElementById('pushdiag');
   if (pdl) shellDiag().then((line) => { if (line && pdl.isConnected) pdl.textContent = line; });
   // التطبيق: رقم البناء اللي على الموبايل، واللي على السيرفر، والتحديث من جوّه البرنامج نفسه

@@ -114,11 +114,11 @@ export const ICON = {
 export const MENU_SCREENS = [
   ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
   ['bills', 'الفواتير'], ['docs', 'ورق البيت'], ['rotations', 'الجمعية'], ['car', 'العربية'], ['meals', 'نطبخ إيه'], ['recipes', 'وصفات من النت'], ['reports', 'التقارير'], ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
-  ['users', 'الحسابات'],
+
   ['chat', 'الشات'], ['account', 'الحساب'],
 ];
 // شاشات المالك بس: السيرفر والتحكم والحسابات. التصفية دي للعرض — السيرفر بيرفضها كمان
-export const OWNER_ONLY = new Set(['server', 'users']);
+export const OWNER_ONLY = new Set(['server']);
 // التاريخ والتحية في الهيدر: من ساعة القاهرة، مش من ساعة الموبايل لو هي مضبوطة على بلد تانية
 
 export const cairoNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
