@@ -107,7 +107,7 @@ export const ICON = {
   media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
   account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
   prayer: pi('mosque'), news: pi('newspaper'), server: pi('server'), plus: pi('plus'), bell: pi('bell'),
-  control: pi('sliders'), users: pi('users-three'), bills: pi('receipt'), docs: pi('folder-simple'), rotations: pi('users-three'), car: pi('gear'), meals: pi('coffee'), recipes: pi('book-open'), reports: pi('newspaper'),
+  control: pi('sliders'), users: pi('users-three'), bills: pi('receipt'), docs: pi('folder-simple'), rotations: pi('piggy-bank'), car: pi('car'), meals: pi('cooking-pot'), recipes: pi('book-open'), reports: pi('newspaper'),
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 
