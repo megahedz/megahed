@@ -1049,6 +1049,8 @@ route('GET', '/api/net/state', { owner: true }, async ({ req, user }) => {
     // الصدق: لو AdGuard مش راد، الشاشة بتقول كده بدل ما تعرض أرقام قديمة
     out.error = e.message;
   }
+  // فتح الشاشة كمان بيمرّ على الوقفات اللي خلص وقتها (لو الدورة التلقائية واقفة أو لسه ماعدتش)
+  try { await restorePauses(); } catch (e) { out.error = out.error || e.message; }
   out.pauses = await all(`SELECT id, device, ip, to_char(until,'YYYY-MM-DD HH24:MI') AS until_ar, restored FROM net_pauses WHERE household_id=$1 AND restored=false ORDER BY until`, user.household_id);
   return out;
 });
