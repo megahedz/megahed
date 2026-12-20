@@ -23,8 +23,13 @@ docker build -f deploy/android/Dockerfile -t mh-android . || die "بناء صو�
 step "٤/٤ بناء الـ APK"
 # الحاوية مفيهاش git، فبنمرّر رقم الكوميت من هنا عشان رقم البناء جوه التطبيق يبقى له معنى
 SHA=$(git rev-parse --short HEAD 2>/dev/null || echo nogit)
-CODE=$(git rev-list --count HEAD 2>/dev/null || echo 1)
-docker run --rm -v "$PWD":/src -e MH_BUILD_SHA="$SHA" -e MH_BUILD_CODE="$CODE" mh-android || die "بناء الـ APK فشل"
+# الباسورد والبصمة ورقم البناء من deploy/apk-key.sh: المفتاح مش بيتعمل هنا
+if ! keyout=$(MH_APP_DIR="$PWD" bash deploy/apk-key.sh); then die "البناء وقف عند مفتاح التوقيع (السبب فوق)"; fi
+eval "$keyout"
+docker run --rm -v "$PWD":/src -v "$PWD/android/keys":/src/android/keys:ro \
+  -e BUILD_SHA="$SHA" -e BUILD_CODE="$BUILD_CODE" \
+  -e MH_KEY_PASS="$MH_KEY_PASS" -e MH_CERT_SHA256="$MH_CERT_SHA256" \
+  mh-android || die "بناء الـ APK فشل"
 
 # الـ mount بيتأكد إن السيرفر شايف الملف الجديد
 docker compose restart apk >/dev/null 2>&1 || true
@@ -34,6 +39,9 @@ APK=$(ls -t android/build/megaheds-home-*.apk 2>/dev/null | head -1 || true)
 
 NAME=$(basename "$APK")
 SIZE=$(stat -c %s "$APK")
+# نفس اللي deploy/apk-autobuild.sh بيكتبه: البرنامج بيقرا منه رقم البناء وبصمة المفتاح
+printf '{"file":"%s","sha":"%s","code":%s,"size":%s,"cert":"%s","built_at":"%s"}\n' \
+  "$NAME" "$SHA" "$BUILD_CODE" "$SIZE" "$MH_CERT_SHA256" "$(date -Iseconds)" > android/build/latest.json
 BIND=${APK_BIND:-192.168.100.8}
 PORT=${APK_PORT:-8091}
 

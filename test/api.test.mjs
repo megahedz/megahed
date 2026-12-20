@@ -486,6 +486,19 @@ try {
   }
   ok('اللي وقته عدّى بيرجع في missed مع وقته، بدل ما يختفي من غير أثر');
 
+  // الجاي في الـ٢٤ ساعة: كل تذكير ليه وقت معروف بييجي بوقته بالميلي ثانية، عشان الشل يحجز منبّه دقيق
+  const up = dueFull.upcoming || [];
+  assert.ok(Array.isArray(up) && up.length >= 2, 'فيه تذكيرات جاية: ' + up.length);
+  const t0 = Date.now();
+  for (const u of up) {
+    assert.ok(u.key && u.title && u.url && u.at && Number.isFinite(u.at_ms), 'كل واحد معاه وقته: ' + JSON.stringify(u).slice(0, 120));
+    assert.ok(u.at_ms > t0 && u.at_ms <= t0 + 24 * 3600e3 + 60e3, 'وجوه الـ٢٤ ساعة الجاية');
+    assert.equal(new Date(u.at).getTime(), u.at_ms, 'والوقت متطابق بالصيغتين');
+  }
+  assert.deepEqual(up.map((u) => u.at_ms), [...up.map((u) => u.at_ms)].sort((a, b) => a - b), 'ومرتّبين بالوقت');
+  assert.ok(up.some((u) => u.key.startsWith('adhkar:')), 'والأذكار منهم');
+  ok('الجاي في الـ٢٤ ساعة بييجي بوقته بالميلي ثانية، مرتّب، وجوه النهار');
+
   // --- مواقيت الصلاة: الخمس صلوات، والصلاة الجاية، والتنبيه الاختياري ---
   const pr = (await him('GET', '/api/prayer')).body;
   assert.equal(pr.date, new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), 'مواقيت النهارده');

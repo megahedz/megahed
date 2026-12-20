@@ -11,7 +11,9 @@ const svc = read('android/app/src/main/java/eg/megahed/home/ReminderService.java
 const main = read('android/app/src/main/java/eg/megahed/home/MainActivity.java');
 const boot = read('android/app/src/main/java/eg/megahed/home/BootReceiver.java');
 const build = read('android/build.sh');
-const page = read('public/app.js');
+// الشاشات بقت موديولات تحت public/js، فالفحص بيقرا اللي بيتحمّل فعلًا كله
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(new URL(e.name + '/', dir)) : [fs.readFileSync(new URL(e.name, dir), 'utf8')]));
+const page = read('public/app.js') + walk(new URL('../public/js/', import.meta.url)).join('\n');
 
 // 1. كل نوع خدمة في المقدمة بيعلنه المانيفست لازم يبقى معاه إذنه.
 //    أندرويد ١٤ بيرفض startForeground من غير الإذن، وبيرفضه برمي استثناء: الخدمة كانت بتقف في صمت.
@@ -47,4 +49,66 @@ assert.ok(main.includes('public String diag()'), 'وفيه تشخيص للسلس
 assert.ok(page.includes("'stalled'"), 'والصفحة عارفة حالة «الخدمة واقفة»');
 assert.ok(page.includes('shellDiag'), 'وبتوري آخر مرة الخدمة سألت السيرفر');
 
+// 6. التحديث من جوّه التطبيق: بيسأل السيرفر اللي هو متصل بيه، بينزّل الملف، وبيسلّمه للمسطّب
+const upd = read('android/app/src/main/java/eg/megahed/home/Updater.java');
+const inst = read('android/app/src/main/java/eg/megahed/home/InstallReceiver.java');
+assert.ok(man.includes('android.permission.REQUEST_INSTALL_PACKAGES'), 'إذن تسطيب التطبيقات معلن');
+assert.ok(man.includes('.InstallReceiver'), 'ونتيجة التسطيب ليها مستقبل');
+assert.ok(upd.includes('/api/app/version'), 'الشل بيسأل السيرفر عن نسخته');
+assert.ok(upd.includes('/api/app/apk'), 'وبينزّل الملف من نفس السيرفر، مش من صفحة 8091');
+assert.ok(upd.includes('PackageInstaller'), 'وبيسلّمه لمسطّب أندرويد');
+assert.ok(upd.includes('canRequestPackageInstalls'), 'وبيسأل إذن التسطيب قبل ما يعدي');
+assert.ok(upd.includes('Authorization", "Bearer "'), 'وبالتوكن بتاع الجهاز، زي التذكيرات');
+assert.ok(upd.includes('BuildInfo.CODE'), 'وبيقارن برقم البناء اللي هو شغال بيه');
+assert.ok(inst.includes('PackageInstaller.STATUS_SUCCESS'), 'والنتيجة بتتسجّل عشان تبان');
+assert.ok(build.includes('Updater InstallReceiver'), 'والبناء بيتأكد إن الكلاسات دي اتولدت');
+assert.ok(page.includes('MHUpdater'), 'والشاشة بتقرا الحالة وتضغط زرار التحديث');
+
 console.log('ok القشرة: أذون الخدمة، وخدمة التذكيرات بترجع لوحدها بعد أي تحديث، والشاشة بتقول الحقيقة');
+// 7. المنبّهات: كل تذكير بيبقى منبّه دقيق في أندرويد، واللي بيمنعه بيتقال بالاسم
+const sched = read('android/app/src/main/java/eg/megahed/home/AlarmScheduler.java');
+const alarmRx = read('android/app/src/main/java/eg/megahed/home/AlarmReceiver.java');
+const bootRx = read('android/app/src/main/java/eg/megahed/home/BootReceiver.java');
+assert.ok(man.includes('SCHEDULE_EXACT_ALARM'), 'إذن المنبّهات الدقيقة معلن');
+assert.ok(man.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'), 'وإذن البطارية');
+assert.ok(man.includes('.AlarmReceiver'), 'ومستقبل المنبّه معلن');
+assert.ok(sched.includes('setExactAndAllowWhileIdle'), 'والمنبّه دقيق ومابيتأثرش بالخمول');
+assert.ok(sched.includes('canScheduleExactAlarms'), 'وبيسأل أندرويد إذا كان الإذن موجود');
+assert.ok(sched.includes('setAndAllowWhileIdle'), 'ولو الإذن مش موجود بيحجز منبّه عادي بدل ما يسكت');
+assert.ok(sched.includes('"upcoming"'), 'والمواعيد الجاية بتيجي من السيرفر');
+assert.ok(sched.includes('am.cancel'), 'والمنبّهات اللي مابقاش لها لازمة بتتلغي');
+assert.ok(alarmRx.includes('ReminderService.post'), 'والمنبّه بينزّل نفس إشعار الخدمة');
+assert.ok(alarmRx.includes('markShown'), 'وبيعمل علامة عشان مفيش تذكير يتكرر');
+// المانيفست بيسمّي الأفعال بأسمائها الكاملة، والجافا بتستخدم ثوابتها
+for (const [inMan, inJava] of [['BOOT_COMPLETED', 'ACTION_BOOT_COMPLETED'], ['MY_PACKAGE_REPLACED', 'ACTION_MY_PACKAGE_REPLACED'],
+  ['TIME_SET', 'ACTION_TIME_CHANGED'], ['TIMEZONE_CHANGED', 'ACTION_TIMEZONE_CHANGED']]) {
+  assert.ok(man.includes(inMan), `المانيفست بيسمع ${inMan}`);
+  assert.ok(bootRx.includes(inJava), `وبعد ${inMan} المنبّهات بتتحجز تاني`);
+}
+assert.ok(svc.includes('AlarmScheduler.schedule(this, upcoming)'), 'والخدمة بتحجز مع كل سؤال للسيرفر');
+assert.ok(main.includes('AlarmScheduler.reschedule(this)'), 'وفتح البرنامج بيعيد الحجز');
+assert.ok(main.includes('ACTION_REQUEST_SCHEDULE_EXACT_ALARM'), 'وفيه زرار بيطلب الإذن');
+assert.ok(main.includes('ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'), 'وزرار للبطارية');
+assert.ok(main.includes('return "no_exact"'), 'والتجربة بتقول السبب الحقيقي');
+assert.ok(page.includes('alarms()'), 'والشاشة بتقرا حالة المنبّهات');
+
+console.log('ok التحديث من جوّه التطبيق: بيسأل السيرفر، ينزّل بنفسه، ويسلّم للمسطّب');
+// 8. libVLC: المشغّل الأصلي، والمكتبة بنسخة مثبّتة ومتحقّق من بصمتها
+const docker = read('deploy/android/Dockerfile');
+const player = read('android/app/src/main/java/eg/megahed/home/PlayerActivity.java');
+assert.match(docker, /VLC_VERSION=3\.7\.8/, 'نسخة libVLC مثبّتة');
+assert.match(docker, /VLC_SHA1=[0-9a-f]{40}/, 'وبصمتها متحقّقة قبل الفك');
+assert.ok(docker.includes('sha1sum -c'), 'والتحقق بيتنفّذ فعلًا وقت بناء الصورة');
+assert.ok(docker.includes('repo1.maven.org'), 'والمصدر Maven Central');
+assert.ok(build.includes('$VLC_JAR'), 'والبناء بيحط classes.jar على classpath');
+assert.ok(build.includes('lib/arm64-v8a'), 'وبيحط المكاتب الأصلية جوه الـAPK');
+assert.ok(man.includes('.PlayerActivity'), 'والمشغّل معلن في المانيفست');
+assert.ok(player.includes('LibVLC') && player.includes('MediaPlayer'), 'وبيستخدم libVLC نفسه');
+assert.ok(player.includes('setVideoSurface'), 'وبيرسم على SurfaceView بتاعنا، مش على موارد المكتبة');
+assert.ok(player.includes('getSpuTracks'), 'وفيه اختيار الترجمة');
+assert.ok(player.includes('setRate'), 'والسرعة');
+assert.ok(page.includes('MHPlayer') && page.includes('it.stream'), 'والصفحة بتسلّم الرابط الموقّع للشل');
+assert.ok(!page.includes('<video src="${esc(it.url)}"'), 'والمتصفح لسه على <video>');
+
+console.log('ok المنبّهات: دقيقة في أندرويد، بتتحجز مع كل سؤال ومع الإقلاع والتحديث، واللي بيمنعها بيتقال');
+console.log('ok libVLC: نسخة مثبّتة وبصمة متحقّقة، مكاتب arm64 جوه الـAPK، والمشغّل بياخد رابط موقّع');

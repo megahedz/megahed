@@ -1,0 +1,296 @@
+// الأساس: الحالة، النداءات للسيرفر، الهيدر والبار والدرج، والأدوات اللي كل الشاشات بتستخدمها.
+
+// Megahed's Home - phase 1 client. Plain JS, no build step.
+import { pi } from '/icons.js';   // Phosphor, self-hosted: no CDN, works with no internet
+
+import { quickAdd, render } from './router.js';
+
+export const $app = document.getElementById('app');
+
+export const state = { me: null, month: null, needsMonth: null, moneyMonth: null, chatAbout: null, poll: null, open: {}, adhkarPart: null, pushOn: false, drawer: false };
+
+// ---------- theme: follows the phone until a theme is picked by hand, then that choice sticks ----------
+
+export const THEME_KEY = 'mh-theme';
+
+export const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+export const THEME_ICON = {
+  auto: pi('circle-half'), dark: pi('moon'), light: pi('sun'),
+};
+
+export const THEME_LABEL = { auto: 'المظهر زي الموبايل', dark: 'المظهر غامق', light: 'المظهر فاتح' };
+
+export const themePref = () => { try { return localStorage.getItem(THEME_KEY) || 'light'; } catch { return 'light'; } };
+// in the phone app the page does not own the whole screen: the shell paints the bars above the
+// header and below the bottom bar, so it is told the theme too, on every load and on every toggle
+
+export const tellShell = (dark) => { try { if (window.MHTheme) window.MHTheme.set(dark ? 'dark' : 'light'); } catch { /* a browser has no shell */ } };
+
+export function applyTheme() {
+  const pref = themePref();
+  const dark = pref === 'dark' || (pref === 'auto' && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  tellShell(dark);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#0f1514' : '#16706a');
+  const b = document.getElementById('theme');
+  // in the drawer the row carries its label next to the icon, so the whole row is redrawn
+  if (b) { b.innerHTML = `${THEME_ICON[pref]}<span>${THEME_LABEL[pref]}</span>`; b.setAttribute('aria-label', THEME_LABEL[pref]); b.title = THEME_LABEL[pref]; }
+}
+darkQuery.addEventListener('change', () => { if (themePref() === 'auto') applyTheme(); });
+
+export function cycleTheme() {
+  const pref = themePref();
+  const next = pref === 'light' ? 'dark' : pref === 'dark' ? 'auto' : 'light';
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode: the theme just will not stick */ }
+  applyTheme();
+  toast(THEME_LABEL[next]);
+}
+applyTheme();
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export const AR = '٠١٢٣٤٥٦٧٨٩';
+
+export const norm = (v) => String(v ?? '').replace(/[٠-٩]/g, (d) => AR.indexOf(d)).replace(/[٫,]/g, '.').replace(/٬/g, '').trim();
+
+export const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+export const egp = (n) => (n == null ? '—' : `${nf.format(n)} ج`);
+
+export const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+export const monthName = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+
+export const shiftMonth = (m, d) => { const [y, mo] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mo - 1 + d, 1)); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`; };
+
+export const KINDS = { bank: 'بنك', cash: 'كاش', card: 'كريديت كارد', invest: 'استثمار' };
+
+export const CATS = { house: 'البيت', car: 'العربية', card: 'الكريديت كارد', other: 'تاني' };
+
+export const timeFmt = (iso) => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso));
+
+// «فاضل ٥٥ دقيقة» / «فاضل ساعة و٢٠ دقيقة»: أرقام لاتينية زي باقي البرنامج
+
+export const waitLine = (m) => { if (m <= 0) return 'دلوقتي'; if (m < 60) return `فاضل ${m} دقيقة`; const h = Math.floor(m / 60), r = m % 60; return `فاضل ${h} ساعة${r ? ' و' + r + ' دقيقة' : ''}`; };
+
+export const prayerTimesLine = (d) => `<div class="ptimes">${d.list.map((p) => `<span class="${p.key === d.next.key ? 'on' : ''}">${p.name} <b>${p.at}</b></span>`).join('')}<span>الشروق <b>${d.times.sunrise}</b></span></div>`;
+
+export function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); }
+
+export async function api(method, url, body) {
+  let r;
+  try { r = await fetch(url, { method, headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : (method !== 'GET' ? '{}' : undefined), credentials: 'same-origin' }); }
+  catch { throw new Error('مفيش نت دلوقتي'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && state.me) { state.me = null; go('#/login'); }
+  if (!r.ok) throw new Error(j.error || 'حصلت مشكلة');
+  return j;
+}
+// a pressed button shows a spinner while its action runs, so a slow request never looks like a dead tap
+
+export let lastPress = { el: null, at: 0 };
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('button'); if (b) lastPress = { el: b, at: Date.now() }; }, true);
+
+export const act = async (fn) => {
+  const b = lastPress.el && Date.now() - lastPress.at < 4000 && lastPress.el.isConnected ? lastPress.el : null;
+  if (b) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
+  try { await fn(); } catch (e) { toast(e.message); }
+  finally { if (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
+};
+
+export const ICON = {
+  today: pi('house'), habits: pi('calendar-dots'), wants: pi('bag-simple'), money: pi('wallet'),
+  media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
+  account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
+  prayer: pi('mosque'), news: pi('newspaper'), server: pi('server'), plus: pi('plus'), bell: pi('bell'),
+};
+// the drawer's own buttons: every screen the app has, for whoever is looking
+
+export const MENU_SCREENS = [
+  ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
+  ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
+  ['chat', 'الشات'], ['account', 'الحساب'],
+];
+// التاريخ والتحية في الهيدر: من ساعة القاهرة، مش من ساعة الموبايل لو هي مضبوطة على بلد تانية
+
+export const cairoNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+export const cairoHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', hour12: false }).format(new Date()));
+
+export const greetWord = () => (cairoHour() < 12 ? 'صباح الخير' : 'مساء الخير');
+
+export const weekdayAr = () => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long' }).format(new Date());
+
+export const dayNum = () => Number(cairoNow().slice(8, 10));
+
+export const firstName = () => String((state.me && state.me.name) || '').trim().split(/\s+/)[0] || '';
+
+export const initial = () => String(firstName() || 'م').charAt(0);
+// ٩:٠٠ ص بدل 09:00 — زي ما البيت بيتكلم
+
+export const time12 = (t) => {
+  if (!t) return '';
+  const [h0, m] = String(t).split(':').map(Number);
+  const part = h0 < 12 ? 'ص' : 'م';
+  const h = h0 % 12 === 0 ? 12 : h0 % 12;
+  return `${h}:${String(m).padStart(2, '0')} ${part}`;
+};
+
+export function shell(active, inner, { wide } = {}) {
+  // السيرفر للمالك وحده: ده جهازه هو. شهري للاتنين زي ما هي.
+  const screens = MENU_SCREENS.filter(([k]) => k !== 'server' || state.me.role === 'owner');
+  // البار اللي هو اختاره: خمس خانات بأسمائها، والزائد في النص يفتح الإضافة السريعة.
+  // الشات طلع من البار للهيدر، ونقطته الحمرا هي اللي بتقول إن فيه رسالة جديدة.
+  const tabs = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['wants', 'الاحتياجات'], ['money', 'شهري']];
+  const unread = Number(state.unread || 0);
+  const bar = tabs.map((x) => (x
+    ? `<a href="#/${x[0]}" class="tab ${x[0] === active ? 'on' : ''}">${ICON[x[0]]}<span>${x[1]}</span></a>`
+    : `<button class="tabplus" id="quickadd" aria-label="إضافة سريعة" title="إضافة">${ICON.plus}</button>`)).join('');
+  $app.innerHTML = `<header class="top2">
+    <a href="#/account" class="avatar" aria-label="حسابك" title="حسابك">${esc(initial())}</a>
+    <div class="greet"><b>${greetWord()} يا ${esc(firstName())}</b><span>${weekdayAr()} ${dayNum()} ${MONTHS[Number(cairoNow().slice(5, 7)) - 1]}</span></div>
+    <div class="hacts">
+      <a href="#/chat" class="hbtn ${active === 'chat' ? 'on' : ''}" id="chatbtn" aria-label="الشات" title="الشات">${ICON.chat}${unread ? `<i class="ndot" aria-label="${unread} رسالة جديدة"></i>` : ''}</a>
+      <button class="hbtn" id="menu" aria-label="القائمة" title="القائمة">${ICON.menu}</button>
+    </div></header>
+  <main>${inner}</main>
+  <nav class="tabs">${bar}</nav>  <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-label="القائمة">
+    <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفل">✕</button></div>
+    <div class="dlist">${screens.map(([k, l]) => `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}">${ICON[k] || ICON.today}<span>${l}</span></a>`).join('')}</div>
+    <button class="drow" id="theme">${THEME_ICON[themePref()]}<span>${THEME_LABEL[themePref()]}</span></button>
+  </div></div>`;
+  document.getElementById('theme').onclick = cycleTheme;
+  const qa = document.getElementById('quickadd');
+  if (qa) qa.onclick = quickAdd;
+  // long press on the greeting tells which shell build is running
+  const title = document.querySelector('header.top2 .greet b');
+  if (title) {
+    let timer = null;
+    const tell = () => toast(shellId() ? `shell ${shellId()}` : 'المتصفح');
+    const start = () => { clearTimeout(timer); timer = setTimeout(tell, 800); };
+    const stop = () => clearTimeout(timer);
+    title.addEventListener('touchstart', start, { passive: true });
+    title.addEventListener('touchend', stop);
+    title.addEventListener('touchcancel', stop);
+    title.addEventListener('mousedown', start);
+    title.addEventListener('mouseup', stop);
+    title.addEventListener('mouseleave', stop);
+    title.addEventListener('contextmenu', (e) => { e.preventDefault(); tell(); });
+  }
+  wireDrawer();
+}
+
+// الزائد اللي في نص البار: الأربع حاجات اللي بتتضاف كل يوم، كل واحدة على نفس الشيت بتاعها
+
+export const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
+
+// which shell build is running, when the app is opened by the Android app (it puts ?shell= in the url)
+
+export const shellId = () => { try { return new URLSearchParams(location.search).get('shell') || ''; } catch (e) { return ''; } };
+
+// ---------- the Android shell: give it a device token once, so its service can fetch reminders ----------
+
+export async function handTokenToShell() {
+  if (!window.MHToken || !window.MHToken.set) return;   // a plain browser: nothing to hand over
+  try {
+    // the shell may already hold this phone's token; reuse it so it never drifts from what it sends
+    const held = state.freshLogin ? '' : (window.MHToken.get ? String(window.MHToken.get() || '') : '');
+    let t = held || localStorage.getItem('mh-device-token') || '';
+    if (!t || state.freshLogin) { const d = await api('POST', '/api/device/token'); t = d.token; localStorage.setItem('mh-device-token', t); state.freshLogin = false; }
+    if (t !== held) window.MHToken.set(t);
+  } catch (e) { /* the app works in the browser either way */ }
+}
+
+// ---------- the side drawer ----------
+
+export function openDrawer() {
+  const d = document.getElementById('drawer'); if (!d) return;
+  state.drawer = true; d.hidden = false;
+  requestAnimationFrame(() => d.classList.add('open'));
+  document.documentElement.style.overflow = 'hidden';
+}
+
+export function closeDrawer() {
+  const d = document.getElementById('drawer'); state.drawer = false;
+  document.documentElement.style.overflow = '';
+  if (!d) return;
+  d.classList.remove('open'); setTimeout(() => { if (!state.drawer) d.hidden = true; }, 220);
+}
+
+export function wireDrawer() {
+  const d = document.getElementById('drawer');
+  document.getElementById('menu').onclick = () => (state.drawer ? closeDrawer() : openDrawer());
+  document.getElementById('dclose').onclick = closeDrawer;
+  d.onclick = (e) => { if (e.target === d) closeDrawer(); };
+  // الصفوف اللي بتفتح شاشة هي اللي بتقفل الدرج؛ صف المظهر بيفضل مفتوح عشان يشوف اللون الجديد
+  d.querySelectorAll('a.drow').forEach((a) => { a.onclick = closeDrawer; });
+  if (state.drawer) openDrawer();
+}
+// ---------- auth ----------
+
+export function sheet(inner) {
+  const w = document.getElementById('sheetwrap');
+  w.hidden = false; w.querySelector('.sheet').innerHTML = inner;
+  w.querySelector('.sheet').scrollTop = 0;
+  requestAnimationFrame(() => w.classList.add('open'));
+  w.onclick = (e) => { if (e.target === w) closeSheet(); };
+  return w.querySelector('.sheet');
+}
+
+export function closeSheet() {
+  const w = document.getElementById('sheetwrap'); if (!w) return;
+  w.classList.remove('open'); setTimeout(() => { w.hidden = true; }, 180);
+}
+// Every screen that adds a row opens the same sheet: same slide up, same way out, same buttons.
+
+export function formSheet({ title, fields, submit, onSubmit }) {
+  const s = sheet(`<form id="sheetform" class="f">
+    <h2>${esc(title)}</h2>
+    ${fields.map((f) => (f.options
+      ? `<select name="${f.name}">${f.options.map(([v, l]) => `<option value="${v}" ${f.value === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      : `<input class="span2" name="${f.name}" ${f.type ? `type="${f.type}"` : ''} ${f.inputmode ? `inputmode="${f.inputmode}"` : ''} placeholder="${esc(f.placeholder || '')}" value="${f.value ?? ''}" ${f.required ? 'required' : ''} maxlength="${f.max || 200}" ${f.wide ? '' : ''}>`)).join('')}
+    ${fields.some((f) => f.note) ? `<div class="sub">${esc(fields.find((f) => f.note).note)}</div>` : ''}
+    <div class="f two"><button class="btn" type="submit">${esc(submit)}</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div>
+  </form>`);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelector('#sheetform').onsubmit = (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(s.querySelector('#sheetform')));
+    act(async () => { await onSubmit(v); closeSheet(); toast('اتحفظ'); render(); });
+  };
+}
+
+export function bindTicks(root, after) {
+  root.querySelectorAll('[data-tick]').forEach((b) => {
+    b.onclick = () => act(async () => {
+      const done = !b.classList.contains('on');
+      await api('POST', `/api/routines/${b.dataset.tick}/tick`, { done });
+      after ? after() : render();
+    });
+  });
+}
+
+// ---------- reminders ----------
+
+export const KIND_AR = { training: 'تمرين', nursery: 'حضانة', other: 'موعد', wird: 'ورد', quran: 'حفظ', medication: 'دوا' };
+
+export const DAY_AR = { sat: 'السبت', sun: 'الأحد', mon: 'الاتنين', tue: 'الثلاثاء', wed: 'الأربعاء', thu: 'الخميس', fri: 'الجمعة' };
+
+export const DAY_ORDER = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'];
+
+export const daysLabel = (days) => (days.includes('daily') ? 'كل يوم' : DAY_ORDER.filter((d) => days.includes(d)).map((d) => DAY_AR[d]).join('، '));
+
+export const dayChips = () => `<div class="days">${DAY_ORDER.map((d) => `<label><input type="checkbox" name="days" value="${d}"><span>${DAY_AR[d]}</span></label>`).join('')}<button type="button" class="link fs13" data-all="1">كل يوم</button></div>`;
+
+export const wireDays = (form) => { const all = form.querySelector('[data-all]'); if (!all) return; all.onclick = () => { const boxes = [...form.querySelectorAll('input[name=days]')]; const every = boxes.every((b) => b.checked); boxes.forEach((b) => { b.checked = !every; }); }; };
+
+export const pickedDays = (form) => [...form.querySelectorAll('input[name=days]:checked')].map((x) => x.value);
+
+export const routineRow = (r, { withDays } = {}) => {
+  const mine = r.user_id === state.me.id;
+  return `<div class="need ${r.done ? 'done' : ''}"><button class="check ${r.done ? 'on' : ''} dim" data-tick="${r.id}" ${mine ? '' : 'disabled'}>${r.done ? '✓' : ''}</button>
+    <div class="body"><div class="t">${esc(r.title)} ${r.private ? '<span class="pill">خاص</span>' : ''}</div>
+    <div class="m">${esc(r.who)}${r.at ? ' · ' + r.at : ''}${r.detail ? ' · ' + esc(r.detail) : ''}${withDays ? ' · ' + (r.every_days ? `كل ${r.every_days} أيام` : daysLabel(r.days)) : ''}</div></div></div>`;
+};

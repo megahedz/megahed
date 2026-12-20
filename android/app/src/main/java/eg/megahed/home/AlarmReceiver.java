@@ -1,0 +1,34 @@
+package eg.megahed.home;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * منبّه وصل وقته: بينزّل الإشعار بنفسه، ومابيستناش الخدمة تكون صاحية.
+ * وبيعمل علامة في نفس القايمة اللي الخدمة بتستخدمها، عشان الخدمة ماتبعتش نفس التذكير تاني بعد شوية.
+ */
+public class AlarmReceiver extends BroadcastReceiver {
+    static final String ACTION = "eg.megahed.home.ALARM";
+
+    @Override public void onReceive(Context c, Intent i) {
+        if (i == null) return;
+        String title = i.getStringExtra("title");
+        String body = i.getStringExtra("body");
+        String url = i.getStringExtra("url");
+        String key = i.getStringExtra("key");
+        if (title == null || title.isEmpty()) return;
+        ReminderService.post(c, title, body == null ? "" : body, url == null ? "/" : url);
+        // نفس العلامة اللي الخدمة بتكتبها (key@day)، فالتذكير مابيتكررش في نفس اليوم
+        try {
+            String day = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(i.getLongExtra("at", System.currentTimeMillis())));
+            String base = key == null ? "" : key.replaceAll(":\\d{4}-\\d{2}-\\d{2}$", "");
+            if (!base.isEmpty()) ReminderService.markShown(c, base + "@" + day);
+        } catch (Throwable ignored) { }
+    }
+}

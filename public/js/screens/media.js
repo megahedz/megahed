@@ -1,0 +1,96 @@
+// الميديا من MiniDLNA.
+
+import { pi } from '/icons.js';
+import { $app, act, api, closeSheet, esc, nf, sheet, shell, state, toast } from '../core.js';
+import { render } from '../router.js';
+
+export const MI = {
+  dir: pi('folder'), audio: pi('music-notes'), image: pi('image'), file: pi('file'), video: pi('film-slate'),
+};
+
+export const sizeAr = (b) => (!b ? '' : b >= 1e9 ? `${(b / 1e9).toFixed(1)} جيجا` : b >= 1e6 ? `${Math.round(b / 1e6)} ميجا` : `${Math.round(b / 1e3)} كيلو`);
+
+export const durAr = (s) => { const m = String(s || '').match(/(\d+):(\d{2}):(\d{2})/); return m ? `${Number(m[1]) ? Number(m[1]) + ':' : ''}${m[2]}:${m[3]}` : ''; };
+
+export async function mediaView() {
+  const stack = state.mediaStack || [{ id: '0', title: 'الميديا' }];
+  const cur = stack[stack.length - 1];
+  const d = await api('GET', `/api/media?parent=${encodeURIComponent(cur.id)}`);
+  const dirs = d.items.filter((i) => i.is_dir); const files = d.items.filter((i) => !i.is_dir);
+  shell('media', `
+  <div class="mnav">${stack.length > 1 ? '<button class="link" id="up">‹ رجوع</button>' : '<span class="w52"></span>'}<b>${esc(cur.title)}</b><button class="link fs13" id="mreport">تقرير</button></div>
+  ${!d.ok ? `<div class="warnbox">${esc(d.why)}</div>
+    ${d.detail ? `<div class="warnbox tstart" dir="ltr">${esc(d.detail)}</div>` : ''}
+    ${d.debug ? `<details class="card"><summary>الطلب اللي اتبعت والرد</summary>
+      <pre class="keyline" dir="ltr">${esc(`POST ${d.debug.url}\nSOAPACTION: ${d.debug.action}\n\n${d.debug.body}`)}</pre></details>` : ''}
+    <div class="sub empty10">لو الخدمة واقفة على السيرفر: <span dir="ltr">sudo systemctl restart minidlna</span> (أو الكونتينر بتاعها لو هي في دوكر).</div>` : ''}
+  ${d.ok && !d.items.length ? '<div class="empty">الفولدر فاضي</div>' : ''}
+  ${dirs.length ? `<section class="card"><h2>فولدرات (${nf.format(dirs.length)})</h2><div class="mgrid">${dirs.map((i) => `<button class="mcard" data-open="${esc(i.id)}" data-title="${esc(i.title)}" type="button">
+    ${i.cover ? `<img class="mcover" src="${esc(i.cover.url)}" alt="" loading="lazy" decoding="async">` : `<div class="mnoimg">${MI.dir}</div>`}
+    <span class="mname">${esc(i.title)}</span></button>`).join('')}</div></section>` : ''}
+  ${files.length ? `<section class="card"><h2>ملفات (${nf.format(files.length)})</h2>${files.map((i) => `<div class="row mrow ${i.playable ? '' : 'off'}" ${i.playable ? `data-play="${esc(i.id)}"` : `data-cant="${esc(i.why)}"`}>
+    <div class="mt">${MI[i.kind] || MI.file}<span>${esc(i.title)}</span></div>
+    <div class="mm">${i.playable ? `<span class="pill">${i.kind === 'video' ? 'فيديو' : i.kind === 'audio' ? 'صوت' : 'صورة'}</span>` : '<span class="pill gold">مش بيتشغل هنا</span>'}<span class="sub fs12">${[sizeAr(i.size), durAr(i.duration)].filter(Boolean).join(' · ')}</span></div>
+  </div>`).join('')}</section>` : ''}
+  ${d.ok ? `<div class="sub note3">الملفات بتمر من السيرفر، فبتشتغل وإنت في البيت أو بره على تيلسكيل.</div>` : ''}`);
+  const up = document.getElementById('up');
+  if (up) up.onclick = () => { state.mediaStack = stack.slice(0, -1); render(); };
+  const rep = document.getElementById('mreport');
+  if (rep) rep.onclick = () => act(async () => {
+    const r = await api('GET', '/api/media/report');
+    sheet(`<div class="player"><h2>تقرير الفولدرات</h2>
+      <div class="sub">${nf.format(r.files)} ملف في ${nf.format(r.rows.length)} فولدر${r.truncated ? ' (التقرير طويل، وقف عند حد)' : ''}</div>
+      <div class="scroll52">${r.rows.map((x) => `<div class="row"><div><div class="t">${esc(x.path)}</div><div class="m">${x.error ? 'خطأ: ' + esc(x.error) : `${nf.format(x.files)} ملف · ${sizeAr(x.bytes) || '—'}${x.newest ? ' · أحدث ' + esc(x.newest) : ''}`}</div></div></div>`).join('')}</div>
+      <button class="btn ghost mt12" id="cancelsheet" type="button">اقفل</button></div>`).querySelector('#cancelsheet').onclick = closeSheet;
+  });
+  $app.querySelectorAll('[data-open]').forEach((r) => { r.onclick = () => { state.mediaStack = [...stack, { id: r.dataset.open, title: r.dataset.title }]; render(); }; });
+  $app.querySelectorAll('[data-cant]').forEach((r) => { r.onclick = () => toast(r.dataset.cant); });
+  $app.querySelectorAll('[data-play]').forEach((r) => {
+    r.onclick = () => {
+      const it = files.find((x) => String(x.id) === r.dataset.play); if (!it) return;
+      // في التطبيق: VLC الأصلي هو اللي بيشغّل (mkv وكل حاجة)، والرابط الموقّع هو اللي بياخده.
+      // في المتصفح: <video> زي ما هو.
+      const shellPlayer = typeof window !== 'undefined' ? window.MHPlayer : null;
+      if (shellPlayer && it.stream && (it.kind === 'video' || it.kind === 'audio')) {
+        const i = files.indexOf(it);
+        const nxt = files.slice(i + 1).find((x) => x.stream && (x.kind === 'video' || x.kind === 'audio'));
+        try {
+          if (typeof shellPlayer.queue === 'function') shellPlayer.queue(nxt ? nxt.stream : '');
+          if (shellPlayer.play(it.stream, it.title, 0)) return;   // الشل فتحه: مفيش شيت ولا <video>
+        } catch { /* الشل القديم: بنكمل بالويب */ }
+      }
+      const tag = it.kind === 'audio' ? 'audio' : it.kind === 'image' ? 'img' : 'video';
+      const s = sheet(`<div class="player"><h2>${esc(it.title)}</h2>
+        <div class="pstage"><${tag} src="${esc(it.url)}" controls autoplay playsinline ${tag === 'img' ? 'alt=""' : ''}></${tag}></div>
+        <div class="f two mt12"><button class="btn alt" id="pfull" type="button">ملء الشاشة</button><button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div></div>`);
+      s.querySelector('#cancelsheet').onclick = closeSheet;
+      const stage = s.querySelector('.pstage');
+      const setFull = (on) => {
+        stage.classList.toggle('full', on);
+        document.documentElement.classList.toggle('pfull', on);
+        document.getElementById('sheetwrap').classList.toggle('pfull', on);
+        try { if (window.MHPlayer) { on ? window.MHPlayer.enter() : window.MHPlayer.exit(); } } catch { /* a browser has no shell */ }
+        const b = s.querySelector('#pfull'); if (b) b.textContent = on ? 'اقفل ملء الشاشة' : 'ملء الشاشة';
+      };
+      s.querySelector('#pfull').onclick = () => setFull(!stage.classList.contains('full'));
+      // the usual player gesture: swipe up/down on the right half for brightness, on the left for volume
+      let y0 = null, side = 0, done = 0;
+      stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; y0 = t.clientY; side = t.clientX > stage.clientWidth / 2 ? 1 : -1; done = 0; }, { passive: true });
+      stage.addEventListener('touchmove', (e) => {
+        if (y0 == null) return;
+        const dy = y0 - e.touches[0].clientY;
+        if (Math.abs(dy) < 24) return;
+        if (Math.abs(dy) - done < 24) return;
+        done = Math.abs(dy);
+        try {
+          if (!window.MHPlayer) return;
+          if (side > 0) window.MHPlayer.brightness(dy > 0 ? 0.06 : -0.06);
+          else window.MHPlayer.volume(dy > 0 ? 1 : -1);
+        } catch { /* nothing to do outside the app */ }
+      }, { passive: true });
+      stage.addEventListener('touchend', () => { y0 = null; }, { passive: true });
+    };
+  });
+}
+
+// ---------- المواعيد: appointments only, a note on each one goes to the other phone ----------

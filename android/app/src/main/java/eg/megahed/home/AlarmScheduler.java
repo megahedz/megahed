@@ -1,0 +1,124 @@
+package eg.megahed.home;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * المواعيد الجاية بتتحوّل لمنبّهات دقيقة في أندرويد نفسه (AlarmManager)، مش استنى خدمة في المقدمة
+ * تفضل صاحية: الخدمة ممكن أندرويد يقتلها، والمنبّه بيصحّي الجهاز في وقته بالظبط.
+ *
+ * السيرفر بيبعت الجاي في ٢٤ ساعة مع كل طلب (/api/reminders/due → upcoming)، فكل ما الشل يسأل
+ * بنعيد ترتيب المنبّهات: اللي فات بيتشال، واللي لسه جاي بيتحجز. ومع الإقلاع وتحديث التطبيق
+ * وفتح البرنامج، بنقرا آخر قايمة متخزّنة ونعيد حجزها.
+ *
+ * لو أندرويد مش مدّي إذن المنبّهات الدقيقة (أندرويد ١٢+)، بنحجز منبّه عادي (setAndAllowWhileIdle)
+ * وبنقولها بصراحة على الشاشة — منبّه متأخر دقيقة أهون من منبّه مش موجود، بس مش هنقول «دقيق» وهو مش دقيق.
+ */
+final class AlarmScheduler {
+    static final String CACHE = "upcoming";        // آخر قايمة من السيرفر، عشان الإقلاع يلاقي حاجة
+    private static final String SET = "alarms_set"; // اللي محجوز دلوقتي، عشان يتشال اللي مابقاش له لازمة
+
+    private AlarmScheduler() {}
+
+    static boolean exactAllowed(Context c) {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
+    /** آخر قايمة جاية من السيرفر، محفوظة على الديسك */
+    static String cached(Context c) {
+        return Prefs.of(c).getString(CACHE, "[]");
+    }
+
+    static void remember(Context c, JSONArray upcoming) {
+        if (upcoming == null) return;
+        Prefs.of(c).edit().putString(CACHE, upcoming.toString()).apply();
+    }
+
+    /** إعادة حجز كل حاجة من القايمة المتخزّنة (بعد إقلاع، تحديث، أو فتح البرنامج) */
+    static void reschedule(Context c) {
+        try { schedule(c, new JSONArray(cached(c))); } catch (Exception ignored) { }
+    }
+
+    static void schedule(Context c, JSONArray upcoming) {
+        if (upcoming == null) return;
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        SharedPreferences p = Prefs.of(c);
+        Set<String> before = new HashSet<>(p.getStringSet(SET, new HashSet<>()));
+        Set<String> now = new HashSet<>();
+        long earliest = 0;
+        boolean exact = exactAllowed(c);
+        for (int i = 0; i < upcoming.length(); i++) {
+            JSONObject it = upcoming.optJSONObject(i);
+            if (it == null) continue;
+            long at = it.optLong("at_ms", 0);
+            String key = it.optString("key", "");
+            if (at <= System.currentTimeMillis() + 5000 || key.isEmpty()) continue;
+            int rc = key.hashCode();
+            Intent fire = new Intent(c, AlarmReceiver.class)
+                .setAction(AlarmReceiver.ACTION)
+                .putExtra("key", key)
+                .putExtra("title", it.optString("title"))
+                .putExtra("body", it.optString("body"))
+                .putExtra("url", it.optString("url", "/"))
+                .putExtra("at", at);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(c, rc, fire, flags);
+            try {
+                if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            } catch (SecurityException e) {
+                // الإذن اتشال من تحت إيدينا: بنكمل بمنبّه عادي بدل ما الشل يسكت
+                exact = false;
+                try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); } catch (Throwable ignored) { }
+            }
+            now.add(String.valueOf(rc));
+            if (earliest == 0 || at < earliest) earliest = at;
+        }
+        // اللي كان محجوز ومابقاش في القايمة (اتنفّذ أو اتشال من السيرفر): بيتلغي
+        for (String old : before) {
+            if (now.contains(old)) continue;
+            try {
+                Intent fire = new Intent(c, AlarmReceiver.class).setAction(AlarmReceiver.ACTION);
+                int flags = PendingIntent.FLAG_NO_CREATE;
+                if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                PendingIntent pi = PendingIntent.getBroadcast(c, Integer.parseInt(old), fire, flags);
+                if (pi != null) { am.cancel(pi); pi.cancel(); }
+            } catch (Throwable ignored) { }
+        }
+        p.edit().putStringSet(SET, now)
+            .putInt("alarms_n", now.size())
+            .putLong("alarms_next", earliest)
+            .putBoolean("alarms_exact", exact)
+            .putLong("alarms_at", System.currentTimeMillis())
+            .apply();
+    }
+
+    /** كام منبّه محجوز، وأول واحد إمتى، وهل دقيق — للشاشة */
+    static String state(Context c) {
+        SharedPreferences p = Prefs.of(c);
+        JSONObject o = new JSONObject();
+        try {
+            o.put("n", p.getInt("alarms_n", 0));
+            o.put("next", p.getLong("alarms_next", 0));
+            o.put("exact", p.getBoolean("alarms_exact", false));
+            o.put("exact_allowed", exactAllowed(c));
+            o.put("battery_ok", ReminderService.batteryOk(c));
+            o.put("at", p.getLong("alarms_at", 0));
+        } catch (Exception ignored) { }
+        return o.toString();
+    }
+}

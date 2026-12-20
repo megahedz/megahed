@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private boolean dark;
     private boolean authRetried = false;    // one silent retry with the device token per launch
     private boolean fullscreen = false;    // a video or a photo is filling the screen
+    private volatile String nextStream = "";   // الملف اللي بعد اللي بيتشغّل، للمشغّل الأصلي
     private long lastBack = 0;             // the second press of back that closes the app
 
     @Override protected void onCreate(Bundle saved) {
@@ -105,6 +106,7 @@ public class MainActivity extends Activity {
                 String ck = CookieManager.getInstance().getCookie(url);
                 say("done " + url + " | cookie:" + (ck != null && ck.contains("mh=") ? "yes" : "no"));
                 CookieManager.getInstance().flush();
+                maybeCheckUpdate();
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
                 if (req == null || !req.isForMainFrame()) return;
@@ -136,6 +138,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Notify(), "MHNotify");
         web.addJavascriptInterface(new Player(), "MHPlayer");
         web.addJavascriptInterface(new Token(), "MHToken");
+        web.addJavascriptInterface(new UpdaterBridge(), "MHUpdater");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
         // a quiet line while the shell works out which address answers
@@ -156,6 +159,7 @@ public class MainActivity extends Activity {
         // التوكن موجود بالفعل فالصفحة مش بتبعتّه تاني، والتذكيرات تفضل ميتة لحد ما الموبايل يتقفل ويتفتح.
         // دلوقتي كل فتحة للبرنامج بتتأكد إن الخدمة شغالة، فالتحديث بيسيب نفسه لوحده.
         if (!Prefs.of(this).getString("token", "").isEmpty()) startReminders();
+        AlarmScheduler.reschedule(this);
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
@@ -205,6 +209,15 @@ public class MainActivity extends Activity {
     }
 
     /** keep the reminder service up: the one thing every path that wants reminders calls */
+    /** كل كام ساعة: فيه نسخة أحدث؟ مابيسألش مع كل تنقّل، ومابيعطّلش أي حاجة. */
+    private void maybeCheckUpdate() {
+        long last = Prefs.of(this).getLong("update_checked", 0);
+        if (System.currentTimeMillis() - last < 6L * 60 * 60 * 1000) return;
+        if (Prefs.of(this).getString("token", "").isEmpty()) return;
+        Prefs.of(this).edit().putLong("update_checked", System.currentTimeMillis()).apply();
+        new Thread(() -> { Updater.check(this); say("update: " + Updater.state()); }).start();
+    }
+
     private void startReminders() {
         // مفتاح التنبيهات هو اللي بيقرر: لو هو قافله، الخدمة مابتشتغلش حتى لو البرنامج اتفتح —
         // وإلا كل فتحة كانت هترجّع تنبيهات هو قفلها بنفسه
@@ -470,6 +483,28 @@ public class MainActivity extends Activity {
 
     /** the video and photo viewer: the page asks for the screen, the shell gives it and takes it back */
     private class Player {
+        /**
+         * المشغّل الأصلي: الصفحة بتادي الرابط الموقّع والاسم، وVLC بيفتح الفيلم بدل <video>.
+         * بيرجع true لو الشل فتحه، فالصفحة تعرف إنها مش محتاجة تشغّل حاجة بنفسها.
+         */
+        @JavascriptInterface public boolean play(final String streamUrl, final String title, final long startMs) {
+            if (streamUrl == null || streamUrl.isEmpty()) return false;
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(MainActivity.this, PlayerActivity.class);
+                    i.putExtra(PlayerActivity.EXTRA_URL, streamUrl.startsWith("http") ? streamUrl : base + streamUrl);
+                    i.putExtra(PlayerActivity.EXTRA_TITLE, title == null ? "" : title);
+                    i.putExtra(PlayerActivity.EXTRA_START, startMs);
+                    i.putExtra(PlayerActivity.EXTRA_NEXT, nextStream);
+                    startActivity(i);
+                } catch (Throwable t) { say("player: " + t); }
+            });
+            return true;
+        }
+
+        /** الصفحة بتقول مين الملف اللي بعده في نفس الفولدر، عشان المشغّل يكمّل لوحده */
+        @JavascriptInterface public void queue(final String streamUrl) { nextStream = streamUrl == null ? "" : streamUrl; }
+
         @JavascriptInterface public void enter() { runOnUiThread(() -> applyFullscreen(true)); }
         @JavascriptInterface public void exit() { runOnUiThread(() -> applyFullscreen(false)); }
         @JavascriptInterface public boolean fullscreen() { return fullscreen; }
@@ -547,6 +582,36 @@ public class MainActivity extends Activity {
                 try { stopService(new Intent(MainActivity.this, ReminderService.class)); } catch (Throwable t) { say("notify disable: " + t); }
             });
         }
+        /** المنبّهات: كام محجوز، وأول واحد إمتى، وهل دقيق، والبطرية مسموحة ولا لأ */
+        @JavascriptInterface public String alarms() { return AlarmScheduler.state(MainActivity.this); }
+
+        /** إذن المنبّهات الدقيقة (أندرويد ١٢+): من غيره المنبّه بييجي متأخر دقايق */
+        @JavascriptInterface public void askExact() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 31) return;
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        android.net.Uri.parse("package:" + getPackageName())));
+                } catch (Throwable t) { say("askExact: " + t); }
+            });
+        }
+
+        /** البطارية: يستثني البرنامج من تحسين البطارية، وإلا أندرويد بيقفل الخدمة في صمت */
+        @JavascriptInterface public void askBattery() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Throwable t) { say("askBattery: " + t); }
+            });
+        }
+
+        /** إعادة حجز المنبّهات من آخر قايمة، عشان فتح البرنامج يصلّح أي حاجة ضاعت */
+        @JavascriptInterface public void reschedule() {
+            new Thread(() -> { AlarmScheduler.reschedule(MainActivity.this); say("alarms: " + AlarmScheduler.state(MainActivity.this)); }).start();
+        }
+
         /** answers with what actually happened, so the page never claims a notification it did not send */
         @JavascriptInterface public String test() {
             // called on the bridge thread and answered there: posting to the UI thread would return
@@ -581,6 +646,9 @@ public class MainActivity extends Activity {
             if (nm == null) return "no_service";
             if (!hasNotifPermission()) return "no_perm";
             if (!nm.areNotificationsEnabled()) return "blocked";
+            // الحاجات اللي بتخلي الإشعار يوصل في وقته: الإذن الدقيق والبطرية. التجربة بتقول
+            // السبب الحقيقي بدل «التجربة ماجاتش»
+            if (!AlarmScheduler.exactAllowed(this)) return "no_exact";
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationChannel ch = new NotificationChannel(ReminderService.CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH);
                 ch.setShowBadge(true);
@@ -626,6 +694,23 @@ public class MainActivity extends Activity {
                 p.edit().putString("token", t).putString("base", base).apply();
                 startReminders();
             });
+        }
+    }
+
+    /**
+     * التحديث من جوّه التطبيق. الشاشة بتقرا الحالة (رقم البناء الحالي واللي على السيرفر)، ولو فيه
+     * أحدث بتضغط زرار، والشل بينزّل الملف ويسلّمه لمسطّب أندرويد.
+     */
+    private class UpdaterBridge {
+        @JavascriptInterface public String state() { return Updater.state(); }
+        @JavascriptInterface public String check() {
+            new Thread(() -> { Updater.check(MainActivity.this); say("update: " + Updater.state()); }).start();
+            return Updater.state();
+        }
+        @JavascriptInterface public String install() {
+            final String r = Updater.install(MainActivity.this);
+            say("update install: " + r);
+            return r;
         }
     }
 

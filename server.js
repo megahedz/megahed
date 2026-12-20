@@ -14,6 +14,8 @@ import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
+import { normalisePhone, looksLikePhone } from './lib/phone.js';
+import { hashPass, checkPass } from './lib/pass.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -48,11 +50,6 @@ class HttpError extends Error { constructor(status, msg) { super(msg); this.stat
 const bad = (msg) => new HttpError(400, msg);
 const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
-function hashPass(pw) { const salt = crypto.randomBytes(16); return `${salt.toString('hex')}:${crypto.scryptSync(pw, salt, 64).toString('hex')}`; }
-function checkPass(pw, stored) {
-  const [s, h] = stored.split(':'); const a = crypto.scryptSync(pw, Buffer.from(s, 'hex'), 64); const b = Buffer.from(h, 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
 const sign = (v) => crypto.createHmac('sha256', secret).update(v).digest('base64url');
 const makeToken = (uid) => { const exp = Date.now() + 90 * 86400e3; const v = `${uid}.${exp}`; return `${v}.${sign(v)}`; };
 function readToken(tok) {
@@ -151,6 +148,47 @@ route('POST', '/api/register', { auth: false }, async ({ req, body, res, ip }) =
   setSession(req, res, uid); return { ok: true };
 });
 
+// الدخول: إيميل أو رقم تليفون في نفس الخانة. والمدام باسوردها سنة ميلادها (٤ أرقام)،
+// فالقواعد بتحكمها: ممنوعة من الفانل العام، وبتتقفل بعد ٥ غلطات.
+const LOCK_BASE_MIN = 15, LOCK_MAX_MIN = 24 * 60, LOCK_AFTER = 5;
+const funnel = (req) => !!(req.headers['tailscale-funnel-request'] || req.headers['Tailscale-Funnel-Request']);
+
+/** اللي داخل: إيميل أو رقم. بيرجع الحساب اللي بيخصه، أو null */
+async function accountFor(who) {
+  const v = String(who || '').trim();
+  if (!v) return null;
+  if (looksLikePhone(v)) {
+    const phone = normalisePhone(v);
+    return phone ? await one('SELECT * FROM users WHERE phone=$1', phone) : null;
+  }
+  return one('SELECT * FROM users WHERE email=$1', v.toLowerCase());
+}
+
+/** القفل: ٥ غلطات = ١٥ دقيقة، وبعدها كل ٥ غلطات بتضاعف المدة لحد ٢٤ ساعة */
+async function lockState(userId) {
+  const l = await one('SELECT * FROM login_locks WHERE user_id=$1', userId);
+  if (!l) return { fails: 0, level: 0, until: null, locked: false, minutes: 0 };
+  const until = l.until ? new Date(l.until).getTime() : 0;
+  const locked = until > Date.now();
+  return { fails: l.fails, level: l.level, until: l.until, locked, minutes: locked ? Math.ceil((until - Date.now()) / 60000) : 0 };
+}
+
+async function noteLoginFail(userId, who, ip) {
+  await q('INSERT INTO login_fails (user_id, who, ip) VALUES ($1,$2,$3)', userId, String(who).slice(0, 80), String(ip || '').slice(0, 60));
+  const l = await one('SELECT * FROM login_locks WHERE user_id=$1', userId);
+  const fails = (l ? l.fails : 0) + 1;
+  let level = l ? l.level : 0;
+  let until = l ? l.until : null;
+  if (fails % LOCK_AFTER === 0) {
+    level += 1;
+    const mins = Math.min(LOCK_BASE_MIN * Math.pow(2, level - 1), LOCK_MAX_MIN);
+    until = new Date(Date.now() + mins * 60e3);
+  }
+  await q(`INSERT INTO login_locks (user_id, fails, level, until) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (user_id) DO UPDATE SET fails=$2, level=$3, until=$4`, userId, fails, level, until);
+  return { fails, level, until };
+}
+
 route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
   // a plain browser form post from someone who is already signed in goes straight to the app,
   // instead of showing them a login form they do not need
@@ -160,14 +198,52 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
     const already = uid ? await one('SELECT id FROM users WHERE id=$1', uid) : null;
     if (already) { res.writeHead(302, { Location: '/' }); res.end(); return; }
   }
-  const email = String(body.email || '').trim().toLowerCase();
-  const key = `login:${ip}:${email}`; const acct = `acct:${email}`;
-  // الحد مرتين: مرة على (العنوان + الإيميل) ومرة على الإيميل نفسه، عشان تغيير العنوان ما يفتحش الباب
-  throttle(key); throttle(acct);
-  const u = await one('SELECT * FROM users WHERE email=$1', email);
-  if (!u || !checkPass(String(body.password || ''), u.pass)) { noteFail(key); noteFail(acct); throw new HttpError(401, 'الإيميل أو الباسورد غلط'); }
-  setSession(req, res, u.id); return { ok: true };
+  // خانة واحدة: إيميل أو رقم تليفون (الإيميل لسه اسم الحقل عشان الشل القديم مايتكسرش)
+  const who = String(body.email || body.phone || '').trim();
+  const acctKey = who.toLowerCase();
+  const key = `login:${ip}:${acctKey}`;
+  throttle(key); throttle(`acct:${acctKey}`);
+  const u = await accountFor(who);
+  if (!u) { noteFail(key); noteFail(`acct:${acctKey}`); throw new HttpError(401, 'الإيميل/الرقم أو الباسورد غلط'); }
+
+  // القفل بيتقرا من الداتابيز، فإعادة تشغيل السيرفر مابتفتحش الباب من جديد
+  const lock = await lockState(u.id);
+  if (lock.locked) {
+    throw new HttpError(429, `الحساب مقفول ${lock.minutes} دقيقة بعد محاولات غلط كتير. جرّب بعد كده.`);
+  }
+  // باسورد ضعيف (سنة الميلاد): مقبول من الشبكة وتيلسكيل بس، مش من الفانل العام
+  if (u.weak_password_ok && funnel(req)) {
+    await noteLoginFail(u.id, who, ip);
+    throw new HttpError(403, 'الحساب ده بيدخل من شبكة البيت أو تيلسكيل بس. افتح التطبيق على تيلسكيل وجرب تاني.');
+  }
+  if (!checkPass(String(body.password || ''), u.pass)) {
+    noteFail(key); noteFail(`acct:${acctKey}`);
+    const after = await noteLoginFail(u.id, who, ip);
+    if (after.until && new Date(after.until).getTime() > Date.now()) {
+      const mins = Math.ceil((new Date(after.until).getTime() - Date.now()) / 60000);
+      throw new HttpError(429, `باسورد غلط. الحساب اتقفل ${mins} دقيقة.`);
+    }
+    throw new HttpError(401, 'الإيميل/الرقم أو الباسورد غلط');
+  }
+  await q('DELETE FROM login_locks WHERE user_id=$1', u.id);
+  setSession(req, res, u.id);
+  return { ok: true, weak: !!u.weak_password_ok };
 });
+
+// تغيير الباسورد: من الحساب نفسه، وبالباسورد القديم. الباسورد الجديد ٨ حروف على الأقل،
+// وبعد التغيير الحساب مابقاش «باسورد ضعيف»، فبقى يدخل من أي مكان.
+route('POST', '/api/password', {}, async ({ user, body }) => {
+  const old = String(body.old || body.current || '');
+  const next = String(body.new || body.password || '');
+  if (!checkPass(old, user.pass)) throw bad('الباسورد القديم غلط');
+  if (next.length < 8) throw bad('الباسورد الجديد لازم يبقى ٨ حروف على الأقل');
+  if (next === old) throw bad('الباسورد الجديد هو نفسه القديم');
+  await q('UPDATE users SET pass=$1, weak_password_ok=false WHERE id=$2', hashPass(next), user.id);
+  // الأجهزة التانية بتخرج: باسورد اتغيّر معناه إن أي توكن قديم مابقاش موثوق
+  await q('DELETE FROM device_tokens WHERE user_id=$1', user.id);
+  return { ok: true };
+});
+
 // الخروج بيلغي توكن الجهاز كمان، وإلا الشل يرجع يدخّل نفس المستخدم بالتوكن المتخزّن بعد الخروج
 route('POST', '/api/logout', { auth: false }, async ({ res, body }) => {
   const tok = String((body && body.device_token) || '');
@@ -175,7 +251,7 @@ route('POST', '/api/logout', { auth: false }, async ({ res, body }) => {
   res.setHeader('Set-Cookie', 'mh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return { ok: true };
 });
-route('GET', '/api/me', {}, async ({ user }) => ({ id: user.id, name: user.name, role: user.role, members: await all('SELECT id,name,role FROM users WHERE household_id=$1', user.household_id), month: thisMonth() }));
+route('GET', '/api/me', {}, async ({ user }) => ({ id: user.id, name: user.name, role: user.role, phone: user.phone || null, weak: !!user.weak_password_ok, members: await all('SELECT id,name,role FROM users WHERE household_id=$1', user.household_id), month: thisMonth() }));
 
 route('POST', '/api/invite', { owner: true }, async ({ user }) => {
   const code = crypto.randomBytes(5).toString('hex').toUpperCase();
@@ -353,6 +429,9 @@ const dayList = (v) => {
   return [...new Set(ok)];
 };
 const onDay = (days, day) => days.includes('daily') || days.includes(day);
+// موعد بيوم واحد: on_date هي اللي بتحدده، مش أيام الأسبوع
+const weekdayKey = (d) => new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase();
+const scheduleOn = (s, date, dk) => (s.on_date ? String(s.on_date).slice(0, 10) === date : onDay(s.days || [], dk));
 // «كل كام يوم»: بيبدأ من اليوم اللي اتعمل فيه وبيرجع كل N يوم بالظبط، مش أيام أسبوع.
 const dayDiff = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000);
 const everyNDue = (r, day) => !!(r.every_days && r.every_from && day && dayDiff(day, r.every_from) >= 0 && dayDiff(day, r.every_from) % r.every_days === 0);
@@ -407,12 +486,12 @@ async function ensureSeed(user) {
   await q("UPDATE routines SET active=false WHERE household_id=$1 AND user_id=$2 AND kind='wird' AND active", user.household_id, user.id);
 }
 
-const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null, done: !!r.done });
+const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null, done: !!r.done, on_date: r.on_date || null });
 const routineOut = (r, day, dk) => ({ id: r.id, user_id: r.user_id, who: r.who, kind: r.kind, title: r.title, detail: r.detail, days: r.days, at: r.at, private: !!r.private, done: !!r.done, every_days: r.every_days || null, every_from: r.every_from || null, today: routineOn(r, day, dk) });
 
 async function habitData(user, day) {
   const hid = user.household_id; const dk = dayKey();
-  const schedules = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who,
+  const schedules = await all(`SELECT s.*, to_char(s.on_date,'YYYY-MM-DD') AS on_date, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who,
       (SELECT l.done FROM schedule_logs l WHERE l.schedule_id=s.id AND l.day=$2) AS done
     FROM schedules s LEFT JOIN users u ON u.id=s.user_id WHERE s.household_id=$1 AND s.active ORDER BY s.start_time, s.id`, hid, day);
   const rows = await all(`SELECT r.*, to_char(r.every_from,'YYYY-MM-DD') AS every_from, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
@@ -431,7 +510,7 @@ async function habitData(user, day) {
   const limit = Number(await pref(user.id, 'coffee_limit', '4'));
   return {
     day, day_key: dk, day_name: DAY_AR[dk] || dk,
-    schedules: schedules.filter((x) => onDay(x.days, dk)).map(scheduleOut),
+    schedules: schedules.filter((x) => scheduleOn(x, day, weekdayKey(day))).map(scheduleOut),
     all_schedules: schedules.map(scheduleOut),
     routines, coffee: { cups: coffee ? coffee.cups : 0, limit },
     adhkar: adhkarPart(), adhkar_total: ADHKAR[adhkarPart()].length, share_private: (await pref(user.id, 'share_private')) === '1',
@@ -446,8 +525,10 @@ route('GET', '/api/habits', {}, async ({ user, query }) => {
 
 route('POST', '/api/schedules', {}, async ({ user, body }) => {
   const kind = ['training', 'nursery', 'other'].includes(body.kind) ? body.kind : 'other';
-  const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place) VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8) RETURNING id`,
-    user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), dayList(body.days), clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80));
+  // موعد بيوم واحد (امتحان): on_date بدل أيام الأسبوع، وdays بتفضل فاضية
+  const onDate = body.on_date ? (okDate(String(body.on_date)) ? String(body.on_date) : bad('التاريخ مش مظبوط')) : null;
+  const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place,on_date) VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8,$9) RETURNING id`,
+    user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), onDate ? [] : dayList(body.days), clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80), onDate);
   return { id: r.id };
 });
 route('PATCH', '/api/schedules/:id', {}, async ({ user, params, body }) => {
@@ -636,6 +717,43 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
+
+// ---------- تطبيق الموبايل: نسخته وملفه ----------
+// الشل بيسأل «فيه نسخة أحدث من اللي أنا شغال بيها؟» وياخد الملف من نفس السيرفر اللي هو متصل بيه،
+// بدل ما ينزل من صفحة 8091 بإيده. الأرقام بتتكتب وقت البناء في android/build/latest.json.
+const APK_DIR = process.env.MH_APK_DIR || path.join(__dirname, 'android', 'build');
+const apkLatest = () => {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(APK_DIR, 'latest.json'), 'utf8'));
+    const file = path.basename(String(j.file || ''));            // basename: مفيش طلوع بره المجلد
+    const full = path.join(APK_DIR, file);
+    if (!file || !fs.existsSync(full)) return null;
+    const st = fs.statSync(full);
+    if (!st.isFile() || st.size < 10000) return null;
+    return { file, full, size: st.size, sha: String(j.sha || ''), code: Number(j.code || 0), cert: String(j.cert || ''), built_at: String(j.built_at || st.mtime.toISOString()) };
+  } catch { return null; }
+};
+route('GET', '/api/app/version', {}, async () => {
+  const a = apkLatest();
+  if (!a) return { available: false, code: 0, sha: null, size: 0, url: null };
+  return { available: true, code: a.code, sha: a.sha, size: a.size, cert: a.cert, built_at: a.built_at, url: '/api/app/apk' };
+});
+route('GET', '/api/app/apk', {}, async ({ res }) => {
+  const a = apkLatest();
+  if (!a) throw new HttpError(404, 'مفيش نسخة جاهزة على السيرفر');
+  res.writeHead(200, {
+    'Content-Type': 'application/vnd.android.package-archive',
+    'Content-Length': a.size,
+    'Content-Disposition': `attachment; filename="${a.file}"`,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  await new Promise((ok, no) => {
+    const st = fs.createReadStream(a.full);
+    st.on('error', no); res.on('finish', ok); res.on('close', ok);
+    st.pipe(res);
+  });
+});
 
 route('GET', '/api/adhkar', {}, ({ query }) => {
   const part = query.part === 'morning' || query.part === 'evening' ? query.part : adhkarPart();
@@ -959,6 +1077,8 @@ function errCode(e) {
 // the page never sees MiniDLNA's address: every file plays through this server, so it works over the
 // Tailscale address from outside the house and MiniDLNA keeps its port on the LAN only
 const mediaUrl = (id) => `/api/media/file/${encodeURIComponent(id)}`;
+// اللي الشل بيشغّله في VLC: رابط موقّع مالوش علاقة بالكوكي
+const streamUrl = (uid, id) => `/api/media/stream/${encodeURIComponent(id)}?t=${mediaToken(uid, id)}`;
 const thumbUrl = (id) => `/api/media/thumb/${encodeURIComponent(id)}`;
 
 // كوفر لكل فولدر: صورة واحدة من جوّه، مش كل حاجة. النداء الواحد بيدوّر على أول ٨ عناصر بس،
@@ -987,7 +1107,7 @@ async function coversFor(ids) {
   }));
   return out;
 }
-route('GET', '/api/media', {}, async ({ query }) => {
+route('GET', '/api/media', {}, async ({ query, user }) => {
   if (!dlnaConfigured()) return { ok: false, why: 'الميديا مش متظبطة: MINIDLNA_URL فاضي في .env.', parent: '0', total: 0, items: [] };
   // MiniDLNA's own object ids are kept as they are: they can hold $ and spaces, and rewriting them
   // is how a folder ends up asking for an object that does not exist
@@ -1001,7 +1121,7 @@ route('GET', '/api/media', {}, async ({ query }) => {
       ok: true, parent, total,
       items: items.map((i) => (i.is_dir
         ? { ...i, cover: covers.get(i.id) ? { ...covers.get(i.id), url: thumbUrl(covers.get(i.id).id) } : null }
-        : { ...i, url: mediaUrl(i.id), thumb: i.thumb ? thumbUrl(i.id) : null })),
+        : { ...i, url: mediaUrl(i.id), stream: streamUrl(user.id, i.id), thumb: i.thumb ? thumbUrl(i.id) : null })),
     };
   } catch (e) {
     const c = errCode(e);
@@ -1064,9 +1184,26 @@ route('GET', '/api/media/thumb/:id', {}, async ({ params, req, res }) => {
   Readable.fromWeb(up.body).pipe(res);
 });
 
-// the bytes: streamed, with Range passed through so seeking inside a video works
-route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => {
-  const id = decodeURIComponent(params.id);
+// ---------- رابط ستريم موقّع للمشغّل الأصلي ----------
+// VLC جوه التطبيق مابيبعتش كوكيز، فالحق في الرابط نفسه: مربوط بالمستخدم وبالملف، وصلاحيته ٦ ساعات.
+// التوكن مش بيتكتب في أي لوج (مفيش لوج للاستعلام أصلًا)، والرابط مابيتخزنش.
+const MEDIA_TTL_S = 6 * 3600;
+const mediaSig = (uid, id, exp) => crypto.createHmac('sha256', secret).update(`media:${uid}:${id}:${exp}`).digest('base64url');
+const mediaToken = (uid, id, exp = Math.floor(Date.now() / 1000) + MEDIA_TTL_S) => `${uid}.${exp}.${mediaSig(uid, id, exp)}`;
+/** صاحب التوكن لو سليم ولسه شغال، وإلا null */
+function mediaTokenOwner(id, t) {
+  const m = /^(\d{1,9})\.(\d{1,12})\.([A-Za-z0-9_-]{40,})$/.exec(String(t || ''));
+  if (!m) return null;
+  const uid = Number(m[1]), exp = Number(m[2]);
+  if (!uid || !exp || exp * 1000 < Date.now()) return null;
+  const want = Buffer.from(mediaSig(uid, id, exp));
+  const got = Buffer.from(m[3]);
+  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
+  return uid;
+}
+
+// نفس البث، بالتوكن بدل الكوكي
+async function streamItem(req, res, id) {
   let got;
   try { got = await dlnaStream(id, { range: req.headers.range || '' }); }
   catch (e) {
@@ -1088,7 +1225,18 @@ route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => {
   res.writeHead(up.status === 206 ? 206 : 200, headers);
   if (!up.body) return res.end();
   Readable.fromWeb(up.body).pipe(res);
+}
+
+route('GET', '/api/media/stream/:id', { auth: false }, async ({ params, req, res, query }) => {
+  const id = decodeURIComponent(params.id);
+  const uid = mediaTokenOwner(id, query.t);
+  if (!uid) throw new HttpError(403, 'الرابط ده مش صالح أو انتهى. افتح الملف من البرنامج تاني.');
+  if (!(await one('SELECT id FROM users WHERE id=$1', uid))) throw new HttpError(403, 'الرابط ده مش صالح');
+  await streamItem(req, res, id);
 });
+
+// the bytes: streamed, with Range passed through so seeking inside a video works
+route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => streamItem(req, res, decodeURIComponent(params.id)));
 
 // ---------- files: the household's papers live in Nextcloud, this app is the front door ----------
 // Same rule as her private screen: someone else's private file is invisible unless they turned sharing on,
@@ -1182,7 +1330,9 @@ async function dueFor(user, ctx = {}) {
   }
   // appointments on today: the wird and anything else on the list; hers stays hers
   const appts = await all(`SELECT s.id, s.title, s.user_id, to_char(s.start_time,'HH24:MI') AS at FROM schedules s
-    WHERE s.household_id=$1 AND s.active AND ('daily' = ANY(s.days) OR $2 = ANY(s.days))`, user.household_id, dk);
+    WHERE s.household_id=$1 AND s.active
+      AND (('daily' = ANY(s.days) OR $2 = ANY(s.days)) AND s.on_date IS NULL
+           OR s.on_date = $3::date)`, user.household_id, dk, day);
   for (const a of appts) {
     if (a.user_id && a.user_id !== user.id) continue;
     const at = hhmmMin(a.at);
@@ -1277,11 +1427,65 @@ route('POST', '/auth/device', { auth: false, raw: true }, async ({ req, res, bod
   res.writeHead(302, { Location: target });
   res.end();
 });
+// الجاي في الـ٢٤ ساعة الجاية: نفس التذكيرات اللي ليها وقت معروف، بس بوقتها بالميلي ثانية عشان
+// الشل يحجز لها منبّه دقيق (exact alarm) بدل ما يستنى الخدمة تصحى. الوقت محسوب بتوقيت القاهرة.
+async function upcomingFor(user, ctx = {}) {
+  const out = [];
+  const now = Date.now();
+  const end = now + 24 * 3600e3;
+  const at = (day, hhmm) => {
+    const [h, m] = String(hhmm || '').split(':').map(Number);
+    if (!day || Number.isNaN(h) || Number.isNaN(m)) return null;
+    // القاهرة = UTC+2 (مفيش توقيت صيفي في مصر من ٢٠١٥)، فبنبني اللحظة على كده
+    const ms = Date.parse(`${day}T00:00:00Z`) + (h * 60 + m - 120) * 60e3;
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const push = (ms, key, title, body, url) => { if (ms && ms > now && ms <= end) out.push({ key, at: new Date(ms).toISOString(), at_ms: ms, title, body, url }); };
+  const day = cairo(); const dk = dayKey();
+  const tomorrow = shiftDate(day, 1);
+  // المواعيد
+  const scheds = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start FROM schedules s WHERE s.household_id=$1 AND s.active`, user.household_id);
+  for (const sc of scheds) {
+    if (sc.user_id != null && sc.user_id !== user.id) continue;
+    for (const d of [day, tomorrow]) {
+      const dk3 = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase();
+      if (!scheduleOn(sc, d, dk3)) continue;
+      push(at(d, sc.start), 'appt:' + sc.id, ...Object.values(appointmentPayload(sc.title, sc.start)));
+    }
+  }
+  // الورد والحفظ وحاجات البيت
+  const rows = await all(`SELECT r.*, to_char(r.at_time,'HH24:MI') AS at FROM routines r WHERE r.household_id=$1 AND r.active AND r.at_time IS NOT NULL AND r.user_id=$2`, user.household_id, user.id);
+  for (const r of rows) {
+    for (const d of [day, tomorrow]) {
+      const dk2 = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase();
+      if (!routineOn(r, d, dk2)) continue;
+      push(at(d, r.at), 'routine:' + r.id, ...Object.values(routinePayload(r.title, r.at)));
+    }
+  }
+  // الأذكار: نص ساعة قبل الشروق وقبل المغرب، النهارده وبكرة
+  for (const d of [day, tomorrow]) {
+    const solar = prayerDay(d);
+    if (!solar) continue;
+    for (const part of ['morning', 'evening']) {
+      push(at(d, solar[part]), 'adhkar:' + part + ':' + d, ...Object.values(adhkarPayload(part, `وقتها ${solar[part]}`)));
+    }
+  }
+  // الصلوات لو التنبيه شغال
+  const pr = await prayerPrefs(user.id);
+  if (pr.remind) {
+    for (const d of [day, tomorrow]) {
+      const t = prayerTimes(d);
+      for (const [key, name] of PRAYERS) push(at(d, t[key]) - pr.lead * 60e3, 'prayer:' + key + ':' + d, ...Object.values(prayerPayload(name, t[key])));
+    }
+  }
+  return out.filter((x) => x.title && x.url).sort((a, b) => a.at_ms - b.at_ms);
+}
+
 route('GET', '/api/reminders/due', {}, async ({ user }) => {
   const items = await dueFor(user);
   // missed: التذكيرات اللي وقتها عدّى النهارده (الأذكار دلوقتي) — عشان اللي بيقرا يعرف الفرق بين
   // «مفيش حاجة مستنية» و«كان فيه حاجة ووقتها فات»
-  return { now: hhmm(), items, missed: items.missed || [] };
+  return { now: hhmm(), items, missed: items.missed || [], upcoming: await upcomingFor(user) };
 });
 
 route('GET', '/api/push/key', {}, async ({ user }) => ({
@@ -1312,7 +1516,26 @@ route('GET', '/api/export', { owner: true }, async ({ user, res }) => {
 // ---------- static + PWA ----------
 const PUB = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-function buildVersion() { const h = crypto.createHash('sha256'); for (const f of fs.readdirSync(PUB).sort()) if (f !== 'sw.js') h.update(f).update(fs.readFileSync(path.join(PUB, f))); return h.digest('hex').slice(0, 12); }
+// بصمة كل ملفات الواجهة، ومعاها الموديولات اللي تحت /js (الشاشات بقت موديولات مش ملف واحد).
+// أي تغيير في أي موديول بيغيّر الرقم، فالخدمة (sw.js) بتعمل كاش جديد بدل ما تفضل على القديم.
+function walkFiles(dir, out = []) {
+  for (const f of fs.readdirSync(dir).sort()) {
+    const full = path.join(dir, f);
+    const st = fs.statSync(full);
+    if (st.isDirectory()) walkFiles(full, out);
+    else out.push(full);
+  }
+  return out;
+}
+function buildVersion() {
+  const h = crypto.createHash('sha256');
+  for (const full of walkFiles(PUB)) {
+    const rel = path.relative(PUB, full);
+    if (rel === 'sw.js') continue;
+    h.update(rel).update(fs.readFileSync(full));
+  }
+  return h.digest('hex').slice(0, 12);
+}
 const VERSION = buildVersion();
 
 // A file's own hash, so the HTML can point at the exact version of it that is on disk right now.

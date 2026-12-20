@@ -1,0 +1,297 @@
+package eg.megahed.home;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import org.videolan.libvlc.LibVLC;
+import org.videolan.libvlc.Media;
+import org.videolan.libvlc.MediaPlayer;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * المشغّل الأصلي: فيلم أو أغنية من MiniDLNA بيتفتح في VLC جوه التطبيق، مش في <video> الويب فيو
+ * اللي بيرفض mkv وكل حاجة مش h264.
+ *
+ * الرابط اللي بيوصله رابط ستريم موقّع (/api/media/stream/:id?t=...) — مالوش علاقة بالكوكي، لأن
+ * libVLC مالوش جرة كوكيز. الرابط ده بيتبعت من الصفحة عبر MHPlayer.play().
+ *
+ * اللي بيعمله: صورة كاملة، أفقي للفيديو، تشغيل/إيقاف، تقديم وتأخير ١٠ ثواني، شريط تقدّم، سرعة،
+ * صوت وترجمة، سطوع بالسحب يمين/شمال، الشاشة مابتقفلش، وموقع كل ملف محفوظ عشان يكمّل من مكانه.
+ */
+public class PlayerActivity extends Activity {
+    static final String EXTRA_URL = "url", EXTRA_TITLE = "title", EXTRA_START = "start", EXTRA_NEXT = "next";
+    private LibVLC libvlc;
+    private MediaPlayer player;
+    private SurfaceView surface;
+    private View controls, topBar;
+    private TextView title, clock, btnPlay, btnSpeed;
+    private SeekBar bar;
+    private boolean playing = true, audioOnly = false, controlsShown = true;
+    private String url = "", name = "", next = "";
+    private long startMs = 0;
+    private float brightnessBase = -1f;
+    private float downX = 0, downY = 0;
+    private long downAt = 0;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Intent i = getIntent();
+        url = i.getStringExtra(EXTRA_URL);
+        name = i.getStringExtra(EXTRA_TITLE);
+        next = i.getStringExtra(EXTRA_NEXT);
+        startMs = i.getLongExtra(EXTRA_START, 0);
+        if (url == null || url.isEmpty()) { finish(); return; }
+
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(true);
+
+        // الأساس: VLC في نص الشاشة، والأزرار فوقه، والخلفية سودا
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        surface = new SurfaceView(this);
+        surface.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(SurfaceHolder h) { if (player != null) player.getVLCVout().setVideoSurface(h.getSurface(), h); }
+            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { if (player != null) player.getVLCVout().setWindowSize(w, hh); }
+            @Override public void surfaceDestroyed(SurfaceHolder h) { if (player != null) player.getVLCVout().detachViews(); }
+        });
+        root.addView(surface, new FrameLayout.LayoutParams(-1, -1));
+
+        // شريط فوق: الاسم، والساعة، وسرعة
+        topBar = new LinearLayout(this);
+        ((LinearLayout) topBar).setOrientation(LinearLayout.HORIZONTAL);
+        ((LinearLayout) topBar).setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(16), dp(28), dp(16), dp(10));
+        title = new TextView(this);
+        title.setText(name == null ? "" : name);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(16f);
+        title.setSingleLine(true);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        clock = new TextView(this);
+        clock.setTextColor(Color.parseColor("#cfd8e3"));
+        clock.setTextSize(13f);
+        btnSpeed = new TextView(this);
+        btnSpeed.setText("١×");
+        btnSpeed.setTextColor(Color.WHITE);
+        btnSpeed.setTextSize(14f);
+        btnSpeed.setPadding(dp(14), dp(4), 0, dp(4));
+        btnSpeed.setOnClickListener(v -> speedMenu());
+        ((LinearLayout) topBar).addView(title);
+        ((LinearLayout) topBar).addView(clock);
+        ((LinearLayout) topBar).addView(btnSpeed);
+        root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        // شريط تحت: تشغيل، شريط التقدّم، وقوائم الصوت والترجمة
+        LinearLayout bar2 = new LinearLayout(this);
+        bar2.setOrientation(LinearLayout.HORIZONTAL);
+        bar2.setGravity(Gravity.CENTER_VERTICAL);
+        bar2.setPadding(dp(10), dp(8), dp(10), dp(26));
+        bar2.setBackgroundColor(Color.parseColor("#99000000"));
+        btnPlay = new TextView(this);
+        btnPlay.setText("⏸");
+        btnPlay.setTextColor(Color.WHITE);
+        btnPlay.setTextSize(22f);
+        btnPlay.setPadding(dp(12), dp(6), dp(12), dp(6));
+        btnPlay.setOnClickListener(v -> toggle());
+        bar = new SeekBar(this);
+        bar.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView tracks = new TextView(this);
+        tracks.setText("صوت/ترجمة");
+        tracks.setTextColor(Color.WHITE);
+        tracks.setTextSize(13f);
+        tracks.setPadding(dp(12), dp(6), dp(4), dp(6));
+        tracks.setOnClickListener(v -> tracksMenu());
+        bar2.addView(btnPlay);
+        bar2.addView(bar);
+        bar2.addView(tracks);
+        controls = bar2;
+        root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        setContentView(root);
+
+        // لمسة واحدة في النص = إظهار/إخفاء الأزرار. السحب يمين/شمال = سطوع، فوق/تحت = صوت.
+        surface.setOnTouchListener((v, e) -> {
+            switch (e.getAction()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    downX = e.getX(); downY = e.getY(); downAt = System.currentTimeMillis(); brightnessBase = windowBrightness(); return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = e.getX() - downX, dy = e.getY() - downY;
+                    if (Math.abs(dx) > Math.abs(dy)) setBrightness(brightnessBase + dx / (float) getResources().getDisplayMetrics().widthPixels);
+                    else if (Math.abs(dy) > dp(24)) volumeBy(-dy / (float) getResources().getDisplayMetrics().heightPixels);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    if (System.currentTimeMillis() - downAt < 250 && Math.abs(e.getX() - downX) < dp(12) && Math.abs(e.getY() - downY) < dp(12)) toggleControls();
+                    return true;
+            }
+            return false;
+        });
+
+        try {
+            List<String> args = new ArrayList<>();
+            args.add("--no-drop-late-frames"); args.add("--no-skip-frames");
+            args.add("-vvv"); // لوج أقل: مش محتاجين تفاصيل كل فريم
+            libvlc = new LibVLC(this, args);
+            player = new MediaPlayer(libvlc);
+        } catch (Throwable t) {
+            android.util.Log.w("mh-vlc", "init failed", t);
+            finish();
+            return;
+        }
+
+        player.setEventListener(ev -> runOnUiThread(() -> {
+            if (ev.type == MediaPlayer.Event.TimeChanged) {
+                int total = (int) player.getLength(), cur = (int) player.getTime();
+                if (total > 0) { bar.setMax(total); bar.setProgress(cur); }
+                clock.setText(fmt(cur) + " / " + fmt(total));
+            } else if (ev.type == MediaPlayer.Event.LengthChanged) {
+                audioOnly = player.getVideoTrack() < 0;
+                setRequestedOrientation(audioOnly ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            } else if (ev.type == MediaPlayer.Event.EndReached) {
+                savePos(0);
+                if (next != null && !next.isEmpty()) { playNext(); } else { finish(); }
+            } else if (ev.type == MediaPlayer.Event.EncounteredError) {
+                android.util.Log.w("mh-vlc", "playback error: " + name);
+                finish();
+            }
+        }));
+
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) { if (fromUser && player != null) player.setTime(p); }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+
+        play(url, startMs);
+    }
+
+    private void play(String u, long at) {
+        if (player == null) return;
+        Media m = new Media(libvlc, Uri.parse(u));
+        m.setHWDecoderEnabled(true, false);
+        player.setMedia(m);
+        m.release();
+        player.getVLCVout().attachViews();
+        player.play();
+        if (at > 0) player.setTime(at);
+        playing = true;
+        if (btnPlay != null) btnPlay.setText("⏸");
+    }
+
+    private void playNext() {
+        String u = next;
+        next = "";
+        if (u == null || u.isEmpty()) { finish(); return; }
+        play(u, 0);
+    }
+
+    private void toggle() {
+        if (player == null) return;
+        if (player.isPlaying()) { player.pause(); playing = false; btnPlay.setText("▶"); }
+        else { player.play(); playing = true; btnPlay.setText("⏸"); }
+    }
+
+    private void toggleControls() {
+        controlsShown = !controlsShown;
+        controls.setVisibility(controlsShown ? View.VISIBLE : View.GONE);
+        topBar.setVisibility(controlsShown ? View.VISIBLE : View.GONE);
+    }
+
+    /** السرعة: من ٠٫٥ لـ٢ — مفيدة للمحاضرات وللفيديو الطويل */
+    private void speedMenu() {
+        final float[] rates = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+        String[] labels = {"٠٫٥×", "٠٫٧٥×", "١×", "١٫٢٥×", "١٫٥×", "٢×"};
+        new AlertDialog.Builder(this).setTitle("السرعة").setItems(labels, (d, w) -> {
+            if (player != null) player.setRate(rates[w]);
+            btnSpeed.setText(labels[w]);
+        }).show();
+    }
+
+    /** الصوت والترجمة: من المسارات اللي الملف فيه فعلًا، مش قايمة مخترعة */
+    private void tracksMenu() {
+        if (player == null) return;
+        MediaPlayer.TrackDescription[] audio = player.getAudioTracks();
+        MediaPlayer.TrackDescription[] subs = player.getSpuTracks();
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (audio != null) for (MediaPlayer.TrackDescription t : audio) {
+            labels.add("صوت: " + (t.name == null ? "مسار " + t.id : t.name));
+            final int id = t.id; actions.add(() -> player.setAudioTrack(id));
+        }
+        if (subs != null) for (MediaPlayer.TrackDescription t : subs) {
+            labels.add("ترجمة: " + (t.name == null ? "مسار " + t.id : t.name));
+            final int id = t.id; actions.add(() -> player.setSpuTrack(id));
+        }
+        labels.add("من غير ترجمة"); actions.add(() -> player.setSpuTrack(-1));
+        if (labels.isEmpty()) { new AlertDialog.Builder(this).setMessage("الملف ده مالوش مسارات تانية").show(); return; }
+        new AlertDialog.Builder(this).setTitle("الصوت والترجمة")
+            .setItems(labels.toArray(new String[0]), (d, w) -> actions.get(w).run()).show();
+    }
+
+    // ---------- السطوع والصوت ----------
+    private float windowBrightness() {
+        float v = getWindow().getAttributes().screenBrightness;
+        return v < 0 ? 0.5f : v;
+    }
+    private void setBrightness(float v) {
+        float b = Math.max(0.05f, Math.min(1f, v));
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = b;
+        getWindow().setAttributes(lp);
+    }
+    private void volumeBy(float delta) {
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am == null) return;
+        int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+        int now = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+        am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.max(0, Math.min(max, now + Math.round(delta * max))), 0);
+    }
+
+    // ---------- الموقع: كل ملف بيكمّل من مكانه ----------
+    private String posKey() { return "pos:" + (url == null ? "" : Integer.toHexString(url.hashCode())); }
+    private void savePos(long at) {
+        try {
+            SharedPreferences p = Prefs.of(this);
+            if (at <= 0) p.edit().remove(posKey()).apply();
+            else p.edit().putLong(posKey(), at).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    @Override protected void onPause() {
+        if (player != null && player.isPlaying()) { player.pause(); playing = false; }
+        if (player != null) savePos(player.getTime());
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        try { if (player != null) { player.stop(); player.getVLCVout().detachViews(); player.release(); } } catch (Throwable ignored) { }
+        try { if (libvlc != null) libvlc.release(); } catch (Throwable ignored) { }
+        super.onDestroy();
+    }
+
+    private static String fmt(long ms) {
+        long s = Math.max(0, ms / 1000), m = s / 60, h = m / 60;
+        if (h > 0) return String.format(Locale.US, "%d:%02d:%02d", h, m % 60, s % 60);
+        return String.format(Locale.US, "%d:%02d", m, s % 60);
+    }
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+}
