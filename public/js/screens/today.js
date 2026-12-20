@@ -55,7 +55,14 @@ export function liveNow(d) {
   nowCell('now-wash', 'الغسيل', wash ? esc(wash.verdict) : '—', wash ? esc(wash.reason) : 'مش متاح',
     { tone: wash ? (wash.rain_at != null || wash.rain_pct >= 40 ? 'no' : wash.rain_pct >= 25 ? 'maybe' : 'yes') : '' });
   const gr = g && g.ok && g.extra ? g.extra.gram21 : null;
-  nowCell('now-gold', 'الدهب · عيار 21', gr != null ? `${nf.format(gr)} <small>ج</small>` : '—', gr != null ? 'الجرام' : 'مش متاح');
+  // السعر عالمي محوّل من الأونصة + الدولار، ومش سعر الصاغة — وبنقول آخر تحديث امتى
+  const goldAt = gr != null && g.extra.at ? new Date(g.extra.at) : null;
+  const goldWhen = goldAt && !Number.isNaN(goldAt.getTime())
+    ? `آخر تحديث ${goldAt.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })} · عالمي`
+    : 'سعر عالمي محوّل';
+  nowCell('now-gold', 'الدهب · عيار 21', gr != null ? `${nf.format(gr)} <small>ج</small>` : '—', gr != null ? goldWhen : 'مش متاح');
+  const goldEl = document.getElementById('now-gold');
+  if (goldEl) goldEl.title = 'محسوب من الأونصة العالمية × سعر الدولار — مش سعر الصاغة (من غير مصنعية ولا دمغة)';
   const cnt = document.getElementById('newscount');
   if (cnt) cnt.textContent = d && d.sections ? `${d.sections} أقسام` : '';
 }

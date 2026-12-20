@@ -1,7 +1,7 @@
 // شريط «دلوقتي»: التحويل من ردّ المصدر للي الشريط بيرسمه. الردود دي اتسحبت فعلًا من المصادر
 // الأربعة ليلة ١٦ ديسمبر ٢٠٢٦، فالتست بيمشي على نفس الشكل اللي رجع، من غير أي طلب لبره.
 import assert from 'node:assert/strict';
-import { parseWeather, laundry, parseFx, parseGold, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
+import { parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
 
 // --- الحرارة: open-meteo، إسكندرية، ١٧.٤ في يوم ١٧ ديسمبر ---
 // رد open-meteo بشكل حقيقي (نفس الحقول اللي بيرجعها)، عشان التست يمشي على الشكل اللي جاي مش على اختراع
@@ -85,6 +85,18 @@ const noUsd = parseGold({ items: [{ xauPrice: 199391.6172 }], date: 'x' }, { ite
 assert.equal(noUsd.ounce_usd, null, 'من غير الأونصة بالدولار مفيش رقم مخترع');
 assert.ok(noUsd.gram21 > 0, 'وباقي الجرامات شغالة');
 console.log('ok الدهب: من الأونصة العالمية للجرام 21، ومفيش صفر لو الرد فاضي');
+
+// --- الدهب من gold-api: أونصة بالدولار × سعر الدولار، ومفيش أرقام مخترعة لو الرد ناقص ---
+const spot = parseGoldSpot({ price: 3657.75, updatedAt: '2026-12-20T09:16:01Z' }, { result: 'success', rates: { EGP: 54.146039 } });
+assert.equal(spot.ounce_usd, 3658);
+assert.equal(spot.ounce_egp, Math.round(3657.75 * 54.146039), 'الأونصة بالجنيه = الدولار × سعر الدولار');
+assert.equal(spot.gram21, Math.round(3657.75 * 54.146039 / 31.1034768 * 21 / 24));
+assert.equal(spot.value, spot.gram21);
+assert.equal(spot.at, '2026-12-20T09:16:01Z', 'وقت آخر تحديث من المصدر نفسه');
+assert.ok(spot.value > 3000 && spot.value < 9000, 'في حدود المعقول: ' + spot.value);
+assert.throws(() => parseGoldSpot({}, { rates: { EGP: 54 } }), /gold/, 'من غير سعر أونصة بيفشل');
+assert.throws(() => parseGoldSpot({ price: 3600 }, { rates: {} }), /EGP/, 'من غير سعر دولار بيفشل — مفيش رقم مخترع');
+console.log('ok الدهب (gold-api): أونصة × دولار = جرام ٢١، ووقت آخر تحديث، وفشل واضح لو الرد ناقص');
 
 // --- أخبار الوزارة: آر إس إس جوجل نيوز، بنفس الشكل اللي رجع ---
 const rss = `<?xml version="1.0"?><rss><channel><title>"وزارة التربية والتعليم مصر"</title>
