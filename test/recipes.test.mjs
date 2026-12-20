@@ -1,0 +1,96 @@
+// الوصفات: الفئات الأربعة، «الارديحي» بتتشال منها أي حاجة فيها لحوم أو سمك، الكاش بيمنع الضرب
+// على المصدر، ولو المصدر وقع بنعرض المتكاش بعمره بدل شاشة فاضية.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+
+let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
+
+// مصدر مزيّف: بيرد زي Cookwala، وفيه وصفة «نباتية» فيها دجاج عمدًا عشان نتأكد إننا بنشيلها
+const calls = [];
+let fail = false;
+const RECIPES = {
+  'r1': { id: 'r1', title_ar: 'كشري', time_min: 60, servings: 4, cuisine: ['EG'], licence: 'CC BY 4.0',
+    ingredients: { items: [{ ingredient: 'rice', amount_local: '٢ كوب' }, { ingredient: 'lentils', amount_local: '١ كوب' }] },
+    steps: { step_text_published: true, steps: [{ text: 'اسلق العدس' }, { text: 'حط الرز فوقه' }] },
+    links: { source: { name: 'أرشيف', url: 'https://example.org/r1' } } },
+  'r2': { id: 'r2', title_ar: 'مسقعة بالدجاج', time_min: 45, servings: 4, cuisine: ['EG'],
+    ingredients: { items: [{ ingredient: 'aubergine' }, { ingredient: 'chicken' }] }, steps: { step_text_published: true, steps: [{ text: 'اقلي' }] } },
+  'r3': { id: 'r3', title_ar: 'مسقعة بدون لحمة', time_min: 40, servings: 4, cuisine: ['EG'],
+    ingredients: { items: [{ ingredient: 'aubergine' }, { ingredient: 'tomato' }] }, steps: { step_text_published: false, steps: [] },
+    links: { source: { name: 'أرشيف', url: 'https://example.org/r3' } } },
+};
+const srv = http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x');
+  calls.push(u.pathname + u.search);
+  if (fail) { res.writeHead(503); return res.end('down'); }
+  const out = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (u.pathname === '/api/search') return out({ items: [RECIPES.r1, RECIPES.r2, RECIPES.r3].map(({ ingredients, steps, ...r }) => r) });
+  const m = /^\/api\/recipes\/([^/]+)$/.exec(u.pathname);
+  if (m) return out(RECIPES[m[1]] || {});
+  res.writeHead(404); res.end('no');
+});
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+process.env.RECIPES_BASE = `http://127.0.0.1:${srv.address().port}`;
+const R = await import('../lib/recipes.js');
+
+try {
+  // 1. الفئات الأربعة، والليبل بيشرح كلمة صاحب البيت
+  const labels = R.CATEGORIES.map((c) => c.label);
+  assert.equal(labels.length, 4);
+  assert.ok(labels.includes('الارديحي — بدون لحوم أو سمك'), 'الليبل بيشرح المعنى');
+  ok('الفئات: أربعة، والارديحي ليبلها بيقول معناها');
+
+  // 2. البحث مش بالكلمة نفسها، و«الارديحي» بتشيل اللي فيه دجاج
+  const veg = await R.byCategory('veg');
+  assert.ok(!calls.some((c) => c.includes('%D8%A7%D9%84%D8%A7%D8%B1%D8%AF%D9%8A%D8%AD%D9%8A')), 'مش بنبحث بكلمة الارديحي');
+  assert.equal(veg.items.length, 2, 'اتشالت وصفة الدجاج');
+  assert.ok(veg.items.every((x) => x.title !== 'مسقعة بالدجاج'), 'والفحص على المكونات');
+  ok('الارديحي: بحث نباتي وفلترة بالمكونات (دجاج = مرفوض)');
+
+  // 3. لحمة/فراخ/سمك بتروح بكويري واضح
+  await R.byCategory('beef'); await R.byCategory('chicken'); await R.byCategory('fish');
+  assert.ok(calls.some((c) => decodeURIComponent(c).includes('q=لحمة')));
+  assert.ok(calls.some((c) => decodeURIComponent(c).includes('q=فراخ')));
+  assert.ok(calls.some((c) => decodeURIComponent(c).includes('q=سمك')));
+  ok('الفئات: كل واحدة بتطلب الكلمة الصح من المصدر');
+
+  // 4. الكاش: نفس الفئة تاني = مفيش طلب جديد
+  const before = calls.length;
+  await R.byCategory('beef');
+  assert.equal(calls.length, before, 'مفيش طلب جديد في الكاش');
+  ok('الكاش: نفس البحث مابيضربش المصدر تاني');
+
+  // 5. وصفة كاملة: مقادير وخطوات ومصدر وترخيص، و«مفيش خطوات» بتتقال
+  const full = await R.one('r1');
+  assert.equal(full.title, 'كشري');
+  assert.equal(full.ingredients.length, 2);
+  assert.equal(full.steps.length, 2);
+  assert.equal(full.has_steps, true);
+  assert.equal(full.licence, 'CC BY 4.0', 'الترخيص بيوصل مع الوصفة');
+  assert.equal(full.source, 'أرشيف', 'والمصدر كمان');
+  assert.equal(full.link, 'https://example.org/r1', 'ولينك الصفحة الأصلية');
+  assert.equal(full.ingredients_lang, 'en', 'أسماء المكونات بتيجي من المصدر زي ما هي');
+  const noSteps = await R.one('r3');
+  assert.equal(noSteps.has_steps, false, 'وصفة مفيهاش خطوات بتتقال صريح');
+  assert.match(noSteps.steps_note, /مش منشور/, 'وبنقول ليه');
+  assert.equal(noSteps.link, 'https://example.org/r3', 'وبنلينك المصدر');
+  ok('الوصفة: مقادير وخطوات ومصدر وترخيص، ومفيش تلفيق لخطوات');
+
+  // 6. المصدر واقع: بنعرض المتكاش بعمره، ومابنكسرش
+  fail = true;
+  R.clearCache();
+  await R.byCategory('beef');                    // يملأ الكاش
+  R.clearCache();                                 // نمسح الذاكرة عشان نشوف سلوك الفشل
+  const down = await R.byCategory('beef');
+  assert.equal(down.unavailable, true, 'مفيش كاش: بنقول مش متاح');
+  assert.ok(down.reason && down.reason.length > 3, 'ومعاه السبب');
+  fail = false;
+  ok('المصدر وقع: بنقول مش متاح بسبب، مفيش شاشة فاضية ولا انتظار');
+
+  // 7. البحث بالمكونات اللي هو بيكتبها
+  const ing = await R.byIngredients(['باذنجان', 'طماطم']);
+  assert.ok(calls.some((c) => decodeURIComponent(c).includes('ingredient=باذنجان,طماطم')), 'بنبعت مكوناته زي ما هي');
+  assert.ok(ing.items.length >= 1);
+  ok('بالمكونات: بيبعت اللي كتبه ويرجّع وصفات');
+} finally { srv.close(); }
+console.log(`\nall ${n} checks passed`);
