@@ -1,0 +1,71 @@
+// امتحانات أحمد: بتنزل في المواعيد بنفس آلية البرنامج (schedules)، والتذكيرين في يومهم،
+// والتشغيل مرتين مابيكررش حاجة.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import pg from 'pg';
+import { scratchDb, startServer, client } from './lib.mjs';
+
+const db = await scratchDb();
+const port = 3900 + Math.floor(Math.random() * 80);
+const { srv, base } = await startServer(db.url, port, {});
+const him = client(base);
+let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
+const pgc = new pg.Client({ connectionString: db.url, ssl: false });
+await pgc.connect();
+
+const run = () => spawnSync('node', ['--no-warnings', 'scripts/add-exams.mjs'], {
+  cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8',
+  env: { ...process.env, DATABASE_URL: db.url },
+});
+
+try {
+  await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'passpass1' });
+
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  const rows1 = (await pgc.query(`SELECT title, to_char(on_date,'YYYY-MM-DD') AS on_date, start_time, end_time, place
+    FROM schedules WHERE household_id=1 ORDER BY on_date, start_time`)).rows;
+  // ٥ امتحانات + ١٠ تذكيرات
+  assert.equal(rows1.length, 15, `١٥ صف (لقيت ${rows1.length})`);
+  const exams = rows1.filter((r) => r.title.startsWith('امتحان أحمد — '));
+  assert.equal(exams.length, 5, 'خمس امتحانات');
+  const gotDates = exams.map((r) => r.on_date).sort();
+  assert.deepEqual(gotDates, ['2027-01-02', '2027-01-03', '2027-01-09', '2027-01-11', '2027-01-12'], 'بتواريخها الصح: ' + gotDates.join(', '));
+  for (const e of exams) {
+    assert.equal(e.start_time, '08:00:00');
+    assert.equal(e.end_time, '09:30:00');
+    assert.equal(e.place, 'مدرسة ماجد شاكر');
+  }
+  assert.ok(exams[0].title.includes('التربية الدينية'), 'والعنوان بيقول المادة');
+  const reminders = rows1.filter((r) => r.title.startsWith('تذكير:'));
+  assert.equal(reminders.length, 10, 'ولكل امتحان تذكيرين');
+  const eve = reminders.filter((r) => r.start_time === '19:00:00');
+  const morn = reminders.filter((r) => r.start_time === '07:00:00');
+  assert.equal(eve.length, 5); assert.equal(morn.length, 5);
+  assert.equal(eve[0].on_date, '2027-01-01', 'تذكير الليلة اللي قبل بيوم قبل الامتحان');
+  assert.equal(morn[0].on_date, '2027-01-02', 'وتذكير الصبح في يوم الامتحان نفسه');
+  ok('الامتحانات: ٥ مواعيد بتواريخها ووقتها ومكانها، ومعاهم ١٠ تذكيرات في يومهم');
+
+  // التشغيل تاني: مفيش أي تكرار
+  const second = run();
+  assert.equal(second.status, 0, second.stderr);
+  const rows2 = (await pgc.query('SELECT count(*)::int c FROM schedules')).rows[0].c;
+  assert.equal(rows2, 15, 'التشغيل التاني مازوّدش ولا صف');
+  assert.match(second.stdout, /موجودة خلاص/, 'وبيقول إنها موجودة');
+  ok('التكرار: تشغيل تاني مابيزوّدش صف واحد وبيقول إنها موجودة');
+
+  // البرنامج نفسه بيشوف الامتحان في يومه (زي أي موعد)، ومش في يوم تاني
+  const onExamDay = (await him('GET', '/api/habits?day=2027-01-02')).body;
+  assert.ok(onExamDay.schedules.some((s) => s.title.includes('التربية الدينية')), 'الامتحان بيظهر في يومه');
+  assert.ok(onExamDay.schedules.some((s) => s.title.includes('تذكير')), 'والتذكير الصبح كمان');
+  const otherDay = (await him('GET', '/api/habits?day=2027-01-05')).body;
+  assert.ok(!otherDay.schedules.some((s) => s.title.includes('امتحان أحمد')), 'ومش بيظهر في يوم مالوش علاقة');
+  ok('الشاشة: الامتحان والتذكيرات بيظهروا في يومهم بس، والمواعيد الأسبوعية زي ما هي');
+
+  // ومش بيتكرر كل أسبوع زي المواعيد القديمة
+  const nextWeek = (await him('GET', '/api/habits?day=2027-01-09')).body;
+  assert.ok(nextWeek.schedules.filter((s) => s.title.includes('التربية الدينية')).length === 0, 'امتحان ٢ يناير مابيرجعش ٩ يناير');
+  ok('اليوم الواحد: الامتحان مابيتكررش كل أسبوع');
+
+  console.log(`\nall ${n} checks passed`);
+} catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await pgc.end(); srv.kill(); await db.drop(); }

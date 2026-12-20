@@ -429,6 +429,9 @@ const dayList = (v) => {
   return [...new Set(ok)];
 };
 const onDay = (days, day) => days.includes('daily') || days.includes(day);
+// موعد بيوم واحد: on_date هي اللي بتحدده، مش أيام الأسبوع
+const weekdayKey = (d) => new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase();
+const scheduleOn = (s, date, dk) => (s.on_date ? String(s.on_date).slice(0, 10) === date : onDay(s.days || [], dk));
 // «كل كام يوم»: بيبدأ من اليوم اللي اتعمل فيه وبيرجع كل N يوم بالظبط، مش أيام أسبوع.
 const dayDiff = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000);
 const everyNDue = (r, day) => !!(r.every_days && r.every_from && day && dayDiff(day, r.every_from) >= 0 && dayDiff(day, r.every_from) % r.every_days === 0);
@@ -483,12 +486,12 @@ async function ensureSeed(user) {
   await q("UPDATE routines SET active=false WHERE household_id=$1 AND user_id=$2 AND kind='wird' AND active", user.household_id, user.id);
 }
 
-const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null, done: !!r.done });
+const scheduleOut = (r) => ({ id: r.id, user_id: r.user_id, kind: r.kind, title: r.title, days: r.days, start: r.start_time, end: r.end_time, place: r.place, who: r.user_id ? r.who : null, done: !!r.done, on_date: r.on_date || null });
 const routineOut = (r, day, dk) => ({ id: r.id, user_id: r.user_id, who: r.who, kind: r.kind, title: r.title, detail: r.detail, days: r.days, at: r.at, private: !!r.private, done: !!r.done, every_days: r.every_days || null, every_from: r.every_from || null, today: routineOn(r, day, dk) });
 
 async function habitData(user, day) {
   const hid = user.household_id; const dk = dayKey();
-  const schedules = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who,
+  const schedules = await all(`SELECT s.*, to_char(s.on_date,'YYYY-MM-DD') AS on_date, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who,
       (SELECT l.done FROM schedule_logs l WHERE l.schedule_id=s.id AND l.day=$2) AS done
     FROM schedules s LEFT JOIN users u ON u.id=s.user_id WHERE s.household_id=$1 AND s.active ORDER BY s.start_time, s.id`, hid, day);
   const rows = await all(`SELECT r.*, to_char(r.every_from,'YYYY-MM-DD') AS every_from, u.name AS who, to_char(r.at_time,'HH24:MI') AS at,
@@ -507,7 +510,7 @@ async function habitData(user, day) {
   const limit = Number(await pref(user.id, 'coffee_limit', '4'));
   return {
     day, day_key: dk, day_name: DAY_AR[dk] || dk,
-    schedules: schedules.filter((x) => onDay(x.days, dk)).map(scheduleOut),
+    schedules: schedules.filter((x) => scheduleOn(x, day, weekdayKey(day))).map(scheduleOut),
     all_schedules: schedules.map(scheduleOut),
     routines, coffee: { cups: coffee ? coffee.cups : 0, limit },
     adhkar: adhkarPart(), adhkar_total: ADHKAR[adhkarPart()].length, share_private: (await pref(user.id, 'share_private')) === '1',
@@ -522,8 +525,10 @@ route('GET', '/api/habits', {}, async ({ user, query }) => {
 
 route('POST', '/api/schedules', {}, async ({ user, body }) => {
   const kind = ['training', 'nursery', 'other'].includes(body.kind) ? body.kind : 'other';
-  const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place) VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8) RETURNING id`,
-    user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), dayList(body.days), clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80));
+  // موعد بيوم واحد (امتحان): on_date بدل أيام الأسبوع، وdays بتفضل فاضية
+  const onDate = body.on_date ? (okDate(String(body.on_date)) ? String(body.on_date) : bad('التاريخ مش مظبوط')) : null;
+  const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place,on_date) VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8,$9) RETURNING id`,
+    user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), onDate ? [] : dayList(body.days), clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80), onDate);
   return { id: r.id };
 });
 route('PATCH', '/api/schedules/:id', {}, async ({ user, params, body }) => {
@@ -1325,7 +1330,9 @@ async function dueFor(user, ctx = {}) {
   }
   // appointments on today: the wird and anything else on the list; hers stays hers
   const appts = await all(`SELECT s.id, s.title, s.user_id, to_char(s.start_time,'HH24:MI') AS at FROM schedules s
-    WHERE s.household_id=$1 AND s.active AND ('daily' = ANY(s.days) OR $2 = ANY(s.days))`, user.household_id, dk);
+    WHERE s.household_id=$1 AND s.active
+      AND (('daily' = ANY(s.days) OR $2 = ANY(s.days)) AND s.on_date IS NULL
+           OR s.on_date = $3::date)`, user.household_id, dk, day);
   for (const a of appts) {
     if (a.user_id && a.user_id !== user.id) continue;
     const at = hhmmMin(a.at);
@@ -1441,7 +1448,8 @@ async function upcomingFor(user, ctx = {}) {
   for (const sc of scheds) {
     if (sc.user_id != null && sc.user_id !== user.id) continue;
     for (const d of [day, tomorrow]) {
-      if (!onDay(sc.days, new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase())) continue;
+      const dk3 = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase();
+      if (!scheduleOn(sc, d, dk3)) continue;
       push(at(d, sc.start), 'appt:' + sc.id, ...Object.values(appointmentPayload(sc.title, sc.start)));
     }
   }
