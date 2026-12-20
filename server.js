@@ -948,7 +948,6 @@ route('GET', '/api/reports/export.pdf', {}, async ({ user, query, res }) => {
   const d = await reportData(user, range);
   const sections = [
     { title: 'المصروف', rows: [
-      ['من', arDate(range.from)], ['لـ', arDate(range.to)],
       ['إجمالي المصروف', `${nfMoney(d.total)} ج`],
       ['عدد المصروفات', String(d.count)],
       ['المرتب', `${nfMoney(d.salary_total)} ج`],
@@ -961,7 +960,6 @@ route('GET', '/api/reports/export.pdf', {}, async ({ user, query, res }) => {
   if (d.top.length) sections.push({ title: 'أعلى المصروفات', headers: ['على إيه', 'التاريخ', 'المبلغ'], rows: d.top.map((t) => [t.note || t.category, arDate(t.date), `${nfMoney(t.amount)} ج`]) });
   for (const c of d.car) {
     sections.push({ title: `العربية: ${c.name}`, rows: [
-      ['من', arDate(range.from)], ['لـ', arDate(range.to)],
       ['عداد أول الفترة', c.start_km == null ? 'مفيش قراية' : `${nfMoney(c.start_km)} كم`],
       ['عداد آخر الفترة', c.end_km == null ? 'مفيش قراية' : `${nfMoney(c.end_km)} كم`],
       ['الكيلومترات', c.km_driven == null ? 'مش معروف' : `${nfMoney(c.km_driven)} كم`],

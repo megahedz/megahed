@@ -116,6 +116,10 @@ try {
   doc.row('كم لكل لتر', '20');
   doc.table(['التصنيف', 'المبلغ'], [['لحمة', '1,500 ج']], [1, 1]);
   assert.equal([...doc.missing].join(''), '', 'مفيش حرف ناقص في الخط');
+  // ولا سطر بيتكتب على حد الورقة: أقل خط بداية لازم يكون فوق الهامش السفلي بسطر كامل
+  const baselines = [...pb.toString('latin1').matchAll(/1 0 0 1 [\d.]+ ([\d.]+) Tm/g)].map((m) => Number(m[1]));
+  assert.ok(baselines.length > 10, 'فيه سطور في الملف');
+  assert.ok(Math.min(...baselines) >= 55, `أقل سطر على بعد ${Math.min(...baselines)} من تحت، مش على الحد`);
   ok('الـPDF: ملف سليم، الخط مدمج، وكل حروف التقرير موجودة في الخط');
 
   // 9. CSV
