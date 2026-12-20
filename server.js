@@ -18,7 +18,8 @@ import { serverStatus } from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
 import * as docs from './lib/docs.js';
 import * as xlsx from './lib/xlsx.js'
-import * as pdf from './lib/pdf.js';
+import * as pdf from './lib/pdf.js'
+import * as net from './lib/adguard.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
@@ -1017,6 +1018,112 @@ route('GET', '/api/reports/export.csv', {}, async ({ user, query, res }) => {
   res.end(buf);
   return null;
 });
+
+// ---------- الشبكة (AdGuard Home، للمالك بس) ----------
+// بنكلّم AdGuard على الـAPI بتاعه. أي تغيير: مالك + باسورد تاني + مش من الفانل + يتكتب في السجل.
+// ومابنلمسش إعدادات الـDNS بتاعه ولا باسورد الأدمن بتاعه من هنا.
+
+// بيرجّع الـIP اللي اتوقف من قايمة المنع، ولو مش موجود بيضيفه
+async function disallowIp(ip, add) {
+  const a = await net.access();
+  const list = a.disallowed_clients || [];
+  const has = list.includes(ip);
+  if (add && !has) await net.setAccess({ ...a, disallowed_clients: [...list, ip] });
+  if (!add && has) await net.setAccess({ ...a, disallowed_clients: list.filter((x) => x !== ip) });
+  return add ? !has : has;
+}
+
+route('GET', '/api/net/state', { owner: true }, async ({ req, user }) => {
+  if (fromFunnel(req)) throw new HttpError(403, 'الشبكة مابتتظبطش من بره البيت (فانل).');
+  const out = { configured: net.configured(), grant_ok: grantOk(user.id, req.headers['x-mh-grant']) };
+  if (!out.configured) return out;
+  try {
+    const st = await net.status();
+    out.status = st;
+    out.stats = await net.stats();
+    out.services = await net.services(st.version);
+    const c = await net.clients();
+    out.clients = c.clients; out.auto_clients = c.auto;
+    out.access = await net.access();
+  } catch (e) {
+    // الصدق: لو AdGuard مش راد، الشاشة بتقول كده بدل ما تعرض أرقام قديمة
+    out.error = e.message;
+  }
+  out.pauses = await all(`SELECT id, device, ip, to_char(until,'YYYY-MM-DD HH24:MI') AS until_ar, restored FROM net_pauses WHERE household_id=$1 AND restored=false ORDER BY until`, user.household_id);
+  return out;
+});
+
+route('POST', '/api/net/service', { owner: true }, async ({ req, user, body, ip }) => {
+  controlGate(req, user);
+  const id = String(body.id || '').slice(0, 60);
+  if (!id) throw bad('الخدمة ناقصة');
+  const blocked = !!body.blocked;
+  await net.setService(id, blocked);
+  await audit(user, blocked ? 'net-block' : 'net-unblock', id, 'تم', ip);
+  return { ok: true, id, blocked };
+});
+
+// «وقّف النت» لجهاز: بنمنعه من الـDNS بتاع السيرفر لحد وقت معيّن، وبعدها البرنامج بيرجّعه لوحده
+const PAUSE_MINUTES = { '30': 30, '60': 60, 'tomorrow': 0 };
+route('POST', '/api/net/pause', { owner: true }, async ({ req, user, body, ip }) => {
+  controlGate(req, user);
+  const device = String(body.device || '').slice(0, 60);
+  const addr = String(body.ip || '').trim();
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(addr)) throw bad('الجهاز ملوش IP معروف عند AdGuard، فمش ممكن نوقفه');
+  const key = String(body.for || '30');
+  if (!(key in PAUSE_MINUTES)) throw bad('مدة الوقفة غلط');
+  let until;
+  if (key === 'tomorrow') {
+    const now = new Date();
+    const cairoNow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    until = new Date(Date.parse(`${shiftDate(cairoNow, 1)}T07:00:00+02:00`));
+  } else {
+    until = new Date(Date.now() + PAUSE_MINUTES[key] * 60000);
+  }
+  await disallowIp(addr, true);
+  const r = await one(`INSERT INTO net_pauses (household_id,device,ip,until,by_user) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+    user.household_id, device || addr, addr, until.toISOString(), user.id);
+  await audit(user, 'net-pause', device || addr, `لحد ${until.toISOString()}`, ip);
+  return { ok: true, id: r.id, until: until.toISOString() };
+});
+
+route('POST', '/api/net/resume', { owner: true }, async ({ req, user, body, ip }) => {
+  controlGate(req, user);
+  const p = await one('SELECT * FROM net_pauses WHERE id=$1 AND household_id=$2', Number(body.id), user.household_id);
+  if (!p) throw new HttpError(404, 'مفيش وقفة بالرقم ده');
+  await disallowIp(p.ip, false);
+  await q('UPDATE net_pauses SET restored=true WHERE id=$1', p.id);
+  await audit(user, 'net-resume', p.device, 'اتشال', ip);
+  return { ok: true };
+});
+
+// جدول جهاز: خدمات ممنوعة في أوقات معيّنة (بميزة الجدول بتاعة AdGuard نفسها)
+route('POST', '/api/net/client', { owner: true }, async ({ req, user, body, ip }) => {
+  controlGate(req, user);
+  const name = String(body.name || '').slice(0, 60);
+  if (!name) throw bad('اسم الجهاز ناقص');
+  const services = Array.isArray(body.services) ? body.services.map((x) => String(x).slice(0, 40)).slice(0, 40) : [];
+  const data = { blocked_services: services };
+  if (body.schedule && typeof body.schedule === 'object') data.blocked_services_schedule = body.schedule;
+  await net.setClient(name, data);
+  await audit(user, 'net-client', name, services.join(',') || 'مسح', ip);
+  return { ok: true, name, services };
+});
+
+// اللي بيرجّع الأجهزة لوحدها لما الوقفة تخلص (كل دقيقة)
+async function restorePauses() {
+  if (!net.configured()) return 0;
+  const due = await all(`SELECT * FROM net_pauses WHERE restored=false AND until <= now()`);
+  let n = 0;
+  for (const p of due) {
+    try {
+      await disallowIp(p.ip, false);
+      await q('UPDATE net_pauses SET restored=true WHERE id=$1', p.id);
+      n++;
+    } catch (e) { console.error('net restore', e.message); }
+  }
+  return n;
+}
 
 // ---------- نطبخ إيه: مكتبة أطباق البيت وخطة الأسبوع ----------
 // المكتبة هي اللي البيت بيكتبه، مفيش أي سحب من مواقع وصفات. والخطة أسبوع بيتنقّل، والنهارده
@@ -3085,6 +3192,11 @@ migrate()
     if (!LIVE_OFF) {
       setTimeout(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), 5000).unref();
       setInterval(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), LIVE_EVERY_MS).unref();
+    }
+    // وقفات الشبكة اللي خلص وقتها بترجع لوحدها، كل دقيقة
+    if (net.configured() && process.env.NET_RESTORE_INTERVAL_MINUTES !== '0') {
+      const every = Math.max(1, Number(process.env.NET_RESTORE_INTERVAL_MINUTES || 1)) * 60e3;
+      setInterval(() => restorePauses().catch((e) => console.error('net restore failed:', e.message)), every).unref();
     }
     if (process.env.ALERTS_INTERVAL_MINUTES !== '0') {
       const every = Math.max(1, Number(process.env.ALERTS_INTERVAL_MINUTES || 2)) * 60e3;
