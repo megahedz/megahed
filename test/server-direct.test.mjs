@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
+import { spawn } from 'node:child_process';
 import { scratchDb, startServer, client } from './lib.mjs';
 
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
@@ -39,9 +40,18 @@ const docker = http.createServer((req, res) => {
 });
 await new Promise((r) => docker.listen(sock, r));
 
+// البروكسي المقفول اللي بيشوف السوكيت؛ البرنامج بيتكلم معاه هو بس
+const proxyPort = 4900 + Math.floor(Math.random() * 60);
+const proxy = spawn('node', ['deploy/proxy/proxy.mjs'], { env: { ...process.env, SOCKET_PATH: sock, PORT: String(proxyPort) }, stdio: ['ignore', 'ignore', 'inherit'] });
+const proxyBase = `http://127.0.0.1:${proxyPort}`;
+for (let i = 0; i < 100; i++) {
+  try { const r = await fetch(proxyBase + '/_ping'); if (r.ok) break; } catch { /* لسه */ }
+  await new Promise((r) => setTimeout(r, 100));
+}
+
 const db = await scratchDb();
 const port = 4910 + Math.floor(Math.random() * 20);
-const { srv, base } = await startServer(db.url, port, { PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0', BILLS_INTERVAL_MINUTES: '0', DOCKER_SOCK: sock });
+const { srv, base } = await startServer(db.url, port, { PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0', BILLS_INTERVAL_MINUTES: '0', DOCKER_PROXY_URL: proxyBase });
 const him = client(base);
 
 try {
@@ -114,20 +124,53 @@ try {
   await new Promise((r) => deny.listen(denySock, r));
   fs.chmodSync(denyDir, 0o000);
   const { spawnSync } = await import('node:child_process');
-  const probe = spawnSync('node', ['-e', "import('./lib/serverctl.js').then(async m => console.log(JSON.stringify(await m.probe())))"], { env: { ...process.env, DOCKER_SOCK: denySock }, encoding: 'utf8' });
+  const probe = spawnSync('node', ['-e', "import('./lib/serverctl.js').then(async m => console.log(JSON.stringify(await m.probe())))"], { env: { ...process.env, DOCKER_SOCK: denySock, DOCKER_PROXY_URL: '' }, encoding: 'utf8' });
   const pr = JSON.parse(probe.stdout.trim().split('\n').pop());
   assert.equal(pr.ok, false, 'مقفول');
   assert.equal(pr.denied, true, 'ومعروف إنه صلاحية مش سطر ناقص');
   deny.close(); fs.chmodSync(denyDir, 0o700); fs.rmSync(denyDir, { recursive: true, force: true });
   ok('سوكيت مقفول الصلاحية بيتقال عليه «صلاحية» مش «سطر ناقص»');
 
-  // الحاوية مابتمشيش بـroot: مجموعة دوكر لازم تتضاف، والنشر بيحسبها من الهوست
+  // البروكسي: بيسمح باللي الشاشة محتاجه بس
+  const ping = await fetch(proxyBase + '/version');
+  assert.equal(ping.status, 200, '/version مسموح');
+  const list = await fetch(proxyBase + '/containers/json?all=1');
+  assert.equal(list.status, 200, 'قائمة الحاويات مسموحة');
+  const logsOk = await fetch(proxyBase + '/containers/jellyfin/logs?stdout=1&stderr=1&tail=10');
+  assert.equal(logsOk.status, 200, 'اللوجز مسموحة');
+  const restOk = await fetch(proxyBase + '/containers/qbittorrent/restart?t=10', { method: 'POST' });
+  assert.equal(restOk.status, 204, 'الريستارت مسموح');
+  ok('البروكسي بيسيب الشاشة تعمل شغلها (قراءة + ريستارت)');
+
+  // واللي مايخصهاش: مقفول بالمسار نفسه، مش بالفلاج
+  for (const [m, p] of [
+    ['POST', '/containers/create'],
+    ['POST', '/containers/jellyfin/exec'],
+    ['GET', '/containers/jellyfin/json'],
+    ['GET', '/images/json'],
+    ['POST', '/volumes/create'],
+    ['POST', '/build'],
+    ['GET', '/secrets'],
+    ['GET', '/info'],
+    ['POST', '/containers/jellyfin/kill'],
+    ['GET', '/containers/..%2f..%2fsecrets'],
+  ]) {
+    const r = await fetch(proxyBase + p, { method: m });
+    assert.equal(r.status, 403, `${m} ${p} مرفوض`);
+  }
+  ok('البروكسي بيرفض create/exec/images/volumes/secrets/kil وأي مسار مش في القائمة');
+
+  // والبرنامج نفسه من غير سوكيت دوكر خالص
   const compose = fs.readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
-  assert.match(compose, /group_add:/, 'group_add موجود');
-  assert.match(compose, /DOCKER_GID/, 'والرقم بيتاخد من بره');
-  const auto = fs.readFileSync(new URL('../deploy/autodeploy.sh', import.meta.url), 'utf8');
-  assert.match(auto, /export DOCKER_GID=\$\(stat -c '%g' \/var\/run\/docker\.sock/, 'النشر بيقرا مجموعة السوكيت من الهوست');
-  ok('مجموعة سوكيت دوكر بتتضاف للحاوية من غير أي أمر منه');
+  const appBlock = compose.slice(compose.indexOf('  app:'), compose.indexOf('  dockerproxy:'));
+  assert.ok(!appBlock.includes('/var/run/docker.sock'), 'البرنامج مالوش سوكيت');
+  assert.ok(!compose.includes('group_add'), 'ومفيش group_add في أي مكان');
+  assert.match(appBlock, /DOCKER_PROXY_URL: "http:\/\/dockerproxy:2375"/, 'وبيكلم البروكسي');
+  const proxyBlock = compose.slice(compose.indexOf('  dockerproxy:'), compose.indexOf('  db:\n    image:'));
+  assert.ok(!/\n\s+ports:/.test(proxyBlock), 'البروكسي مالوش منفذ على الهوست');
+  assert.match(proxyBlock, /\/var\/run\/docker\.sock:\/var\/run\/docker\.sock:ro/, 'وهو الوحيد اللي شايف السوكيت');
+  assert.match(compose, /dockerapi:\s*\n\s*internal: true/, 'والشبكة داخلية');
+  ok('البرنامج من غير سوكيت ومن غير group_add، والبروكسي من غير منفذ وعلى شبكة داخلية');
 } finally {
-  srv.kill(); docker.close(); try { fs.unlinkSync(sock); } catch { /* اتمسح */ } await db.drop();
+  srv.kill(); proxy.kill(); docker.close(); try { fs.unlinkSync(sock); } catch { /* اتمسح */ } await db.drop();
 }

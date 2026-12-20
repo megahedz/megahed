@@ -5,6 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { scratchDb, startServer, client } from './test/lib.mjs';
 
 const sock = path.join(os.tmpdir(), `mh-docker-shot-${process.pid}.sock`);
@@ -34,8 +35,12 @@ await new Promise((r) => docker.listen(sock, r));
 
 const db = await scratchDb();
 const env = { PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0', BILLS_INTERVAL_MINUTES: '0', RECIPES_BASE: 'http://127.0.0.1:1' };
-const on = await startServer(db.url, 4813, { ...env, DOCKER_SOCK: sock });
-const off = await startServer(db.url, 4814, { ...env, DOCKER_SOCK: '/tmp/mh-nope.sock' });
+// البروكسي المقفول قدام محرك دوكر المزيّف: البرنامج بيتكلم معاه هو
+const proxyPort = 4815;
+const proxy = spawn('node', ['deploy/proxy/proxy.mjs'], { env: { ...process.env, SOCKET_PATH: sock, PORT: String(proxyPort) }, stdio: ['ignore', 'ignore', 'inherit'] });
+for (let i = 0; i < 100; i++) { try { const r = await fetch(`http://127.0.0.1:${proxyPort}/_ping`); if (r.ok) break; } catch { /* لسه */ } await new Promise((r) => setTimeout(r, 100)); }
+const on = await startServer(db.url, 4813, { ...env, DOCKER_PROXY_URL: `http://127.0.0.1:${proxyPort}` });
+const off = await startServer(db.url, 4814, { ...env, DOCKER_PROXY_URL: 'http://127.0.0.1:4899' });
 const him = client(on.base);
 await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'Home-megahed1' });
 
@@ -85,6 +90,6 @@ for (const theme of ['light', 'dark']) {
   await p.close();
 }
 clearTimeout(guard);
-await br.close(); on.srv.kill(); off.srv.kill(); await db.drop(); docker.close();
+await br.close(); on.srv.kill(); off.srv.kill(); proxy.kill(); await db.drop(); docker.close();
 try { fs.unlinkSync(sock); } catch { /* مفيش */ }
 console.log('done');

@@ -13,6 +13,8 @@ services:
       # الكود الجديد فعلًا ولا لسه على القديم، حتى لو حد عمل git pull بإيده.
       MH_BUILD_SHA: "${MH_BUILD_SHA:-}"
       MH_APK_DIR: "/data/apk"
+      # دوكر من ورا البروكسي المقفول: نفس الـAPI بس على TCP جوه شبكة داخلية
+      DOCKER_PROXY_URL: "http://dockerproxy:2375"
     ports:
       # APP_BIND 0.0.0.0 means the home network and Tailscale can reach it; 127.0.0.1 means this
       # machine only. The funnel proxies to 127.0.0.1:8090, which still answers when bound to 0.0.0.0.
@@ -30,21 +32,40 @@ services:
       # شاشة السيرفر: البرنامج بيقرا محرك دوكر من السوكيت مباشرة (حاويات، لوجز، ديسك، ريستارت)
       # عشان يبقى بديل البوت من غير n8n ولا ويب هوك ولا توكن. الـautodeploy بينفّذ compose up
       # فالسطر ده بيتطبق لوحده، ومحتاجش أي أمر منه.
-      - /var/run/docker.sock:/var/run/docker.sock
-    # الحاوية بتشتغل بـnode (مش root)، وسوكيت دوكر على أوبونتو ملك root:docker بصلاحية 660.
-    # من غير السطر ده الملف بيتشاف ومابيتفتحش (EACCES). الرقم بيجي من الهوست وقت النشر،
-    # والـautodeploy بيصدّره قبل compose up — فمش محتاج أي أمر منه.
-    group_add:
-      - "${DOCKER_GID:-999}"
+      # مفيش سوكيت دوكر هنا بقصد: البرنامج ده هو اللي بيخدم عنوان الفانل العام،
+      # فلو حد كسب تنفيذ كود فيه ماينفعش يوصّل لسوكيت دوكر (=root على الهوست).
+      # البرنامج بيكلم بروكسي مقفول (dockerproxy تحت) على شبكة داخلية.
+    networks:
+      - default
+      - dockerapi
     depends_on:
       db:
         condition: service_healthy
+      dockerproxy:
+        condition: service_started
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  # بروكسي سوكيت دوكر: هو الوحيد اللي شايف السوكيت. مفيش منفذ على الهوست،
+  # ومفيش نت خارجي (شبكة internal)، ومسموح له بمسارات محددة بس (lib/deploy/proxy/proxy.mjs).
+  dockerproxy:
+    build: ./deploy/proxy
+    image: megaheds-home-dockerproxy:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - dockerapi
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   db:
     image: postgres:17-alpine
@@ -77,3 +98,8 @@ services:
 volumes:
   db:
   docs:
+
+networks:
+  # داخلية: مفيش خروج للنت ولا وصول من بره، البرنامج والبروكسي بس
+  dockerapi:
+    internal: true

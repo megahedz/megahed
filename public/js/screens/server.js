@@ -168,10 +168,10 @@ export async function serverView() {
     if (!d.available) {
       ctlBox.innerHTML = `<section class="card"><h2>التحكم</h2>
         <div class="warnbox">مش قادر أوصل لمحرك دوكر من جوه البرنامج، فمفيش حاويات ولا لوجز ولا ريستارت هنا.
-          <div class="mt8">${esc(d.reason || 'سوكيت دوكر مش متاح للحاوية.').replace(/(\/[\w./-]+)/g, '<bdi dir="ltr">$1</bdi>')}</div>
+          <div class="mt8">${esc(d.reason || 'بروكسي دوكر مش رادّ.').replace(/(\/[\w./-]+)/g, '<bdi dir="ltr">$1</bdi>')}</div>
           <div class="mt8">${d.reason_kind === 'denied'
-    ? 'ده مش سطر ناقص: السطر موجود والصلاحية هي المقفولة، والحل إن الحاوية تبقى في مجموعة دوكر (group_add في compose).'
-    : 'أول نشر بعد السطر ده بيتطبق لوحده من غير أي أمر.'}</div></div>
+    ? 'ده مش سطر ناقص: الوصول موجود والصلاحية هي المقفولة جوه البروكسي.'
+    : 'البرنامج بيقرا دوكر من بروكسي مقفول (dockerproxy) على شبكة داخلية، مش من سوكيت الهوست. لو ده أول نشر بعد التحديث، البروكسي لسه بيتبني.'}</div></div>
         <div class="sub">الأرقام اللي فوق حقيقية وبتتقرا من الجهاز نفسه؛ اللي مش متاح بيقول «مش متاح» ومش بيتحسب صفر.</div>
       </section>`;
       return;
@@ -263,8 +263,8 @@ export async function serverView() {
       <div class="row flat"><div><div class="t">مساحة دوكر</div><div class="m">${dk
     ? `${srvGB(dk.total)} جيجا كلها · منها ${srvGB(d.reclaimable || 0)} جيجا ممكن تتشال`
     : 'مش متاحة'}</div></div></div>
-      <div class="row flat"><div><div class="t">القراءة منين</div><div class="m">${d.available ? 'من محرك دوكر مباشرة، البرنامج قاعد على نفس السيرفر' : 'الحاويات مقفولة — سطر السوكيت لسه ماوصلش'}</div></div></div>
-      <div class="sub mt8">مفيش توكن ولا ويب هوك ولا n8n في الطريق.</div>
+      <div class="row flat"><div><div class="t">القراءة منين</div><div class="m">${d.available ? 'من بروكسي دوكر مقفول على شبكة داخلية — البرنامج نفسه ماعندهوش سوكيت' : 'الحاويات مقفولة — البروكسي مش رادّ'}</div></div></div>
+      <div class="sub mt8">مفيش توكن ولا ويب هوك ولا n8n في الطريق، ومفيش سوكيت دوكر في حاوية البرنامج: البروكسي بيسيب له قراءة الحاويات وريستارت/إيقاف بس.</div>
     </section>`;
   };
 

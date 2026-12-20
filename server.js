@@ -1440,8 +1440,8 @@ route('GET', '/api/server/direct', { owner: true }, async ({ user }) => {
     return { available: false, host, containers: [], disk: null, portfolio: null, rest: null, errors: [],
       reason_kind: probe.denied ? 'denied' : 'missing',
       reason: probe.denied
-        ? 'سوكيت دوكر موجود على الجهاز بس صلاحيته مقفولة للحاوية — الحاوية محتاجة تكون في نفس مجموعة دوكر (root:docker 660).'
-        : 'سوكيت دوكر مش متاح للحاوية — الحاويات واللوجز وأزرار التحكم محتاجة السطر بتاع /var/run/docker.sock في docker-compose.' };
+        ? 'البروكسي وصل لمحرك دوكر بس صلاحية السوكيت مقفولة جواه — محتاج يتشغل بصلاحية تقرا /var/run/docker.sock.'
+        : 'البرنامج مابيوصلش لبروكسي دوكر (dockerproxy) — يا إما لسه مابنيش في النشر، يا إما الحاويتين مش على نفس الشبكة الداخلية.' };
   }
   await restoreIfDue(user);
   const list = await serverctl.containers();
