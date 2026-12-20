@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- الويدجت: ألوان الشاشة الرئيسية، ولها نسخة ليلية في values-night/colors.xml -->
+  <color name="widget_bg">#F4F8FE</color>
+  <color name="widget_ink">#17161F</color>
+  <color name="widget_ink2">#6B6880</color>
+  <color name="widget_accent">#1E6FD9</color>
+  <color name="widget_gold">#B0791F</color>
+  <color name="widget_line">#D8E3F2</color>
+</resources>

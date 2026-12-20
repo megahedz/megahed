@@ -734,6 +734,33 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
 
+// ---------- الويدجت: قراءة صغيرة وسريعة للشاشة الرئيسية ----------
+// الشل بيسألها كل نص ساعة ويخزّنها، والعداد بيتحسب على الجهاز من وقت الصلاة نفسه، فالشاشة
+// بتفضل صح بين السؤالين. أي حاجة مش معروفة بتتحط null، والشاشة بتقول «آخر تحديث» بدل رقم مخترع.
+route('GET', '/api/widget', {}, async ({ user }) => {
+  const day = cairo();
+  const now = Date.now();
+  const p = prayerOfDay(hhmm(), day);
+  const next = p && p.next ? { name: p.next.name, at: p.next.at, at_ms: (() => {
+    const ms = Date.parse(`${day}T00:00:00Z`) + (hhmmMin(p.next.at) - 120) * 60e3;
+    return p.next.day === 'tomorrow' ? ms + 86400e3 : ms;
+  })() } : null;
+  const rows = [];
+  const hb = await habitData(user, day);
+  for (const x of hb.schedules) {
+    if (!x.today) continue;
+    if (x.user_id != null && x.user_id !== user.id) continue;
+    rows.push({ title: x.title, at: x.start || null, url: '/#/habits' });
+  }
+  for (const r of hb.routines) {
+    if (!r.today || r.done) continue;
+    rows.push({ title: r.title, at: r.at || null, url: '/#/today' });
+  }
+  rows.sort((a, b) => (a.at ? 0 : 1) - (b.at ? 0 : 1) || String(a.at || '').localeCompare(String(b.at || '')));
+  const bills = (await billsSoon(user)).map((b) => ({ title: b.title, due: b.due_date, days: b.days, amount: b.amount, url: '/#/bills' }));
+  return { v: 1, ts: now, day, prayer: next, items: rows.slice(0, 3), bills: bills.slice(0, 3), money: null };
+});
+
 // ---------- ورق البيت: مستندات مشفّرة على السيرفر ----------
 // الملفات على volume (/data/docs) مش في الداتابيز، ومشفّرة AES-256-GCM بمفتاح DOCS_KEY.
 // من غير المفتاح الشاشة بتقول إزاي يتظبط، ومابتخترعش مفتاح ولا بتخزن ملف مشفّر بمفتاح عشوائي.
