@@ -13,7 +13,7 @@ import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js'
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
 import * as docs from './lib/docs.js';
@@ -733,6 +733,120 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
+
+// ---------- الجمعية: شريك ثابت كل شهر، ودور بييجي مرة ----------
+// الحساب كله من التاريخ: الدور رقم n معاده بعد n-1 شهر من البداية، في يوم الدفع (أو يوم البداية).
+// اللي بدفع كل دور، وبستلم في أدواري أنا. الصافي = اللي استلمته ناقص اللي دفعته.
+const rotationDates = (r) => {
+  // التاريخ بييجي من الداتابيز كـDate، فبناخده نص جاهز (start_day) مش بنحوّله بنفسنا
+  const start = r.start_day || String(r.start_date).slice(0, 10);
+  const day = Number(r.payout_day || Number(start.slice(8, 10)));
+  const out = [];
+  for (let n = 1; n <= Number(r.participants); n++) {
+    const [y, m] = start.split('-').map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + (n - 1), 1));
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const dd = Math.min(Math.max(1, day), last);
+    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(dd).padStart(2, '0')}`);
+  }
+  return out;
+};
+const rotationsFor = async (user) => all(`SELECT *, to_char(start_date,'YYYY-MM-DD') AS start_day FROM rotations WHERE household_id=$1 AND (NOT private OR owner_id=$2) ORDER BY active DESC, start_date DESC, id DESC`, user.household_id, user.id);
+const rotationOut = async (r, today) => {
+  const dates = rotationDates(r);
+  const rows = await all(`SELECT cycle, kind, done FROM rotation_payments WHERE rotation_id=$1`, r.id);
+  const doneSet = new Set(rows.filter((p) => p.kind === 'pay' && p.done).map((p) => Number(p.cycle)));
+  const recvSet = new Set(rows.filter((p) => p.kind === 'receive' && p.done).map((p) => Number(p.cycle)));
+  const slots = (r.slots || []).map(Number).filter((x) => x >= 1 && x <= Number(r.participants));
+  const share = fromP(r.share);
+  const cycles = dates.map((date, i) => ({
+    cycle: i + 1, date,
+    mine: slots.includes(i + 1),
+    paid: doneSet.has(i + 1),
+    received: recvSet.has(i + 1),
+    late: !doneSet.has(i + 1) && !recvSet.has(i + 1) && date < today,
+  }));
+  const paidCount = cycles.filter((c) => c.paid).length;
+  const paidTotal = paidCount * share;
+  const remaining = (Number(r.participants) - paidCount) * share;
+  const collectEach = Number(r.participants) * share;
+  const collected = recvSet.size * collectEach;
+  const next = cycles.find((c) => !c.paid) || null;
+  return {
+    id: r.id, name: r.name, share, participants: Number(r.participants), slots, payout_day: r.payout_day,
+    start_date: r.start_day || String(r.start_date).slice(0, 10), private: r.private, note: r.note, active: r.active,
+    cycles, paid_count: paidCount, paid_total: paidTotal, remaining, collect_each: collectEach,
+    collect_total: slots.length * collectEach, collected, net: collected - paidTotal,
+    next: next ? { cycle: next.cycle, date: next.date, mine: next.mine, late: next.late } : null,
+    next_collect: cycles.find((c) => c.mine && !c.received) || null,
+  };
+};
+const rotationBody = (body, cur = {}) => {
+  const pick = (k, def) => (body[k] === undefined ? def : body[k]);
+  const name = String(pick('name', cur.name || '')).trim().slice(0, 80);
+  if (!name) throw bad('اسم الجمعية لازم يكون مكتوب');
+  const share = toP(pick('share', cur.share == null ? null : fromP(cur.share)));
+  if (!share || share <= 0) throw bad('الشريك لازم يكون أكبر من صفر');
+  const participants = Math.trunc(Number(pick('participants', cur.participants ?? 10)));
+  if (!Number.isFinite(participants) || participants < 2 || participants > 60) throw bad('عدد المشاركين من ٢ لـ٦٠');
+  const curStart = cur.start_day || (cur.start_date ? String(cur.start_date).slice(0, 10) : '');
+  const start_date = okDate(pick('start_date', curStart || cairo())) ? pick('start_date', curStart || cairo()) : cairo();
+  const payout_day = pick('payout_day', cur.payout_day) === null || pick('payout_day', cur.payout_day) === '' ? null : Math.max(1, Math.min(31, Math.trunc(Number(pick('payout_day', cur.payout_day ?? Number(start_date.slice(8, 10))))) || Number(start_date.slice(8, 10))));
+  const slotsRaw = pick('slots', cur.slots || []);
+  const slots = (Array.isArray(slotsRaw) ? slotsRaw : String(slotsRaw).split(',')).map((x) => Math.trunc(Number(x))).filter((x) => x >= 1 && x <= participants);
+  const flag = (k, def) => { const v = pick(k, def); return v === true || v === '1' || v === 'true'; };
+  return { name, share, participants, start_date, payout_day, slots: [...new Set(slots)].sort((a, b) => a - b), private: flag('private', !!cur.private), note: String(pick('note', cur.note || '')).slice(0, 300), active: flag('active', cur.active !== false) };
+};
+
+route('GET', '/api/rotations', {}, async ({ user }) => {
+  const today = cairo();
+  const list = [];
+  for (const r of await rotationsFor(user)) list.push(await rotationOut(r, today));
+  return { today, rotations: list, totals: { count: list.length, net: list.reduce((s2, r) => s2 + r.net, 0), remaining: list.reduce((s2, r) => s2 + r.remaining, 0) } };
+});
+
+route('POST', '/api/rotations', {}, async ({ user, body }) => {
+  const v = rotationBody(body);
+  const r = await one(`INSERT INTO rotations (household_id,owner_id,name,share,start_date,participants,slots,payout_day,private,note,active)
+    VALUES ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    user.household_id, user.id, v.name, v.share, v.start_date, v.participants, v.slots, v.payout_day, v.private, v.note, v.active);
+  return { id: r.id };
+});
+
+const rotationEdit = async (user, id) => {
+  const r = await one(`SELECT *, to_char(start_date,'YYYY-MM-DD') AS start_day FROM rotations WHERE id=$1 AND household_id=$2`, Number(id), user.household_id);
+  if (!r) throw new HttpError(404, 'الجمعية مش موجودة');
+  if (r.private && r.owner_id !== user.id) throw new HttpError(404, 'الجمعية مش موجودة');
+  return r;
+};
+
+route('PATCH', '/api/rotations/:id', {}, async ({ user, params, body }) => {
+  const r = await rotationEdit(user, params.id);
+  const v = rotationBody(body, r);
+  await q(`UPDATE rotations SET name=$2, share=$3, participants=$4, start_date=$5::date, slots=$6, payout_day=$7, private=$8, note=$9, active=$10 WHERE id=$1`,
+    r.id, v.name, v.share, v.participants, v.start_date, v.slots, v.payout_day, v.private, v.note, v.active);
+  return { ok: true };
+});
+
+route('DELETE', '/api/rotations/:id', {}, async ({ user, params }) => {
+  const r = await rotationEdit(user, params.id);
+  await q('DELETE FROM rotations WHERE id=$1', r.id);
+  return { ok: true };
+});
+
+// «اتدفعت» للدور، أو «استلمت» في دوري
+route('POST', '/api/rotations/:id/pay', {}, async ({ user, params, body }) => {
+  const r = await rotationEdit(user, params.id);
+  const cycle = Math.trunc(Number(body.cycle));
+  if (!Number.isFinite(cycle) || cycle < 1 || cycle > Number(r.participants)) throw bad('الدور غلط');
+  const kind = body.kind === 'receive' ? 'receive' : 'pay';
+  const done = body.done === undefined ? true : (body.done === true || body.done === '1' || body.done === 'true');
+  const amount = kind === 'receive' ? num(r.share) * Number(r.participants) : num(r.share);
+  await q(`INSERT INTO rotation_payments (rotation_id,cycle,kind,amount,done,done_at) VALUES ($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (rotation_id,cycle,kind) DO UPDATE SET done=excluded.done, amount=excluded.amount, done_at=excluded.done_at`,
+    r.id, cycle, kind, amount, done, done ? new Date() : null);
+  return { ok: true, cycle, kind, done };
+});
 
 // ---------- الويدجت: قراءة صغيرة وسريعة للشاشة الرئيسية ----------
 // الشل بيسألها كل نص ساعة ويخزّنها، والعداد بيتحسب على الجهاز من وقت الصلاة نفسه، فالشاشة
@@ -1806,6 +1920,20 @@ async function dueFor(user, ctx = {}) {
     }
   }
 
+  // الجمعية: يوم الشريك الساعة ٩، و«دورك تستلم» في دوري
+  for (const r of await rotationsFor(user)) {
+    const dates = rotationDates(r);
+    for (let i = 0; i < dates.length; i++) {
+      if (dates[i] !== billDay) continue;
+      const done = await one(`SELECT 1 x FROM rotation_payments WHERE rotation_id=$1 AND cycle=$2 AND kind='pay' AND done`, r.id, i + 1);
+      const target = hhmmMin(BILL_REMIND_AT);
+      if (nowMin < target || nowMin >= target + BILL_GRACE_MIN) continue;
+      const mine = (r.slots || []).map(Number).includes(i + 1);
+      if (mine) items.push({ key: `rot:${r.id}:${i + 1}:recv`, day, ...rotationPayload(r.name, 'receive', fromP(num(r.share) * Number(r.participants))) });
+      else if (!done) items.push({ key: `rot:${r.id}:${i + 1}:pay`, day, ...rotationPayload(r.name, 'pay', fromP(num(r.share))) });
+    }
+  }
+
   // prayer: at the time (or a few minutes before, if he set that), only when he turned it on
   const pr = await prayerPrefs(user.id);
   if (pr.remind) {
@@ -1941,6 +2069,17 @@ async function upcomingFor(user, ctx = {}) {
       const when = shiftDate(exp, -Number(lead));
       if (when !== day && when !== tomorrow) continue;
       push(at(when, BILL_REMIND_AT), `doc:${d.id}:${lead}`, ...Object.values(docPayload(d.title, exp, Number(lead))));
+    }
+  }
+
+  // الجمعية: النهارده وبكرة الساعة ٩
+  for (const r of await rotationsFor(user)) {
+    const dates = rotationDates(r);
+    for (let i = 0; i < dates.length; i++) {
+      if (dates[i] !== day && dates[i] !== tomorrow) continue;
+      const mine = (r.slots || []).map(Number).includes(i + 1);
+      const amount = mine ? fromP(num(r.share) * Number(r.participants)) : fromP(num(r.share));
+      push(at(dates[i], BILL_REMIND_AT), `rot:${r.id}:${i + 1}:${mine ? 'recv' : 'pay'}`, ...Object.values(rotationPayload(r.name, mine ? 'receive' : 'pay', amount)));
     }
   }
 
