@@ -66,7 +66,8 @@ function confirmDanger({ title, what, ok, word }) {
   });
 }
 
-export async function controlView() {
+/** أقسام التحكم جاهزة للعرض: html + دالة ربط. الشاشة الموحّدة «السيرفر» بتحطها تحت الحالة. */
+export async function controlPanel() {
   const st = await api('GET', '/api/control/state', undefined, grant ? { 'x-mh-grant': grant } : {});
   const locked = !grant;
   const containers = st.containers || [];
@@ -81,9 +82,7 @@ export async function controlView() {
     </div>`;
   }).join('');
 
-  const { shell } = await import('../core.js');
-  shell('control', `
-  <div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>التحكم في السيرفر</b><span class="w52"></span></div>
+  const html = `
   ${locked ? `<section class="card"><h2>مقفول</h2><div class="sub">التحكم محتاج باسوردك، وبيبقى مفتوح ٥ دقايق. وده بيشتغل من شبكة البيت أو تيلسكيل بس — مش من النت العادي.</div>
     <button class="btn mt10" id="unlock">اكتب الباسورد</button></section>` : ''}
   ${st.ok === false ? `<section class="card"><h2>مش متظبط</h2><div class="sub">${esc(st.why || '')}</div>
@@ -101,13 +100,23 @@ export async function controlView() {
     <button class="btn ghost mt10" id="restart">ريستارت البرنامج</button>
     <div id="ctlout" class="sub mt10"></div>
   </section>
-  <section class="card"><h2>آخر الأوامر</h2><div id="audit" class="sub">بيجيب…</div></section>`);
+  <section class="card"><h2>آخر الأوامر</h2><div class="auditbox sub">بيجيب…</div></section>`;
+  return { html, bind: bindControl };
+}
 
-  const un = document.getElementById('unlock'); if (un) un.onclick = () => askPassword();
-  const su = document.getElementById('ctlsetup'); if (su) su.onclick = () => controlSetup();
-  const su2 = document.getElementById('ctlsetup2'); if (su2) su2.onclick = () => controlSetup();
+export async function controlView() {
+  const panel = await controlPanel();
+  const { shell } = await import('../core.js');
+  shell('control', `<div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>التحكم في السيرفر</b><span class="w52"></span></div>${panel.html}`);
+  panel.bind(document);
+}
 
-  document.querySelectorAll('[data-c]').forEach((row) => {
+function bindControl(root) {
+  const un = root.querySelector('#unlock'); if (un) un.onclick = () => askPassword();
+  const su = root.querySelector('#ctlsetup'); if (su) su.onclick = () => controlSetup();
+  const su2 = root.querySelector('#ctlsetup2'); if (su2) su2.onclick = () => controlSetup();
+
+  root.querySelectorAll('[data-c]').forEach((row) => {
     const name = row.dataset.c;
     row.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => act(async () => {
       const act2 = b.dataset.act;
@@ -132,12 +141,12 @@ export async function controlView() {
     });
   });
 
-  const out = document.getElementById('ctlout');
+  const out = root.querySelector('#ctlout');
   const show = (r) => { out.innerHTML = r.ok ? `<pre class="keyline" dir="ltr">${esc(JSON.stringify(r, null, 1))}</pre>` : `<span class="red">${esc(r.why || 'ماحصلش')}</span>`; };
-  const dk = document.getElementById('disk'); if (dk) dk.onclick = () => act(async () => show(await call('GET', '/api/control/disk')));
-  const dl = document.getElementById('dls'); if (dl) dl.onclick = () => act(async () => show(await call('GET', '/api/control/downloads')));
-  const sl = document.getElementById('sleep'); if (sl) sl.onclick = () => act(async () => {
-    const m = String(document.getElementById('mins').value || '').trim();
+  const dk = root.querySelector('#disk'); if (dk) dk.onclick = () => act(async () => show(await call('GET', '/api/control/disk')));
+  const dl = root.querySelector('#dls'); if (dl) dl.onclick = () => act(async () => show(await call('GET', '/api/control/downloads')));
+  const sl = root.querySelector('#sleep'); if (sl) sl.onclick = () => act(async () => {
+    const m = String(root.querySelector('#mins').value || '').trim();
     const ok = await confirmDanger({
       title: 'تنويم السيرفر',
       what: `السيرفر هينام${m ? ' ' + esc(m) + ' دقيقة' : ' ساعة'}. البرنامج والتيليجرام والتنبيهات كلها هتقف، ومش هتقدر تصحّيه من هنا — بيصحى لوحده في الوقت، أو بزرار الباور.`,
@@ -146,20 +155,20 @@ export async function controlView() {
     if (!ok) return;
     show(await call('POST', '/api/control/suspend', m ? { minutes: Number(m) } : {}));
   });
-  const rs = document.getElementById('restart'); if (rs) rs.onclick = () => act(async () => {
+  const rs = root.querySelector('#restart'); if (rs) rs.onclick = () => act(async () => {
     const ok = await confirmDanger({ title: 'ريستارت البرنامج', what: 'البرنامج هيقف شوية ويرجع لوحده. أي حد فاتح الشاشة دلوقتي هيتقطع عنه.', ok: 'أيوه، ريستارت' });
     if (!ok) return;
     show(await call('POST', '/api/control/restart'));
   });
 
   api('GET', '/api/audit?limit=20').then((r) => {
-    const box = document.getElementById('audit');
+    const box = root.querySelector('.auditbox');
     if (!box) return;
     box.innerHTML = (r.entries || []).length
       ? r.entries.map((e) => `<div class="row"><div><div class="t">${esc(e.action)}${e.target ? ' · ' + esc(e.target) : ''}</div>
           <div class="m">${esc(e.who)} · ${esc(fmtDate(e.at))} · ${esc(e.result)}</div></div></div>`).join('')
       : 'مفيش أوامر لسه';
-  }).catch(() => { const box = document.getElementById('audit'); if (box) box.textContent = 'مش متاح دلوقتي'; });
+  }).catch(() => { const box = root.querySelector('.auditbox'); if (box) box.textContent = 'مش متاح دلوقتي'; });
 }
 
 export async function usersView() {

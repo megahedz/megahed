@@ -1,6 +1,8 @@
 // إعدادات التحكم من الشاشة: العنوان والتوكن وأسماء الحاويات بتتحفظ في الداتابيز،
 // التوكن مابيرجعش للواجهة، والمالك بس اللي بيعدّلها.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 import { scratchDb, startServer, client } from './lib.mjs';
 
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
@@ -53,6 +55,29 @@ try {
   // 6. عنوان غلط بيترفض
   assert.equal((await him('POST', '/api/control/settings', { url: 'n8n:5678' })).status, 400);
   ok('عنوان من غير http بيترفض');
+
+  // 7. المراقبة: إعداداتها منفصلة وعنوانها الافتراضي تيلسكيل
+  const m0 = (await him('GET', '/api/monitor/settings')).body;
+  assert.equal(m0.source, 'none');
+  assert.match(m0.example, /^http:\/\/100\.126\.253\.34:5678\/webhook\/mh-server-status$/, 'المثال تيلسكيل مش LAN');
+  ok('المراقبة: مثالها عنوان تيلسكيل وبآخره mh-server-status');
+
+  const ms = await him('POST', '/api/monitor/settings', { url: m0.example, token: 'monitor-token-xyz', header: 'x-mh-token' });
+  assert.equal(ms.status, 200);
+  assert.equal(ms.body.source, 'screen');
+  assert.equal(ms.body.token_set, true);
+  assert.ok(!JSON.stringify(ms.body).includes('monitor-token-xyz'), 'توكن المراقبة مابيرجعش');
+  ok('المراقبة: العنوان والتوكن بيتحفظوا من الشاشة والتوكن مايظهرش');
+
+  // 8. توكن المراقبة مش هو توكن التحكم
+  const ctl = (await him('GET', '/api/control/settings')).body;
+  assert.equal(ctl.token_set, true, 'التحكم لسه بتوكنه');
+  const rows = await new Promise((res, rej) => {
+    const c = new (require('pg').Client)({ connectionString: db.url, ssl: false });
+    c.connect().then(() => c.query("SELECT key FROM settings WHERE key LIKE '%token%' ORDER BY key")).then((r) => { c.end(); res(r.rows.map((x) => x.key)); }).catch(rej);
+  });
+  assert.deepEqual(rows, ['control_token', 'monitor_token'], 'مفتاحين منفصلين في الداتابيز');
+  ok('توكن المراقبة وتوكن التحكم منفصلين');
 } finally {
   srv.kill(); await db.drop();
 }

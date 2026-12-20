@@ -15,7 +15,7 @@ import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS,
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload, carPayload, mealPayload } from './lib/notify.js';
-import { serverStatus } from './lib/monitor.js';
+import * as monitor from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
 import * as docs from './lib/docs.js';
 import * as xlsx from './lib/xlsx.js'
@@ -937,7 +937,7 @@ async function apkState() {
   return { known: true, file: a.file, sha: a.sha, code: a.code, size: a.size, built_at: a.built_at, error };
 }
 
-route('GET', '/api/server', { owner: true }, async () => ({ ...(await serverStatus()), deploy: await deployState(), apk: await apkState(), build_sha: BUILD_SHA }));
+route('GET', '/api/server', { owner: true }, async () => ({ ...(await monitor.serverStatus()), deploy: await deployState(), apk: await apkState(), build_sha: BUILD_SHA }));
 
 // ---------- التقارير: شهر أو مدى، إجماليات وتصنيفات ومقارنة، وتصدير xlsx/csv ----------
 // الخصوصية زي شاشة «شهري» بالظبط: المالك بيشوف مصروفات البيت كله، والعضو بيشوف مصروفاته هو،
@@ -2372,7 +2372,7 @@ async function alertPassOne(u, { persist = true, send = true } = {}) {
     if (persist) await q('DELETE FROM alert_state WHERE household_id=$1', u.household_id);
     return { problems: [], sent: 0, off: true };
   }
-  const status = await serverStatus();
+  const status = await monitor.serverStatus();
   const prev = await alertStateFor(u.household_id);
   const res = alerts.evaluate({ status, state: prev, settings, allowed: control.ALLOWED, now: Date.now() });
   if (persist) {
@@ -2407,7 +2407,7 @@ route('GET', '/api/alerts', { owner: true }, async ({ user }) => {
   const settings = await alertSettings(user.id);
   const rows = await all(`SELECT key, kind, title, body, severity, since, notified FROM alert_state WHERE household_id=$1 AND active ORDER BY since`, user.household_id);
   const meta = jsonOr(await pref(user.id, 'alerts_meta', '{}'), {});
-  const status = await serverStatus();
+  const status = await monitor.serverStatus();
   return {
     settings,
     problems: rows.map((r) => ({ ...r, since: r.since instanceof Date ? r.since.toISOString() : String(r.since) })),
@@ -3398,6 +3398,7 @@ route('POST', '/api/control/unlock', { owner: true }, async ({ req, user, body, 
 
 // إعدادات التحكم من الشاشة: العنوان والتوكن وأسماء الحاويات. .env بيبقى الخطة البديلة.
 const CONTROL_KEYS = ['control_url', 'control_token', 'control_containers', 'control_protected', 'control_header'];
+const MONITOR_KEYS = ['monitor_url', 'monitor_token', 'monitor_header'];
 const controlSettings = async (hid) => {
   const rows = await all('SELECT key, value FROM settings WHERE household_id=$1 AND key = ANY($2::text[])', hid, CONTROL_KEYS);
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
@@ -3410,6 +3411,39 @@ const controlOut = (st) => ({
   defaults: control.DEFAULT_CONTAINERS,
   protected: control.PROTECTED,
   header: control.HEADER,
+});
+
+// إعدادات المراقبة: عنوانها وتوكنها المنفصلين عن التحكم، من الشاشة برضه.
+const monitorSettings = async (hid) => Object.fromEntries(
+  (await all('SELECT key, value FROM settings WHERE household_id=$1 AND key = ANY($2::text[])', hid, MONITOR_KEYS)).map((r) => [r.key, r.value]));
+
+const monitorOut = (st) => ({
+  url: monitor.MONITOR_URL || '',
+  source: monitor.SOURCE,
+  token_set: !!st.monitor_token || !!process.env.N8N_MONITOR_TOKEN,
+  header: monitor.HEADER,
+  example: monitor.EXAMPLE_URL,
+});
+
+route('GET', '/api/monitor/settings', { owner: true }, async ({ user }) => monitorOut(await monitorSettings(user.household_id)));
+
+route('POST', '/api/monitor/settings', { owner: true }, async ({ user, body, ip }) => {
+  const url = String(body.url || '').trim();
+  if (url && !/^https?:\/\/[^\s]+$/i.test(url)) throw bad('العنوان لازم يبدأ بـ http:// أو https://');
+  const token = body.token == null ? undefined : String(body.token).trim();
+  const header = body.header == null ? undefined : String(body.header).trim().toLowerCase();
+  if (header && !/^[a-z0-9-]{2,40}$/.test(header)) throw bad('اسم الهيدر مش مظبوط');
+  await tx(async (t) => {
+    const put = (k, v) => t.q(`INSERT INTO settings (household_id,key,value) VALUES ($1,$2,$3)
+      ON CONFLICT (household_id,key) DO UPDATE SET value=excluded.value, updated_at=now()`, user.household_id, k, String(v ?? ''));
+    if (body.url != null) await put('monitor_url', url);
+    if (token) await put('monitor_token', token);
+    if (header) await put('monitor_header', header);
+  });
+  const st = await monitorSettings(user.household_id);
+  monitor.configure({ url: st.monitor_url || '', token: st.monitor_token || undefined, header: st.monitor_header || undefined });
+  await audit(user, 'monitor_settings', 'إعدادات المراقبة', 'اتحفظت', ip);
+  return monitorOut(st);
 });
 
 route('GET', '/api/control/settings', { owner: true }, async ({ user }) => controlOut(await controlSettings(user.household_id)));
@@ -3756,6 +3790,9 @@ migrate()
       if (row) {
         const st = await all('SELECT key, value FROM settings WHERE household_id=$1 AND key = ANY($2::text[])', row.id, CONTROL_KEYS);
         const map = Object.fromEntries(st.map((r) => [r.key, r.value]));
+        const mst = await all('SELECT key, value FROM settings WHERE household_id=$1 AND key = ANY($2::text[])', row.id, MONITOR_KEYS);
+        const mmap = Object.fromEntries(mst.map((r) => [r.key, r.value]));
+        if (mmap.monitor_url) monitor.configure({ url: mmap.monitor_url, token: mmap.monitor_token || undefined, header: mmap.monitor_header || undefined });
         if (map.control_url) control.configure({ url: map.control_url, token: map.control_token || undefined, containers: map.control_containers ? map.control_containers.split(',') : undefined, protectedList: map.control_protected ? map.control_protected.split(',') : undefined, header: map.control_header || undefined });
       }
     } catch (e) { console.error('control settings not loaded:', e.message); }

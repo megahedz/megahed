@@ -1,6 +1,7 @@
 // السيرفر: أرقام الجهاز اللي البرنامج شغال عليه.
 
-import { act, api, esc, nf, shell, state, toast } from '../core.js';
+import { act, api, esc, formSheet, nf, shell, state, toast } from '../core.js';
+import { controlPanel } from './control.js';
 
 export const srvGB = (n) => nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10);
 // العد بالعربي: يوم/يومين/٣ أيام، مش «2 يوم»
@@ -58,9 +59,11 @@ export function srvHtml(d) {
   if (!d.ok) {
     return `<div class="warnbox">${esc(d.why)}</div>
       <section class="card"><h2>إزاي تظبطها</h2>
-        <div class="sub">الأرقام بتيجي من الـ webhook بتاع بوت n8n على السيرفر. الخطوات دي مرة واحدة:</div>
+        <div class="sub">الأرقام بتيجي من الـ webhook بتاع بوت n8n على السيرفر. خطوتين مرة واحدة، ومفيش ملف إعدادات ولا أوامر:</div>
         ${(d.steps || []).map((step, i) => `<div class="srvrow"><span class="step">${nf.format(i + 1)}</span><span class="n srvstep">${esc(step.text)}
           ${step.cmd ? `<pre class="cmd mt8" dir="ltr">${esc(step.cmd)}</pre>` : ''}</span></div>`).join('')}
+        <button class="btn mt10" id="monsetup">ظبط المراقبة</button>
+        <div class="sub mt8">العنوان والتوكن بيتحفظوا في قاعدة البيانات ومابيتعرضوش تاني، وكل واحد فيهم منفصل عن بتاع التحكم.</div>
         ${d.detail ? `<pre class="cmd" dir="ltr">${esc(d.detail)}</pre>` : ''}
       </section>`;
   }
@@ -219,9 +222,13 @@ export function alertsSettingsFrom(root) {
 export async function serverView() {
   shell('server', `<div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>السيرفر</b><button class="link fs13" id="srvrefresh">حدّث</button></div>
   <div id="srv"><div class="sub empty16">بيقرا…</div></div>
+  <div id="monsec"></div>
+  <div id="ctlsec"></div>
   <div id="alerts"></div>`);
   const box = document.getElementById('srv');
   const abox = document.getElementById('alerts');
+  const monsec = document.getElementById('monsec');
+  const ctlsec = document.getElementById('ctlsec');
   const loadAlerts = async () => {
     if (!abox) return;
     try { const a = await api('GET', '/api/alerts'); abox.innerHTML = alertsHtml(a); wireAlerts(abox); }
@@ -248,10 +255,32 @@ export async function serverView() {
     try { d = await api('GET', '/api/server'); }
     catch (e) { box.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
     box.innerHTML = srvHtml(d);
+    const ms = box.querySelector('#monsetup');
+    if (ms) ms.onclick = () => monitorSetup();
+  };
+  // المراقبة والتحكم في نفس الشاشة، تحت الحالة. بيترسموا مرة واحدة (بيسألوا n8n).
+  const loadMonitor = async () => {
+    if (!monsec) return;
+    const st = await api('GET', '/api/monitor/settings').catch(() => null);
+    if (!st) { monsec.innerHTML = ''; return; }
+    monsec.innerHTML = `<section class="card"><h2>المراقبة <button class="link fs13" id="monsetup2">تعديل</button></h2>
+      <div class="row flat"><div><div class="t">العنوان</div><div class="m" dir="ltr">${esc(st.url || 'لسه ماتحطش')}</div></div></div>
+      <div class="row flat"><div><div class="t">التوكن</div><div class="m">${st.token_set ? 'محفوظ' : 'لسه ماتحطش'}</div></div></div>
+      <div class="sub mt8">الهيدر «${esc(st.header || 'x-mh-token')}». لو العنوان أو التوكن ناقص، الأرقام فوق مش هتيجي.</div></section>`;
+    const b = monsec.querySelector('#monsetup2');
+    if (b) b.onclick = () => monitorSetup().then(loadMonitor);
+  };
+  const loadControl = async () => {
+    if (!ctlsec) return;
+    const panel = await controlPanel();
+    ctlsec.innerHTML = panel.html;
+    panel.bind(ctlsec);
   };
   await load();
+  await loadMonitor();
+  await loadControl();
   await loadAlerts();
-  document.getElementById('srvrefresh').onclick = () => act(async () => { await load(); await loadAlerts(); });
+  document.getElementById('srvrefresh').onclick = () => act(async () => { await load(); await loadAlerts(); await loadMonitor(); await loadControl(); });
   clearInterval(state.poll);
   state.poll = setInterval(() => {
     if (!location.hash.startsWith('#/server')) return clearInterval(state.poll);
@@ -260,3 +289,22 @@ export async function serverView() {
 }
 
 // ---------- chat ----------
+
+// إعدادات المراقبة: عنوان الـwebhook وتوكنه، من الشاشة. منفصلة عن التحكم.
+async function monitorSetup() {
+  const cur = await api('GET', '/api/monitor/settings').catch(() => ({}));
+  formSheet({
+    title: 'ظبط المراقبة', submit: 'احفظ',
+    fields: [
+      { name: 'url', placeholder: 'http://100.126.253.34:5678/webhook/mh-server-status', wide: true, value: cur.url || cur.example || '',
+        note: 'العنوان بآخره /webhook/mh-server-status (مش /webhook-test/).' },
+      { name: 'token', placeholder: cur.token_set ? 'التوكن محفوظ — سيبها فاضية' : 'التوكن', wide: true },
+      { name: 'header', placeholder: 'اسم الهيدر', wide: true, value: cur.header || 'x-mh-token',
+        note: 'اسم الهيدر لازم يطابق اللي في Credential الـHeader Auth في n8n.' },
+    ],
+    onSubmit: (v) => api('POST', '/api/monitor/settings', {
+      url: v.url, header: v.header,
+      ...(String(v.token || '').trim() ? { token: String(v.token).trim() } : {}),
+    }),
+  });
+}

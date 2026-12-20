@@ -831,6 +831,7 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .flat{border:0;padding:0}
 .keyline{white-space:pre-wrap;word-break:break-all;font-size:11px;margin:8px 0 0}
 .srvstep{white-space:normal;font-weight:500;font-size:13.5px;line-height:1.6}
+.srvrow .n.srvstep{white-space:normal;overflow:visible;text-overflow:clip}
 .done{text-decoration:line-through;opacity:.6}
 .tstart{text-align:start}
 .tend{text-align:end}
