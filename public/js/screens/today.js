@@ -1,12 +1,18 @@
 // الرئيسية: الصلاة الجاية، النهارده، فلوس البيت، ودلوقتي.
 
-import { $app, KIND_AR, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
+import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
 import { render } from '../router.js';
 
 export const KIND_SUB = (r) => (r.kind === 'wird' ? 'ورد' : r.kind === 'quran' ? 'حفظ'
   : r.every_days ? `حاجات البيت · كل ${r.every_days} أيام` : (KIND_AR[r.kind] || 'حاجة'));
 
 // كل اللي بيتعمل النهارده في قايمة واحدة: المواعيد، والورد والحفظ، وحاجات البيت
+
+// اختصارات الرئيسية: مصدرها قائمة القائمة الجانبية نفسها (MENU_SCREENS) عشان مايفترقوش أبدًا.
+// الرئيسية نفسها مش محتاجة اختصار، والمالك بس بيشوف شاشاته.
+const quickFor = () => MENU_SCREENS
+  .filter(([k]) => k !== 'today' && (!OWNER_ONLY.has(k) || state.me.role === 'owner'))
+  .slice(0, 8);
 
 export function todayRows(hb) {
   const rows = [];
@@ -122,6 +128,10 @@ export async function todayView() {
     <div class="mchead"><b>النهارده هنطبخ</b><i class="chev">‹</i></div>
     <div class="mcline">${t.meals.lunch ? `<span>غدا · ${esc(t.meals.lunch)}</span>` : ''}${t.meals.dinner ? `<span>عشا · ${esc(t.meals.dinner)}</span>` : ''}</div>
   </a>` : ''}
+
+  <section class="card qscard"><h2>روح على طول</h2>
+    <div class="qgrid">${quickFor().map(([k, label]) => `<a class="qtile" href="#/${k}">${ICON[k] || ICON.menu}<span>${esc(label)}</span></a>`).join('')}</div>
+  </section>
 
   <div class="secthead">دلوقتي</div>
   <div class="nowgrid">
