@@ -26,7 +26,7 @@ export async function mediaView() {
     <div class="sub empty10">لو الخدمة واقفة على السيرفر: <span dir="ltr">sudo systemctl restart minidlna</span> (أو الكونتينر بتاعها لو هي في دوكر).</div>` : ''}
   ${d.ok && !d.items.length ? '<div class="empty">الفولدر فاضي</div>' : ''}
   ${dirs.length ? `<section class="card"><h2>فولدرات (${nf.format(dirs.length)})</h2><div class="mgrid">${dirs.map((i) => `<button class="mcard" data-open="${esc(i.id)}" data-title="${esc(i.title)}" type="button">
-    ${i.cover ? `<img class="mcover" src="${esc(i.cover.url)}" alt="" loading="lazy" decoding="async">` : `<div class="mnoimg">${MI.dir}</div>`}
+    <div class="mcover-wrap">${MI.dir}${i.cover ? `<img class="mcover" src="${esc(i.cover.url)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
     <span class="mname">${esc(i.title)}</span></button>`).join('')}</div></section>` : ''}
   ${files.length ? `<section class="card"><h2>ملفات (${nf.format(files.length)})</h2>${files.map((i) => `<div class="row mrow ${i.playable ? '' : 'off'}" ${i.playable ? `data-play="${esc(i.id)}"` : `data-cant="${esc(i.why)}"`}>
     <div class="mt">${MI[i.kind] || MI.file}<span>${esc(i.title)}</span></div>

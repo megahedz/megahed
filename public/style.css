@@ -590,10 +590,15 @@ html.pfull{overflow:hidden}
    WebView القديم على بعض الموبايلات مابيدعمهاش، وساعتها الكارت بيتمدد ويبوّظ الصفحة كلها. */
 .mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
 .mcard{display:block;padding:0;border:0;background:transparent;text-align:center;font:inherit;color:inherit;cursor:pointer;min-width:0;overflow:hidden}
+/* الغلاف: أيقونة الفولدر ورا الصورة. لو الصورة فشلت بتتشال (onerror) والأيقونة تفضل ظاهرة،
+   فمفيش مربع مكسور في الكارت. */
+.mcover-wrap{position:relative;width:100%;height:132px;border-radius:16px;background:var(--accent-soft);display:grid;place-items:center;color:var(--accent);overflow:hidden}
+.mcover-wrap svg{width:34px;height:34px}
+.mcover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .mcover,.mnoimg{width:100%;height:132px;border-radius:16px;object-fit:cover;display:block;background:var(--accent-soft);overflow:hidden}
 .mnoimg{display:grid;place-items:center;color:var(--accent)}
 .mnoimg svg{width:34px;height:34px}
-@media (max-width:340px){.mcover,.mnoimg{height:112px}}
+@media (max-width:340px){.mcover,.mnoimg,.mcover-wrap{height:112px}}
 .mname{display:block;font-size:13px;margin-top:6px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mcard:active .mcover{opacity:.85}
 
