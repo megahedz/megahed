@@ -133,6 +133,9 @@ header.top .who .link{font-size:13px;padding:6px;min-height:0;font-weight:700;di
 
 main{flex:1;padding:8px 16px var(--bottom-room);animation:viewIn .24s var(--ease) both}
 main>:last-child{margin-bottom:14px}
+/* زرار الشاشة السفلي بيفضل ظاهر فوق البار وهو بيعمل سكرول (شاشة الفئة: «اقترح عليا») */
+.btnbar{margin:12px 0 2px}
+.btnbar .btn{width:100%;margin:0}
 
 /* ---------- glass cards ---------- */
 .card{

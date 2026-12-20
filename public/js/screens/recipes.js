@@ -1,16 +1,33 @@
 // الوصفات: من فئة (الارديحي/لحمة/فراخ/سمك) أو من مكونات هو بيكتبها. كل وصفة بتقول مصدرها،
 // وبتقول هو عنده كام من كام، والطريقة الكاملة عند المصدر (مفيش تلفيق خطوات).
-import { act, api, closeSheet, esc, nf, sheet, shell, state, toast } from '../core.js';
+//
+// المكونات بتتكتب بالـEnter (مفيش زرار «ضيف»)، وكل فئة ليها شاشة لوحدها فيها اللي عنده
+// وزرار «اقترح عليا» اللي بيرجّع وجبات من مكتبته ووصفات من المصدر على المكونات دي بالظبط.
+import { act, api, closeSheet, esc, nf, sheet, shell, toast } from '../core.js';
 import { render } from '../router.js';
 
 const KEY = 'recipes-ingredients';
+const MAX_HAVE = 12;
 
-const chips = (list) => `<div class="chips">${list.map((x) => `<button class="chipx" data-drop="${esc(x)}" type="button">${esc(x)} <i>✕</i></button>`).join('')}</div>`;
+// الاقتراح بيفضل معروض لحد ما المكونات تتغير: أي تغيير بيلغي الاقتراح القديم بدل ما يفضل غلط
+let sug = { key: '', data: null };
+
+const chips = (list) => `<div class="chips wrap">${list.map((x) => `<button class="chipx" data-drop="${esc(x)}" type="button">${esc(x)} <i>✕</i></button>`).join('')}</div>`;
 
 function haveList() {
   try { return JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch { return []; }
 }
-const setHave = (list) => sessionStorage.setItem(KEY, JSON.stringify(list.slice(0, 12)));
+const setHave = (list) => sessionStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX_HAVE)));
+const dropSug = () => { sug = { key: '', data: null }; };
+
+const ingField = () => '<form class="f" id="ingform"><input name="ing" placeholder="اكتب مكوّن (طماطم، بصل…)" aria-label="مكوّن" autocomplete="off" enterkeyhint="done"></form>';
+
+const haveCard = (have, hint) => `<section class="card">
+    <h2>مكونات عندك</h2>
+    ${ingField()}
+    ${have.length ? chips(have) : `<div class="sub">${esc(hint)}</div>`}
+    ${have.length ? '<button class="link fs13 mt8" id="clearings" type="button">امسح الكل</button>' : ''}
+  </section>`;
 
 const matchLine = (r) => {
   const m = r.match || { have: 0, total: 0, missing: [] };
@@ -19,51 +36,112 @@ const matchLine = (r) => {
   return `<div class="sub">عندك <b>${nf.format(m.have)}</b> من <b>${nf.format(m.total)}</b>${miss}</div>`;
 };
 
-export async function recipesView() {
-  const have = haveList();
-  const params = new URLSearchParams(location.hash.includes('?') ? location.hash.split('?')[1] : '');
-  const cat = params.get('category') || 'beef';
-  const q = have.length ? `ingredients=${encodeURIComponent(have.join(','))}` : `category=${encodeURIComponent(cat)}`;
-  const d = await api('GET', '/api/recipes?' + q);
-  const cats = (await api('GET', '/api/recipes/categories')).categories;
-  const stale = d.stale && d.at ? `الأسعار/الوصفات من ${new Date(d.at).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}` : '';
-
-  shell('recipes', `
-  <div class="mnav"><b>نطبخ إيه؟</b><span class="sub">${have.length ? 'بمكوناتك' : 'بالفئة'}</span></div>
-  <section class="card">
-    <h2>مكونات عندك</h2>
-    <form class="f" id="ingform"><input name="ing" placeholder="اكتب مكوّن (طماطم، بصل…)" aria-label="مكوّن" autocomplete="off">
-      <button class="btn alt" type="submit">ضيف</button></form>
-    ${have.length ? chips(have) : '<div class="sub">اكتب اللي عندك، أو اختار فئة تحت. مش لازم التهجئة تكون مضبوطة.</div>'}
-    ${have.length ? '<button class="link fs13 mt8" id="clearings">امسح الكل</button>' : ''}
-  </section>
-  <section class="card">
-    <h2>فئات</h2>
-    <div class="chips wrap">${cats.map((c) => `<a class="chipx ${!have.length && c.id === cat ? 'on' : ''}" href="#/recipes?category=${c.id}">${esc(c.label)}</a>`).join('')}</div>
-  </section>
-  ${d.unavailable ? `<section class="card"><h2>مش متاح دلوقتي</h2><div class="sub">${esc(d.reason || 'المصدر ماردّش.')}</div></section>` : ''}
-  ${d.stale ? `<div class="sub note3">${esc(stale)} — الباقي مش متاح دلوقتي.</div>` : ''}
-  ${d.items.length ? `<section class="card"><h2>وصفات (${nf.format(d.items.length)})</h2>
-    ${d.items.map((r) => `<div class="row flat" data-open="${esc(r.id)}"><div>
+const recipeRow = (r) => `<div class="row flat" data-open="${esc(r.id)}"><div>
       <div class="t">${esc(r.title)}</div>
       <div class="m">${[r.minutes ? `${nf.format(r.minutes)} دقيقة` : '', r.servings ? `${nf.format(r.servings)} أفراد` : '', r.source].filter(Boolean).map(esc).join(' · ')}</div>
       ${matchLine(r)}
-    </div><b>‹</b></div>`).join('')}
-  </section>` : (d.unavailable ? '' : '<section class="card"><div class="empty">مفيش وصفات بالحاجات دي. جرّب تشيل مكوّن أو تغيّر الفئة.</div></section>')}
-  <div class="sub note3">الوصفات من Cookwala (مصدر مفتوح للقراءة). كل وصفة بتيجي بمصدرها وترخيصها ولينك صفحتها.</div>`);
+    </div><b>‹</b></div>`;
 
-  document.getElementById('ingform').onsubmit = (e) => {
-    e.preventDefault();
-    const v = String(new FormData(e.target).get('ing') || '').trim();
-    if (!v) return;
-    setHave([...new Set([...haveList(), v])]);
-    render();
-  };
-  document.querySelectorAll('[data-drop]').forEach((b) => { b.onclick = () => { setHave(haveList().filter((x) => x !== b.dataset.drop)); render(); }; });
+const dishRow = (x) => `<div class="row flat"><div>
+      <div class="t">${esc(x.name)}</div>
+      <div class="sub">عندك <b>${nf.format(x.have)}</b> من <b>${nf.format(x.total)}</b>${x.missing.length ? ` · ناقص: ${x.missing.slice(0, 4).map(esc).join('، ')}` : ''}</div>
+    </div>${x.missing.length ? '' : '<span class="pill">كله عندك</span>'}</div>`;
+
+const staleLine = (d) => (d && d.stale && d.at
+  ? `<div class="sub note3">الوصفات من ${new Date(d.at).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })} — الباقي مش متاح دلوقتي.</div>` : '');
+
+function wireHave() {
+  const form = document.getElementById('ingform');
+  if (form) {
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const v = String(new FormData(e.target).get('ing') || '').trim();
+      if (!v) return;
+      setHave([...new Set([...haveList(), v])]);
+      dropSug();
+      render();
+    };
+  }
+  document.querySelectorAll('[data-drop]').forEach((b) => {
+    b.onclick = () => { setHave(haveList().filter((x) => x !== b.dataset.drop)); dropSug(); render(); };
+  });
   const cl = document.getElementById('clearings');
-  if (cl) cl.onclick = () => { setHave([]); render(); };
+  if (cl) cl.onclick = () => { setHave([]); dropSug(); render(); };
   document.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => recipeSheet(b.dataset.open, haveList()); });
 }
+
+// ---------- الشاشة الأولى: مكوناتك + الفئات ----------
+
+export async function recipesView() {
+  const have = haveList();
+  const cats = (await api('GET', '/api/recipes/categories')).categories;
+  const d = have.length ? await api('GET', '/api/recipes?ingredients=' + encodeURIComponent(have.join(','))) : null;
+
+  shell('recipes', `
+  <div class="mnav"><b>نطبخ إيه؟</b><span class="sub">${have.length ? 'بمكوناتك' : 'اختار فئة'}</span></div>
+  ${haveCard(have, 'اكتب اللي عندك واضغط Enter. مش لازم التهجئة تكون مضبوطة.')}
+  <section class="card">
+    <h2>فئات</h2>
+    <div class="chips wrap">${cats.map((c) => `<a class="chipx" href="#/recipes/cat/${c.id}">${esc(c.label)}</a>`).join('')}</div>
+    <div class="sub mt8">دوس على الفئة: تكتب فيها اللي عندك، وبعدها «اقترح عليا».</div>
+  </section>
+  ${d && d.unavailable ? `<section class="card"><h2>مش متاح دلوقتي</h2><div class="sub">${esc(d.reason || 'المصدر ماردّش.')}</div></section>` : ''}
+  ${staleLine(d)}
+  ${d && d.items.length ? `<section class="card"><h2>وصفات بمكوناتك (${nf.format(d.items.length)})</h2>
+    ${d.items.map(recipeRow).join('')}
+  </section>` : ''}
+  ${d && !d.items.length && !d.unavailable ? '<section class="card"><div class="empty">مفيش وصفات بالحاجات دي. جرّب تشيل مكوّن.</div></section>' : ''}
+  <div class="sub note3">الوصفات من Cookwala (مصدر مفتوح للقراءة). كل وصفة بتيجي بمصدرها وترخيصها ولينك صفحتها.</div>`);
+
+  wireHave();
+}
+
+// ---------- شاشة الفئة: اللي عنده + «اقترح عليا» ----------
+
+export async function categoryView(id) {
+  const cats = (await api('GET', '/api/recipes/categories')).categories;
+  const cat = cats.find((c) => c.id === id) || cats[0];
+  const have = haveList();
+  const key = have.join('|');
+  const shown = sug.key === key && sug.data ? sug.data : null;
+  const d = shown ? null : await api('GET', '/api/recipes?category=' + encodeURIComponent(cat.id));
+
+  const results = shown
+    ? `<div id="sugbox"></div>${shown.dishes.length ? `<section class="card"><h2>وجبات من مكتبتك (${nf.format(shown.dishes.length)})</h2>
+        ${shown.dishes.map(dishRow).join('')}
+      </section>` : `<section class="card"><h2>وجبات من مكتبتك</h2><div class="empty">مفيش طبق في مكتبتك فيه المكونات دي. ضيف أطباقك من «نطبخ إيه».</div></section>`}
+      ${shown.recipes.unavailable ? `<section class="card"><h2>وصفات</h2><div class="sub">${esc(shown.recipes.reason || 'المصدر ماردّش.')}</div></section>` : ''}
+      ${shown.recipes.items.length ? `<section class="card"><h2>وصفات بمكوناتك (${nf.format(shown.recipes.items.length)})</h2>
+        ${shown.recipes.items.map(recipeRow).join('')}
+      </section>` : (shown.recipes.unavailable ? '' : '<section class="card"><div class="empty">مفيش وصفة بالمكونات دي عند المصدر. جرّب مكوّن تاني.</div></section>')}
+      ${staleLine(shown.recipes)}
+      <div class="sub note3">الاقتراح مبني على: ${shown.ingredients.map(esc).join('، ')}</div>`
+    : `${d.unavailable ? `<section class="card"><h2>مش متاح دلوقتي</h2><div class="sub">${esc(d.reason || 'المصدر ماردّش.')}</div></section>` : ''}
+      ${staleLine(d)}
+      ${d.items.length ? `<section class="card"><h2>وصفات ${esc(cat.label)} (${nf.format(d.items.length)})</h2>
+        ${d.items.map(recipeRow).join('')}
+      </section>` : (d.unavailable ? '' : '<section class="card"><div class="empty">مفيش وصفات في الفئة دي دلوقتي.</div></section>')}`;
+
+  shell('recipes', `
+  <div class="mnav"><a class="link" href="#/recipes">‹ نطبخ إيه</a><b>${esc(cat.label)}</b></div>
+  ${haveCard(have, 'اكتب اللي عندك في البيت واضغط Enter، وبعدها دوس «اقترح عليا».')}
+  <div class="btnbar"><button class="btn" id="suggestbtn" type="button">اقترح عليا</button></div>
+  ${results}`);
+
+  wireHave();
+  document.getElementById('suggestbtn').onclick = () => act(async () => {
+    const hv = haveList();
+    if (!hv.length) { toast('اكتب مكوّن واحد على الأقل'); return; }
+    const data = await api('GET', '/api/recipes/suggest?ingredients=' + encodeURIComponent(hv.join(',')));
+    sug = { key: hv.join('|'), data };
+    await render();
+    const box = document.getElementById('sugbox');
+    // النتايج تبدأ تحت الهيدر بالظبط، مش مستخبية وراه
+    if (box) window.scrollTo({ top: box.getBoundingClientRect().top + window.scrollY - 78, behavior: 'smooth' });
+  });
+}
+
+// ---------- صفحة الوصفة ----------
 
 function recipeSheet(id, have) {
   act(async () => {

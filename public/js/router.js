@@ -11,7 +11,7 @@ import { docsView } from './screens/docs.js';
 import { rotationsView } from './screens/rotations.js';
 import { carView } from './screens/car.js';
 import { mealsView } from './screens/meals.js';
-import { recipesView } from './screens/recipes.js';
+import { categoryView, recipesView } from './screens/recipes.js';
 import { reportsView } from './screens/reports.js';
 import { chatView } from './screens/chat.js';
 import { mediaView } from './screens/media.js';
@@ -60,6 +60,8 @@ export async function render() {
     if (!state.me) { try { state.me = await api('GET', '/api/me'); } catch { state.me = null; } }
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
+    // الفئة ليها شاشة لوحدها: #/recipes/cat/chicken
+    if (name.startsWith('recipes/cat/')) { await categoryView(decodeURIComponent(name.slice(12))); handTokenToShell(); return; }
     await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, news: newsView, server: serverView, control: controlView, users: usersView, bills: billsView, docs: docsView, rotations: rotationsView, car: carView, meals: mealsView, recipes: recipesView, reports: reportsView }[name] || todayView)();
     handTokenToShell();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }

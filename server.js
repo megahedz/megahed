@@ -1079,6 +1079,23 @@ route('GET', '/api/recipes', {}, async ({ query }) => {
   return { ...r, category: cat, mode: 'category' };
 });
 
+// «اقترح عليا»: وجبات من مكتبة البيت + وصفات من المصدر، على المكونات اللي كتبها بالظبط.
+// لازم قبل /api/recipes/:id عشان «suggest» ماتتقراش كأنها id وصفة.
+route('GET', '/api/recipes/suggest', {}, async ({ user, query }) => {
+  const ing = String(query.ingredients || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12);
+  if (!ing.length) return { ingredients: [], dishes: [], recipes: { items: [], unavailable: false, stale: false, at: null } };
+  const want = ing.map((x) => rec.normAr(x)).filter(Boolean);
+  const dishes = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, id', user.household_id);
+  const matches = dishes.map((d) => {
+    const list = (Array.isArray(d.ingredients) ? d.ingredients : []).filter(Boolean);
+    const got = list.filter((x) => want.includes(rec.normAr(x)));
+    return { id: Number(d.id), name: d.name, have: got.length, total: list.length, got, missing: list.filter((x) => !got.includes(x)) };
+  }).filter((d) => d.total && d.have > 0)
+    .sort((a, b) => (b.have / b.total) - (a.have / a.total) || b.have - a.have);
+  const r = await rec.byIngredients(ing);
+  return { ingredients: ing, dishes: matches.slice(0, 8), recipes: r };
+});
+
 route('GET', '/api/recipes/:id', {}, async ({ params }) => {
   const r = await rec.one(decodeURIComponent(params.id));
   return r;

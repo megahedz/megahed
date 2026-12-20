@@ -93,6 +93,22 @@ try {
   needs = (await him('GET', '/api/needs')).body.needs;
   assert.equal(needs.filter((x) => x.title === 'رز').length, 1, 'رز مرة واحدة بس');
   ok('«ضيف الناقص» بيضيف العربي بس، ومن غير تكرار');
+  // 6. «اقترح عليا»: وجبات من مكتبته على مكوناته + وصفات المصدر، والترتيب باللي بيستخدم مكوناته أكتر
+  await him('POST', '/api/dishes', { name: 'مسقعة', ingredients: ['باذنجان', 'طماطم', 'بصل'] });
+  await him('POST', '/api/dishes', { name: 'كشري', ingredients: ['رز', 'عدس'] });
+  const sug = await him('GET', '/api/recipes/suggest?ingredients=' + encodeURIComponent('باذنجان,طماطم'));
+  assert.equal(sug.status, 200, 'المسار مش بيتلخبط مع /api/recipes/:id');
+  assert.deepEqual(sug.body.ingredients, ['باذنجان', 'طماطم']);
+  assert.equal(sug.body.dishes.length, 1, 'الطبق اللي فيه مكوناته بس');
+  assert.equal(sug.body.dishes[0].name, 'مسقعة');
+  assert.equal(sug.body.dishes[0].have, 2);
+  assert.equal(sug.body.dishes[0].total, 3);
+  assert.deepEqual(sug.body.dishes[0].missing, ['بصل']);
+  assert.ok(sug.body.recipes.items.length >= 1, 'وفي وصفات من المصدر على نفس المكونات');
+  const none = await him('GET', '/api/recipes/suggest?ingredients=');
+  assert.deepEqual(none.body.dishes, [], 'من غير مكونات مفيش اقتراح');
+  assert.equal(none.body.recipes.items.length, 0);
+  ok('«اقترح عليا»: وجبات مكتبته + وصفات المصدر على مكوناته');
 } finally {
   srv.kill(); src.close(); await db.drop();
 }
