@@ -440,7 +440,7 @@
  },
  {
   "id": "ec-308",
-  "title": "أرز أحمر بالبصل للسمك (رز أحمر)",
+  "title": "أرز أحمر بالبصل للسمك",
   "minutes": null,
   "servings": null,
   "source": "Egyptian Cooking and Other Middle Eastern Recipes — Samia Abdennour (AUC Press)",
@@ -3016,7 +3016,7 @@
  },
  {
   "id": "osool-902",
-  "title": "البيض المسلوق بالصلصة البيضاء (قرص الشمس)",
+  "title": "البيض المسلوق بالصلصة البيضاء",
   "minutes": null,
   "servings": null,
   "source": "أصول الطهي النظري والعملي — نظيرة نقولا وبهية عثمان",
@@ -4393,7 +4393,7 @@
  },
  {
   "id": "osool-553",
-  "title": "الكرات أبو شوشة (الكرّاث) بالصلصة البيضاء",
+  "title": "الكرات أبو شوشة بالصلصة البيضاء",
   "minutes": null,
   "servings": null,
   "source": "أصول الطهي النظري والعملي — نظيرة نقولا وبهية عثمان",
@@ -4483,7 +4483,7 @@
  },
  {
   "id": "ff:122370",
-  "title": "اللحمة الباردة  بالجزر و البطاطا",
+  "title": "اللحمة الباردة بالجزر و البطاطا",
   "minutes": 120,
   "servings": 4,
   "source": "فتافيت",
@@ -4920,7 +4920,7 @@
  },
  {
   "id": "osool-814",
-  "title": "المكرونة بالطماطم والعصاج (وفي الفرن)",
+  "title": "المكرونة بالطماطم والعصاج",
   "minutes": null,
   "servings": null,
   "source": "أصول الطهي النظري والعملي — نظيرة نقولا وبهية عثمان",
@@ -5127,7 +5127,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122209/طريقة-عمل-ألواح-البراونيز-الصحية-بدون-خبز",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "تمر مدجول منزوع النوى",
    "جوز",
@@ -5462,7 +5462,7 @@
  },
  {
   "id": "ff:122495",
-  "title": "أم علي (بودينغ الخبز المصري بالكرواسون)",
+  "title": "أم علي",
   "minutes": null,
   "servings": 7,
   "source": "فتافيت",
@@ -6021,14 +6021,14 @@
  },
  {
   "id": "ff:122394",
-  "title": "بان كيك الموز-Sweet Banana Pancakes",
+  "title": "بان كيك الموز",
   "minutes": null,
   "servings": null,
   "source": "فتافيت",
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122394/طريقة-عمل-بان-كيك-الموزsweet-banana-pancakes",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "موزة ناضجة مهروسة",
    "ripe banana",
@@ -6151,7 +6151,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122562/طريقة-عمل-بان-كيك-صني-سايد-أب",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "دقيق",
    "بيكنج بودرة",
@@ -6301,7 +6301,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122408/طريقة-عمل-بان-كيك-قوس-قزح-المخبوزة",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "من الدقيق متعدد الاستخدامات",
    "من السكر",
@@ -6667,7 +6667,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122429/طريقة-عمل-براونيز-الماتشا-والشوكولاتة-البيضاء",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "شوكولاتة بيضاء مذابة",
    "زبدة غير مملحة",
@@ -6796,7 +6796,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122276/طريقة-عمل-براونيز-مولتن-لوتس",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "دقيق",
    "شوكولاتة داكنة",
@@ -7561,7 +7561,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122675/طريقة-عمل-بريوش-الظفيرة-بمربى-الكومكوات",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "طحين",
    "سكر",
@@ -7771,7 +7771,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122674/طريقة-عمل-بريوش-بالمكاروناد",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "طحين",
    "خميرة خبز طازجة",
@@ -7921,7 +7921,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122680/طريقة-عمل-",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "خميرة خبز طازجة",
    "ماء",
@@ -10484,7 +10484,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122365/طريقة-عمل-بيتزا-التورتيلا",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "عبوة من خبز التورتيلا",
    "من شرائح البيبروني",
@@ -10607,7 +10607,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122288/طريقة-عمل-بيتزا-السلمون-بالكركم-والملفوف-الأحمر",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "من خبز التورتيلا",
    "فيليه سلمون",
@@ -10775,7 +10775,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122678/طريقة-عمل-",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "ماء",
    "طحين",
@@ -10951,7 +10951,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122243/طريقة-عمل-بيتزا-صغيرة-سهلة",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "عبوة من عجينة الكرواسون",
    "البيبروني",
@@ -11038,7 +11038,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122654/طريقة-عمل-بيتزا-كاري",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "‏الخميرة المختمرة",
    "خميرة الخبز الطازجة",
@@ -11223,7 +11223,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122683/طريقة-عمل-بيتزا-مورقة-مربعة",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "غ دقيق",
    "ملح",
@@ -12431,7 +12431,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122677/طريقة-عمل-تارتليت-الشوكولاتة-والكراميل-بفاكهة-الباشن-فروت",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "زبدة",
    "سكر ناعم منخول",
@@ -12603,7 +12603,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122425/طريقة-عمل-تاكو-اللحم",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "من اللحم بدون عظم",
    "فلفل حار مجفف",
@@ -12744,7 +12744,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122291/طريقة-عمل-تاكو-تيكا-ماسالا",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "ماء",
    "مركز التمر الهندي",
@@ -13001,7 +13001,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122586/طريقة-عمل-تاكوز-الدجاج",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "ستربس دجاج بالجبنة",
    "خبز تورتيلا",
@@ -13498,7 +13498,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122512/طريقة-عمل-تشيز-كيك-بالمعمول",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "بسكويت معمول مطحون",
    "زبدة مذابة",
@@ -13681,7 +13681,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122359/طريقة-عمل-تفاح-دونات",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "تفاح",
    "طحين متعدد الاستخدام",
@@ -14207,7 +14207,7 @@
  },
  {
   "id": "osool-609",
-  "title": "ثريد (فتة) الفول النابت بالخل والثوم",
+  "title": "ثريد الفول النابت بالخل والثوم",
   "minutes": null,
   "servings": null,
   "source": "أصول الطهي النظري والعملي — نظيرة نقولا وبهية عثمان",
@@ -14254,7 +14254,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122248/طريقة-عمل-ثلاثة-أنواع-من-سوشي-التورتيلا-بالموز",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "تورتيلا دقيق بحجم التاكو",
    "موزة ناضجة ولكن متماسكة، مقشرة",
@@ -14370,57 +14370,6 @@
    {
     "name": "رقائق جوز الهند المبشور",
     "amount": "2"
-   }
-  ]
- },
- {
-  "id": "ff:122642",
-  "title": "ثنائي الطبق الرئيسي والتحلية مع البخار  سلمون مطهو على البخار مع صوص الليمون والشبت  كمثرى دافئة بالفانيليا  باستخدام قلاية فيليبس الهوائية بسلتين مع خاصية البخار (NA555)",
-  "minutes": null,
-  "servings": null,
-  "source": "فتافيت",
-  "licence": "",
-  "url": "https://www.fatafeat.com/recipe/122642/طريقة-عمل-ثنائي-الطبق-الرئيسي-والتحلية-مع-البخار-سخار-سلمون-مطهو-على-البخار-مع-صوص-الليمون",
-  "video": false,
-  "tier": 0,
-  "ingredients": [
-   "فيليه سلمون",
-   "زيت زيتون",
-   "عصير نصف ليمونة",
-   "ملح وفلفل أبيض"
-  ],
-  "amounts": [
-   {
-    "name": "فيليه سلمون",
-    "amount": "2"
-   },
-   {
-    "name": "زيت زيتون",
-    "amount": "1"
-   },
-   {
-    "name": "عصير نصف ليمونة",
-    "amount": "-"
-   },
-   {
-    "name": "ملح وفلفل أبيض",
-    "amount": "-"
-   },
-   {
-    "name": "فيليه سلمون",
-    "amount": "2"
-   },
-   {
-    "name": "زيت زيتون",
-    "amount": "1"
-   },
-   {
-    "name": "عصير نصف ليمونة",
-    "amount": "-"
-   },
-   {
-    "name": "ملح وفلفل أبيض",
-    "amount": "-"
    }
   ]
  },
@@ -15200,7 +15149,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122300/طريقة-عمل-جمبري-في-أدوبو-مع-تشيتشارون-الطحالب-وغواساكاكا",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "فلفل جواجيلو مجفف، مقطع بالطول ومنزوع البذور",
    "ثوم، مقشر",
@@ -15654,7 +15603,7 @@
  },
  {
   "id": "fah-617",
-  "title": "حلو باللبن (فطير باللبن والسكر)",
+  "title": "حلو باللبن",
   "minutes": null,
   "servings": null,
   "source": "قناة فاطمة أبو حاتي — يوتيوب",
@@ -16110,7 +16059,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122668/طريقة-عمل-",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "طحين",
    "حليب سائل أو ماء أو مزيج منهما",
@@ -16269,7 +16218,7 @@
  },
  {
   "id": "ff:122305",
-  "title": "خبز البطاطا الحلوة مع الزبادي، كفتة بصلصة الطماطم، وحمص",
+  "title": "خبز البطاطا الحلوة مع الزبادي",
   "minutes": 150,
   "servings": 4,
   "source": "فتافيت",
@@ -18298,7 +18247,7 @@
  },
  {
   "id": "ff:122454",
-  "title": "خبز محمص (للفتوش، الشوربة)",
+  "title": "خبز محمص",
   "minutes": 30,
   "servings": 4,
   "source": "فتافيت",
@@ -19802,7 +19751,7 @@
  },
  {
   "id": "ff:122397",
-  "title": "دجاج مقلي مقرمش-Crispy Fried Chicken",
+  "title": "دجاج مقلي مقرمش",
   "minutes": null,
   "servings": null,
   "source": "فتافيت",
@@ -21399,7 +21348,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122578/طريقة-عمل-ريزوتو-صدور-الدجاج-الطري",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "أرز ريزوتو",
    "صدور دجاج مقطعة مكعبات",
@@ -21513,7 +21462,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122602/طريقة-عمل-زبادي-مثلجة-بفيمتو-روز",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "فيمتو روز",
    "زبادي يوناني أو زبادي عادي",
@@ -21564,7 +21513,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122314/طريقة-عمل-سادل-لحم-الضأن-رولات-الكيمتشي-وصلصة-الشوكولاتة",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "سادل لحم الضأن",
    "لحم ضأن مفروم",
@@ -23427,7 +23376,7 @@
  },
  {
   "id": "ff:122398",
-  "title": "ستير فراي اللحم-Beef Stir-Fry",
+  "title": "ستير فراي اللحم",
   "minutes": null,
   "servings": null,
   "source": "فتافيت",
@@ -26096,7 +26045,7 @@
  },
  {
   "id": "ff:122312",
-  "title": "سلطة الطماطم المشوية مع طماطم الكونفي، رقائق الطماطم، صلصة طماطم بالريحان، وتتبيلة الجبنة الفيتا",
+  "title": "سلطة الطماطم المشوية مع طماطم الكونفي",
   "minutes": 195,
   "servings": 4,
   "source": "فتافيت",
@@ -27243,7 +27192,7 @@
  },
  {
   "id": "ff:122287",
-  "title": "سلطة خضراء سوبـر مع صلصة فيردي، أفوكادو مشوي، كبّار، و جبنة حلومي مشوية",
+  "title": "سلطة خضراء سوبر مع صلصة فيردي",
   "minutes": 30,
   "servings": 4,
   "source": "فتافيت",
@@ -30203,7 +30152,7 @@
  },
  {
   "id": "soup-01",
-  "title": "شوربة الخضار (الصحية / باللبن والشبت)",
+  "title": "شوربة الخضار",
   "minutes": null,
   "servings": null,
   "source": "Dr. Fatma Alkawokgy family archive, fifi.cooking",
@@ -31007,7 +30956,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122472/طريقة-عمل-شوربة-العدس-بالكاري",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "اندومي بنكهة دجاج بلدي",
    "عدس مطهو",
@@ -32084,7 +32033,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122419/طريقة-عمل-شوربة-فطر-بالروبيان-والكاري",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "زيت طهي",
    "زنجبيل مقطع إلى شرائح رفيعة",
@@ -32681,7 +32630,7 @@
  },
  {
   "id": "ff:122566",
-  "title": "شيش طاووق السمك (بقلّاية الهواء)",
+  "title": "شيش طاووق السمك",
   "minutes": null,
   "servings": null,
   "source": "فتافيت",
@@ -34042,56 +33991,6 @@
    {
     "name": "فلفل ألوان",
     "amount": "1 حبة"
-   }
-  ]
- },
- {
-  "id": "ec-185",
-  "title": "طاجن حوصلات بالخضار (طاجن عوانص)",
-  "minutes": null,
-  "servings": null,
-  "source": "Egyptian Cooking and Other Middle Eastern Recipes — Samia Abdennour (AUC Press)",
-  "licence": "",
-  "url": "https://books.google.com/books?vid=ISBN9781617972669&pg=PA84",
-  "video": false,
-  "tier": 0,
-  "ingredients": [
-   "مرقة",
-   "جزر",
-   "بطاطس",
-   "بسلة",
-   "بهارات",
-   "نشا",
-   "فلفل ألوان"
-  ],
-  "amounts": [
-   {
-    "name": "مرقة",
-    "amount": "1 كجم"
-   },
-   {
-    "name": "جزر",
-    "amount": "2.5 حبة"
-   },
-   {
-    "name": "بطاطس",
-    "amount": "2 حبة"
-   },
-   {
-    "name": "بسلة",
-    "amount": "0.5 كوب"
-   },
-   {
-    "name": "بهارات",
-    "amount": "0.5 معلقة صغيرة"
-   },
-   {
-    "name": "نشا",
-    "amount": "1 معلقة كبيرة"
-   },
-   {
-    "name": "فلفل ألوان",
-    "amount": ""
    }
   ]
  },
@@ -35587,7 +35486,7 @@
  },
  {
   "id": "ff:122661",
-  "title": "غريبة إسبانية (بولفورونيس)",
+  "title": "غريبة إسبانية",
   "minutes": null,
   "servings": null,
   "source": "فتافيت",
@@ -37670,7 +37569,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122212/طريقة-عمل-فطائر-التاكو",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "بيضة كبيرة",
    "زيت زيتون",
@@ -38790,7 +38689,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122546/طريقة-عمل-",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "كرواسون سادة",
    "بيض",
@@ -41170,7 +41069,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122302/طريقة-عمل-كاري-لحم-الضأن-ماسامان",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "فلفل أحمر طويل مجفف، منزوع البذور، منقوع ومصفى",
    "طعام جالانجال مفروم",
@@ -41763,7 +41662,7 @@
  },
  {
   "id": "ff:122396",
-  "title": "كبة مقلية-Fried Kibbeh",
+  "title": "كبة مقلية",
   "minutes": null,
   "servings": null,
   "source": "فتافيت",
@@ -42621,7 +42520,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122559/طريقة-عمل-",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "باف باستري",
    "من لحم الديك الرومي",
@@ -42699,7 +42598,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122538/طريقة-عمل-كرواسون-بحشوة-الجبنة-الكاممبير-وصوص-التوت",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "كرواسون جاهز أو طازج",
    "جبنة كاممبير",
@@ -43320,7 +43219,7 @@
  },
  {
   "id": "add-021",
-  "title": "كشري العدس الأصفر (الكشري الإسكندراني)",
+  "title": "كشري العدس الأصفر",
   "minutes": null,
   "servings": null,
   "source": "Chef Teta",
@@ -43397,7 +43296,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122216/طريقة-عمل-كعك-البيتزا",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "عجينة بيتزا جاهزة",
    "رذاذ طهي",
@@ -43609,7 +43508,7 @@
  },
  {
   "id": "ff:122358",
-  "title": "كعكة البرتقال المر بـ 4 مكونات",
+  "title": "كعكة البرتقال المر ب 4 مكونات",
   "minutes": 40,
   "servings": 9,
   "source": "فتافيت",
@@ -46074,7 +45973,7 @@
  },
  {
   "id": "ff:122395",
-  "title": "كيكة الأناناس المقلوبة-Pineapple Upside-Down Cake",
+  "title": "كيكة الأناناس المقلوبة",
   "minutes": null,
   "servings": null,
   "source": "فتافيت",
@@ -48882,7 +48781,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122217/طريقة-عمل-لفائف-السوشي-محلية-الصنع",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "أرز السوشي",
    "ماء",
@@ -49337,14 +49236,14 @@
  },
  {
   "id": "ff:122211",
-  "title": "لفائف لازانيا بالبيبروني (على طريقة البيتزا)",
+  "title": "لفائف لازانيا بالبيبروني",
   "minutes": 50,
   "servings": 5,
   "source": "فتافيت",
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122211/طريقة-عمل-لفائف-لازانيا-بالبيبروني-على-طريقة-البيتزا",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "لازانيا",
    "جبن ريكوتا",
@@ -53324,7 +53223,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122457/طريقة-عمل-معكرونة-اللازانيا",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "معلقة كبيرة زيت زيتون",
    "لحم مفروم",
@@ -55397,14 +55296,14 @@
  },
  {
   "id": "ff:122601",
-  "title": "مهلبية حليب بالتمر وفيمتو روز (أكواب ليالي بطابع رمضاني)",
+  "title": "مهلبية حليب بالتمر وفيمتو روز",
   "minutes": 15,
   "servings": 4,
   "source": "فتافيت",
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122601/طريقة-عمل-مهلبية-حليب-بالتمر-وفيمتو-روز-أكواب-ليالي-بطابع-رمضاني",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "حليب كامل الدسم",
    "نشا",
@@ -56071,7 +55970,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122410/طريقة-عمل-ميني-بيتزا",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "من الدقيق متعدد الاستخدامات",
    "من بيكربونات الصوديوم",
@@ -56176,7 +56075,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122461/طريقة-عمل-ميني-بيتزا-و-المعجنات",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "دقيق متعدد الأغراض",
    "ماء دافئ",
@@ -57568,7 +57467,7 @@
  },
  {
   "id": "ff:122490",
-  "title": "وصفة المندي بالمرخ (باستخدام أفخاذ دجاج 900 غرام)",
+  "title": "وصفة المندي بالمرخ",
   "minutes": null,
   "servings": null,
   "source": "فتافيت",
@@ -57910,7 +57809,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122484/طريقة-عمل-وصفة-رز-برياني-بدجاج-الكاري",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "دجاجة كاملة من ماركة \"اليوم\" متبلة جاهزة",
    "خلطة برياني",
@@ -58568,7 +58467,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122478/طريقة-عمل-وعاء-الدجاج-بالكاري-مع-أرز-جوز-الهند",
   "video": false,
-  "tier": 0,
+  "tier": 2,
   "ingredients": [
    "دجاج اليوم المتبل بالكاري",
    "أرز بسمتي مغسول",
@@ -59293,7 +59192,7 @@
   "licence": "",
   "url": "https://www.fatafeat.com/recipe/122671/طريقة-عمل-",
   "video": false,
-  "tier": 1,
+  "tier": 2,
   "ingredients": [
    "طحين",
    "حليب سائل",
@@ -59912,7 +59811,7 @@
  },
  {
   "id": "ec-376",
-  "title": "شوربة خليجية بلحم الضأن والحمص والشعرية (تشوربة)",
+  "title": "شوربة خليجية بلحم الضأن والحمص والشعرية",
   "minutes": null,
   "servings": null,
   "source": "Egyptian Cooking and Other Middle Eastern Recipes — Samia Abdennour (AUC Press)",
@@ -60278,7 +60177,7 @@
  },
  {
   "id": "ec-248",
-  "title": "فتة كفتة لبنانية باللبن والثوم (فتة كفتة مدقوقة)",
+  "title": "فتة كفتة لبنانية باللبن والثوم",
   "minutes": null,
   "servings": null,
   "source": "Egyptian Cooking and Other Middle Eastern Recipes — Samia Abdennour (AUC Press)",
@@ -60339,7 +60238,7 @@
   "licence": "",
   "url": "https://books.google.com/books?vid=ISBN9781617972669&pg=PA62",
   "video": false,
-  "tier": 1,
+  "tier": 2,
   "ingredients": [
    "كسكسي",
    "سمك",
@@ -60418,7 +60317,7 @@
   "licence": "",
   "url": "https://books.google.com/books?vid=ISBN9781617972669&pg=PA64",
   "video": false,
-  "tier": 1,
+  "tier": 2,
   "ingredients": [
    "كسكسي",
    "لحم ضاني",

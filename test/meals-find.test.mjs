@@ -14,7 +14,7 @@ try {
   await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'Home-megahed1' });
   const lib = (await him('GET', '/api/meals')).body.library;
   assert.ok(lib.length > 100, `المكتبة فيها أطباق (${lib.length})`);
-  ok('المكتبة مش فاضية (٥٤٨)');
+  ok('المكتبة مش فاضية (٥٤٦ بعد التنضيف)');
 
   // 1. البحث بيقسّم على واو العطف
   const r = (await him('GET', '/api/meals/find?q=' + encodeURIComponent('فراخ وبطاطس'))).body;
