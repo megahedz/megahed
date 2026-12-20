@@ -19,6 +19,10 @@ for (const [label, data] of seed) {
   await pgc.query(`UPDATE bill_accounts SET ref='0000', data=$2::jsonb, fetched_at=now() - interval '3 hours', checked_at=now() WHERE label=$1`, [label, JSON.stringify(data)]);
 }
 
+// نسدّد واحدة منهم عشان الصورة تبان فيها الحالة (كهرباء المخزن)
+const accts = (await him('GET', '/api/bills/accounts')).body.accounts;
+const wh = accts.find((a) => a.label === 'كهرباء المخزن');
+if (wh) await him('POST', `/api/bills/accounts/${wh.id}/settle`, {});
 const cookie = him.cookie().split(';')[0];
 const [name, value] = [cookie.slice(0, cookie.indexOf('=')), cookie.slice(cookie.indexOf('=') + 1)];
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });

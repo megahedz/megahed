@@ -2024,12 +2024,27 @@ async function billAccountsFor(user) {
   return all('SELECT * FROM bill_accounts WHERE household_id=$1 ORDER BY id', user.household_id);
 }
 
-const accountOut = (a) => ({
-  id: a.id, provider: a.provider, label: a.label, note: a.note || '',
-  has_ref: !!a.ref,
-  state: !a.ref ? (a.note ? 'blocked' : 'need_ref') : (a.error ? 'error' : a.data ? 'ok' : 'ready'),
-  data: a.data || null, fetched_at: a.fetched_at || null, error: a.error || '',
-});
+// المبلغ اللي بيتسدد في الدورة دي: الكهرباء والغاز «المطلوب»، والمياه «قيمة الإيصال»
+// (لأن المستحق فيها بيساوي صفر لما يبقى فيه رصيد داين، وده مش معناه إن مفيش فاتورة).
+const amountOf = (provider, d) => {
+  if (!d) return null;
+  if (provider === 'water') return d.receipt ?? null;
+  return d.due ?? d.total ?? null;
+};
+
+const accountOut = (a) => {
+  const data = a.data || null;
+  const amount = amountOf(a.provider, data);
+  const settled = !!a.settled_at;
+  return {
+    id: a.id, provider: a.provider, label: a.label, note: a.note || '',
+    has_ref: !!a.ref, amount, data,
+    state: !a.ref ? (a.note ? 'blocked' : 'need_ref') : (a.error ? 'error' : data ? 'ok' : 'ready'),
+    settled_at: a.settled_at || null, mismatch: !!a.mismatch,
+    settled: settled && !a.mismatch && amount != null && Number(a.settled_amount) === Number(amount),
+    fetched_at: a.fetched_at || null, error: a.error || '',
+  };
+};
 
 async function refreshAccount(user, a) {
   if (!a.ref) return accountOut(a);
@@ -2041,8 +2056,38 @@ async function refreshAccount(user, a) {
   }
   const row = await one(`UPDATE bill_accounts SET data=$2::jsonb, error=$3, fetched_at=CASE WHEN $2::jsonb IS NULL THEN fetched_at ELSE now() END,
       checked_at=now() WHERE id=$1 RETURNING *`, a.id, data ? JSON.stringify(data) : null, error);
-  return accountOut(row);
+  return accountOut(await settleCheck(row));
 }
+
+// بعد كل استعلام: فاتورة جديدة تفتح الحساب تاني، والباقي اللي اتسدد وبوابة لسه بتقول فيه
+// مبلغ بيتعلّم «مختلف» — البرنامج مايكدبش عليه ويخليه يبص بنفسه.
+async function settleCheck(a) {
+  if (!a.settled_at || !a.data) return a;
+  const amount = amountOf(a.provider, a.data);
+  const month = a.data.month || '';
+  const newBill = (month && a.settled_month && month !== a.settled_month)
+    || (amount != null && Number(a.settled_amount) !== Number(amount));
+  if (newBill) {
+    await q('UPDATE bill_accounts SET settled_at=NULL, settled_amount=NULL, settled_month=NULL, mismatch=false WHERE id=$1', a.id);
+    return one('SELECT * FROM bill_accounts WHERE id=$1', a.id);
+  }
+  const mismatch = amount != null && Number(amount) > 0;
+  if (mismatch !== !!a.mismatch) await q('UPDATE bill_accounts SET mismatch=$2 WHERE id=$1', a.id, mismatch);
+  return one('SELECT * FROM bill_accounts WHERE id=$1', a.id);
+}
+
+route('POST', '/api/bills/accounts/:id/settle', {}, async ({ user, params, body }) => {
+  const a = await one('SELECT * FROM bill_accounts WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!a) throw bad('الحساب مش موجود');
+  if (body.undo) {
+    await q('UPDATE bill_accounts SET settled_at=NULL, settled_amount=NULL, settled_month=NULL, mismatch=false WHERE id=$1', a.id);
+    return { account: accountOut(await one('SELECT * FROM bill_accounts WHERE id=$1', a.id)) };
+  }
+  const amount = amountOf(a.provider, a.data);
+  const row = await one(`UPDATE bill_accounts SET settled_at=now(), settled_amount=$2, settled_month=$3, mismatch=false
+      WHERE id=$1 RETURNING *`, a.id, amount == null ? null : Number(amount), (a.data && a.data.month) || '');
+  return { account: accountOut(row) };
+});
 
 route('GET', '/api/bills/accounts', {}, async ({ user }) => ({ accounts: (await billAccountsFor(user)).map(accountOut) }));
 

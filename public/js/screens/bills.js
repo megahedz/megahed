@@ -69,6 +69,11 @@ export async function billsView() {
   const all = document.getElementById('refreshall');
   if (all) all.onclick = () => act(async () => { await api('POST', '/api/bills/accounts/refresh'); toast('حدّثت اللي عرفت أوصله'); render(); });
   document.querySelectorAll('[data-acct]').forEach((el) => { el.onclick = () => { const a = accounts.find((x) => String(x.id) === el.dataset.acct); accountSheet(a); }; });
+  document.querySelectorAll('[data-settle]').forEach((btn) => { btn.onclick = (e) => { e.stopPropagation(); act(async () => {
+    await api('POST', `/api/bills/accounts/${btn.dataset.settle}/settle`, {});
+    toast('اتعلمت مسددة');
+    render();
+  }); }; });
   document.querySelectorAll('[data-pay]').forEach((btn) => { btn.onclick = () => { const b = d.bills.find((x) => String(x.id) === btn.dataset.pay); paySheet(b); }; });
   document.querySelectorAll('[data-unpay]').forEach((btn) => { btn.onclick = () => act(async () => {
     const b = d.bills.find((x) => String(x.id) === btn.dataset.unpay);
@@ -166,6 +171,7 @@ function acctBody(a) {
 }
 
 const CHIPA = { ok: '', ready: '', need_ref: 'warn', blocked: 'warn', error: 'bad' };
+const chipOf = (a) => (a.mismatch ? ['warn', 'البوابة بتقول فيه مبلغ'] : a.settled ? ['ok', 'سددت'] : [CHIPA[a.state] || '', STATETXT[a.state] || '']);
 const STATETXT = { ok: 'من البوابة', ready: 'لسه', need_ref: 'محتاج رقم', blocked: 'محتاج خطوة منك', error: 'مارجعش' };
 
 function accountsCard(accounts) {
@@ -173,10 +179,17 @@ function accountsCard(accounts) {
   const fresh = accounts.filter((a) => a.fetched_at).sort((x, y) => String(y.fetched_at).localeCompare(String(x.fetched_at)))[0];
   return `<section class="card"><h2>الفواتير أونلاين
       <button class="link fs13" id="refreshall">حدّث الكل</button></h2>
-    <div class="accts">${accounts.map((a) => `<div class="acct" data-acct="${a.id}">
-      <div class="ahead"><div class="t">${esc(a.label)}</div><div class="chip ${CHIPA[a.state] || ''}">${STATETXT[a.state] || ''}</div></div>
+    <div class="accts">${accounts.map((a) => {
+      const [cls, txt] = chipOf(a);
+      const owed = a.amount != null && !a.settled;
+      return `<div class="acct${a.settled ? ' done' : ''}" data-acct="${a.id}">
+      <div class="ahead"><div class="t">${esc(a.label)}</div><div class="chip ${cls}">${txt}</div></div>
       ${acctBody(a)}
-    </div>`).join('')}</div>
+      ${a.mismatch ? '<div class="amis">قلت سددت، بس البوابة لسه بتقول فيه مبلغ — بص عليه</div>' : ''}
+      ${owed ? `<button class="btn alt sm asettle" data-settle="${a.id}">سددت</button>` : ''}
+    </div>`; }).join('')}</div>
+    ${(() => { const owed = accounts.filter((a) => a.amount != null && !a.settled).reduce((t, a) => t + Number(a.amount), 0);
+      return owed > 0 ? `<div class="sub owedline">المطلوب سداده: <b>${egp(owed / 100)}</b></div>` : ''; })()}
     <div class="sub note2">${fresh ? `آخر استعلام من بوابة حقيقية: ${esc(new Date(fresh.fetched_at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'لسه مفيش استعلام'}</div>
   </section>`;
 }
@@ -190,12 +203,18 @@ function accountSheet(a) {
     <div class="sub">${esc(a.state === 'ok' ? (d.name || '') : (a.note || a.error || ''))}</div>
     ${rows.filter(([, v]) => v).map(([k, v]) => `<div class="row flat"><div><div class="t">${esc(k)}</div></div><div class="m">${esc(v)}</div></div>`).join('')}
     <div class="sub note2">${a.fetched_at ? `آخر استعلام: ${esc(new Date(a.fetched_at).toLocaleString('ar-EG'))}` : 'لسه ماستعلمتش'}</div>
-    <button class="btn" id="arefresh">${a.has_ref ? 'استعلم دلوقتي' : 'حط رقم الحساب'}</button>
+    ${a.amount != null && !a.settled ? '<button class="btn" id="asettle">سددت</button>' : ''}
+    ${a.settled || a.mismatch ? '<button class="btn alt" id="aundo">رجّع «مسددة»</button>' : ''}
+    <button class="btn${a.amount != null && !a.settled ? ' alt' : ''}" id="arefresh">${a.has_ref ? 'استعلم دلوقتي' : 'حط رقم الحساب'}</button>
     ${a.has_ref ? '<button class="btn alt" id="achange">غيّر الرقم</button>' : ''}
     <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#arefresh').onclick = () => { if (a.has_ref) { act(async () => { closeSheet(); const r = await api('POST', `/api/bills/accounts/${a.id}/refresh`); toast(r.account.state === 'ok' ? 'وصلت الفاتورة' : (r.account.error || 'البوابة مارجعتش حاجة')); render(); }); } else refSheet(a); };
   if (a.has_ref) s.querySelector('#achange').onclick = () => refSheet(a);
+  const st = s.querySelector('#asettle');
+  if (st) st.onclick = () => act(async () => { closeSheet(); await api('POST', `/api/bills/accounts/${a.id}/settle`, {}); toast('اتعلمت مسددة'); render(); });
+  const un = s.querySelector('#aundo');
+  if (un) un.onclick = () => act(async () => { closeSheet(); await api('POST', `/api/bills/accounts/${a.id}/settle`, { undo: true }); toast('رجعت مفتوحة'); render(); });
 }
 
 function refSheet(a) {
