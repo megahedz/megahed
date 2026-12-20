@@ -1,6 +1,7 @@
 // زرار «ممكن تعمليلي كوباية»: رسالة في شات البيت بنصه هو، إشعار لصاحب البيت التاني،
 // طلب واحد كل ١٠ دقايق، وأول كوباية بعد الطلب بتتعلم إنها جات من طلب (ومفيش عدّاد).
 import assert from 'node:assert/strict';
+import pg from 'pg';
 import { scratchDb, startServer, client } from './lib.mjs';
 
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
@@ -46,6 +47,43 @@ try {
   const plain = await him('POST', '/api/coffee/drink', { drink: 'espresso', set: 1 });
   assert.deepEqual(plain.body.request_cups.espresso, [], 'إسبريسو من غير طلب مابيتعلمش');
   ok('كوباية من غير طلب مابتتحسبش على حد');
+
+  // 6. سلسلة التنبيهات: بعد ٣ دقايق، وكل ٣، لحد ٥، وبتقف على ردها أو على الكوباية
+  const c = new pg.Client({ connectionString: db.url, ssl: false });
+  await c.connect();
+  const dueCoffee = async () => (await him('GET', '/api/reminders/due')).body.items.filter((i) => i.key.startsWith('coffee:'));
+  // لسه مفيش ٣ دقايق
+  assert.deepEqual(await dueCoffee(), [], 'قبل ٣ دقايق مفيش تنبيه');
+  const teaReq = (await c.query("SELECT id FROM coffee_requests WHERE drink='tea' ORDER BY id DESC LIMIT 1")).rows[0].id;
+  await c.query("UPDATE coffee_requests SET at = now() - interval '7 minutes' WHERE drink='tea'");
+  const step2 = await dueCoffee();
+  assert.equal(step2.length, 1, 'بعد ٧ دقايق تنبيه واحد');
+  assert.equal(step2[0].key, `coffee:${teaReq}:2`, 'والتنبيه التاني في السلسلة (٦ دقايق)');
+  assert.match(step2[0].title, /شاي/, 'وبيقول شاي مش قهوة');
+  // بعد ١٦ دقيقة: التنبيه الخامس، وبعد كده خلاص
+  await c.query("UPDATE coffee_requests SET at = now() - interval '16 minutes' WHERE drink='tea'");
+  const fifth = await dueCoffee();
+  assert.equal(fifth.length, 1); assert.equal(fifth[0].key, `coffee:${teaReq}:5`, 'الخامس');
+  await c.query("UPDATE coffee_requests SET at = now() - interval '19 minutes' WHERE drink='tea'");
+  assert.deepEqual(await dueCoffee(), [], 'مفيش سادس: السلسلة بتقف عند ٥');
+  ok('التنبيهات كل ٣ دقايق، ٥ مرات كتير، وكل مشروب سلسلته');
+
+  // ردها بيوقف السلسلة
+  await c.query("UPDATE coffee_requests SET at = now() - interval '4 minutes' WHERE drink='tea'");
+  assert.equal((await dueCoffee()).length, 1, 'رجع التنبيه الأول');
+  await her('POST', '/api/messages', { body: 'حاضر، ثانية' });
+  assert.deepEqual(await dueCoffee(), [], 'بسنت ردت: السلسلة وقفت');
+  ok('ردها في الشات بيوقف التنبيهات');
+
+  // الكوباية بتوقفها كمان
+  const fresh = (await c.query(`INSERT INTO coffee_requests (household_id,user_id,drink,at)
+      SELECT household_id, id, 'coffee', now() - interval '4 minutes' FROM users WHERE email='him@example.com' RETURNING id`)).rows[0];
+  assert.equal((await dueCoffee()).length, 1, 'قهوة مستنية: تنبيه');
+  await him('POST', '/api/coffee/drink', { drink: 'coffee', set: 4 });
+  assert.deepEqual(await dueCoffee(), [], 'الكوباية اتعلّمت: التنبيهات وقفت');
+  assert.ok(fresh, 'والسلسلة كانت شغالة قبلها');
+  ok('تعليم الكوباية بيوقف التنبيهات');
+  await c.end();
 } finally {
   srv.kill(); await db.drop();
 }

@@ -14,7 +14,7 @@ import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js'
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload, carPayload, mealPayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload, carPayload, mealPayload, coffeePayload } from './lib/notify.js';
 import * as monitor from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
 import * as docs from './lib/docs.js';
@@ -768,7 +768,8 @@ route('POST', '/api/coffee/request', {}, async ({ user, body }) => {
     if (left > 0) throw new HttpError(429, `الطلب ده اتبعت خلاص قبل شوية — استنى ${Math.max(1, Math.ceil(left / 60e3))} دقيقة`);
   }
   const r = await one('INSERT INTO coffee_requests (household_id,user_id,drink) VALUES ($1,$2,$3) RETURNING id', user.household_id, user.id, drink);
-  await one('INSERT INTO messages (household_id,user_id,body) VALUES ($1,$2,$3) RETURNING id', user.household_id, user.id, words);
+  const msg = await one('INSERT INTO messages (household_id,user_id,body) VALUES ($1,$2,$3) RETURNING id', user.household_id, user.id, words);
+  await q('UPDATE coffee_requests SET message_id=$1 WHERE id=$2', msg.id, r.id);
   const others = await all('SELECT id FROM users WHERE household_id=$1 AND id<>$2', user.household_id, user.id);
   let devices = 0;
   for (const o of others) devices += await pushTo(o.id, messagePayload(user.name, words));
@@ -3420,6 +3421,22 @@ async function dueFor(user, ctx = {}) {
     WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3 ORDER BY m.id LIMIT 5`, user.household_id, user.id, seen);
   for (const m of unread) {
     items.push({ key: 'msg:' + m.id, day, ...messagePayload(m.who, m.body), url: '/#/chat?m=' + m.id });
+  }
+
+  // سلسلة تنبيهات القهوة: بعد الطلب بـ٣ دقايق، وكل ٣ دقايق، لحد ٥ تنبيهات.
+  // بتقف لو بسنت ردت في الشات بعد الطلب، أو لو أول كوباية اتعلّمت (made_at) — يعني عملتها.
+  // كل طلب سلسلته لوحده: طلب الشاي مش بيورث تنبيهات القهوة.
+  for (const ask of await all(`SELECT id, drink, at, message_id FROM coffee_requests
+      WHERE user_id=$1 AND made_at IS NULL AND at > now() - interval '3 hours' ORDER BY at`, user.id)) {
+    const mins = Math.floor((Date.now() - new Date(ask.at).getTime()) / 60000);
+    const step = Math.floor(mins / 3);
+    if (step < 1 || step > 5) continue;
+    if (ask.message_id) {
+      const replied = await one('SELECT 1 x FROM messages WHERE household_id=$1 AND user_id<>$2 AND id>$3 LIMIT 1',
+        user.household_id, user.id, ask.message_id);
+      if (replied) continue;
+    }
+    items.push({ key: `coffee:${ask.id}:${step}`, day, ...coffeePayload(ask.drink, mins) });
   }
 
   // الفواتير: الساعة ٩ بتوقيت القاهرة، قبل المعاد ويومه وصباح اللي بعده لو لسه مادفعتهاش
