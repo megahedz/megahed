@@ -65,6 +65,8 @@ export async function reportsView() {
       <div><b>${egp(c.fuel_cost)}</b>تكلفة البنزين</div></div>
     <div class="row flat"><div><div class="t">العداد</div><div class="m">${c.start_km == null ? 'مفيش قراية أول الفترة' : `من ${nf.format(c.start_km)} لـ ${nf.format(c.end_km)} كم`}</div></div>
       <b>${c.readings.length ? `${nf.format(c.readings.length)} قراية` : '—'}</b></div>
+    <div class="row flat"><div><div class="t">الكيلومترات من</div><div class="m">${c.km_source === 'both' ? 'العداد والمتتبع الاتنين بيغطوا الفترة دي — بنحسب من العداد وبس، مش بنجمع' : c.km_source === 'gps' ? 'تقرير المتتبع (مفيش قرايات عداد في الفترة)' : c.km_source === 'odometer' ? 'قرايات العداد' : 'مفيش بيانات في الفترة'}</div></div>
+      <b>${c.gps_km ? `${nf.format(c.gps_km)} كم متتبع` : '—'}</b></div>
     <div class="row flat"><div><div class="t">الاستهلاك</div><div class="m">كم لكل لتر</div></div><b>${c.km_per_litre == null ? 'مش معروف' : nf.format(c.km_per_litre)}</b></div>
     <div class="row flat"><div><div class="t">تكلفة الكيلو</div><div class="m">بنزين + صيانة على الكيلومترات</div></div><b>${c.cost_per_km == null ? 'مش معروف' : egp(c.cost_per_km)}</b></div>
     ${c.services.length ? c.services.map((x) => `<div class="row flat"><div><div class="t">${esc(x.title)}</div><div class="m">${esc(x.day)}${x.km == null ? '' : ' · ' + nf.format(x.km) + ' كم'}</div></div><b>${egp(x.cost)}</b></div>`).join('') : '<div class="empty">مفيش صيانة اتسجلت في الفترة دي</div>'}

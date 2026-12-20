@@ -37,7 +37,7 @@ export function carCard(v) {
   return `<section class="card ccard">
     <div class="chead"><h2>${esc(v.name)}</h2><button class="link fs13" data-editv="${v.id}">تعديل</button></div>
     <div class="sub">${v.plate ? esc(v.plate) + ' · ' : ''}العداد <b>${num2(v.km)}</b> كم${v.km_per_day ? ` · بمعدل ${nf.format(v.km_per_day)} كم/يوم` : ''}</div>
-    <div class="cbtns"><button class="btn alt sm" data-km="${v.id}">حدّث العداد</button><button class="btn alt sm" data-fuel="${v.id}">سجّل تعبئة</button></div>
+    <div class="cbtns"><button class="btn alt sm" data-km="${v.id}">حدّث العداد</button><button class="btn alt sm" data-fuel="${v.id}">سجّل تعبئة</button><button class="btn alt sm" data-gps="${v.id}">استورد تقرير المتتبع</button></div>
     <div class="citems">
       ${v.items.length ? v.items.map((it) => `<div class="citem ${it.overdue ? 'bad' : it.soon ? 'warn' : ''}">
         <div class="cihead"><span class="cit">${esc(it.title)}</span>
@@ -68,6 +68,8 @@ export async function carView() {
     if (el) el.onclick = () => kmSheet(v);
     const fu = document.querySelector(`[data-fuel="${v.id}"]`);
     if (fu) fu.onclick = () => fuelSheet(v);
+    const gp = document.querySelector(`[data-gps="${v.id}"]`);
+    if (gp) gp.onclick = () => gpsSheet(v);
     const ev = document.querySelector(`[data-editv="${v.id}"]`);
     if (ev) ev.onclick = () => carForm(v);
     const ai = document.querySelector(`[data-additem="${v.id}"]`);
@@ -76,6 +78,30 @@ export async function carView() {
   document.querySelectorAll('[data-done]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', `/api/car/items/${b.dataset.done}/done`, {}); toast('اتسجلت، والحاجة الجاية بدأت من هنا'); render(); }); });
   document.querySelectorAll('[data-edi]').forEach((b) => { b.onclick = () => { const v = d.vehicles.find((x) => x.items.some((i) => String(i.id) === b.dataset.edi)); itemForm(v, v.items.find((i) => String(i.id) === b.dataset.edi), d.kinds); }; });
   document.querySelectorAll('[data-deli]').forEach((b) => { b.onclick = () => { if (!confirm('تمسح الحاجة من العربية؟')) return; act(async () => { await api('DELETE', `/api/car/items/${b.dataset.deli}`); render(); }); }; });
+}
+
+
+// استيراد تقرير المتتبع: بنرفع الـPDF زي ما هو، والسيرفر بيقراه. لو الشكل مش متوقع،
+// بيرفض ويقول المتوقع بالظبط — مفيش تخمين على أعمدة.
+function gpsSheet(v) {
+  const s = sheet(`<div class="f"><h2>تقرير المتتبع · ${esc(v.name)}</h2>
+    <input type="file" id="gpsfile" accept="application/pdf,.pdf" aria-label="ملف التقرير">
+    <div class="sub">الملف اللي المتتبع بيطلعه (Trip Report): فيه الفترة والمسافة الكلية. المسافة بتتسجل للفترة دي، ومابتتجمعش مع قرايات العداد لنفس الأيام.</div>
+    <button class="btn" id="gpssend">استورد</button>
+    <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelector('#gpssend').onclick = () => act(async () => {
+    const f = s.querySelector('#gpsfile').files[0];
+    if (!f) throw new Error('اختار ملف التقرير الأول');
+    const qs = new URLSearchParams({ vehicle_id: String(v.id), name: f.name });
+    const r = await fetch('/api/car/gps?' + qs.toString(), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: f });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'الملف مش مقروء');
+    closeSheet();
+    toast(j.duplicate ? j.message : `اتسجل ${nf.format(j.km)} كم من ${j.from} لـ ${j.to}`);
+    if (j.plate_note) toast(j.plate_note);
+    render();
+  });
 }
 
 function carForm(v = null) {

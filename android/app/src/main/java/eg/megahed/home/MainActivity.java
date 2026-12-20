@@ -140,6 +140,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Notify(), "MHNotify");
         web.addJavascriptInterface(new Player(), "MHPlayer");
         web.addJavascriptInterface(new Token(), "MHToken");
+        web.addJavascriptInterface(new ShellInfo(), "MHShell");
         web.addJavascriptInterface(new UpdaterBridge(), "MHUpdater");
 
         // الشبكة بتتغيّر وهو بره البيت أو راجع: بنعيد اختيار العنوان (تيلسكيل / البيت / فانل)
@@ -195,6 +196,7 @@ public class MainActivity extends Activity {
             try {
                 Shell.Choice c = Shell.choose(remembered);
                 picked = c.origin;
+                lastCodes = c.codesText();
                 say("probe: " + c);
                 say("origin: " + picked);
             } catch (Throwable t) {
@@ -330,6 +332,8 @@ public class MainActivity extends Activity {
     private volatile long lastNetCheck = 0;
 
     /** الشبكة اتغيّرت: نشوف العنوان اللي بيرد دلوقتي، ولو اتغيّر ننقل الجلسة عليه */
+    private String lastCodes = "";
+
     private void recheckAddress() {
         if (System.currentTimeMillis() - lastNetCheck < 4000) return;   // الشبكة بتتبلّغ مرتين
         lastNetCheck = System.currentTimeMillis();
@@ -724,6 +728,13 @@ public class MainActivity extends Activity {
     }
 
     /** The web app hands over its device token once, so the reminder service can ask without a browser. */
+
+    /** العنوان اللي التطبيق واقف عليه دلوقتي، وحالة كل عنوان — بتتعرض في الإعدادات */
+    private class ShellInfo {
+        @JavascriptInterface public String origin() { return base == null ? "" : base; }
+        @JavascriptInterface public String codes() { return lastCodes == null ? "" : lastCodes; }
+    }
+
     private class Token {
         @JavascriptInterface public String get() { return Prefs.of(MainActivity.this).getString("token", ""); }
         /** the page signed out: the phone forgets the token and the reminders stop asking with it */

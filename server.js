@@ -20,7 +20,8 @@ import * as alerts from './lib/alerts.js';
 import * as docs from './lib/docs.js';
 import * as xlsx from './lib/xlsx.js'
 import * as pdf from './lib/pdf.js'
-import * as net from './lib/adguard.js';
+import * as net from './lib/adguard.js'
+import * as gps from './lib/gpsreport.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
@@ -221,11 +222,10 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
   if (lock.locked) {
     throw new HttpError(429, `الحساب مقفول ${lock.minutes} دقيقة بعد محاولات غلط كتير. جرّب بعد كده.`);
   }
-  // باسورد ضعيف (سنة الميلاد): مقبول من الشبكة وتيلسكيل بس، مش من الفانل العام
-  if (u.weak_password_ok && funnel(req)) {
-    await noteLoginFail(u.id, who, ip);
-    throw new HttpError(403, 'الحساب ده بيدخل من شبكة البيت أو تيلسكيل بس. افتح التطبيق على تيلسكيل وجرب تاني.');
-  }
+  // باسورد ضعيف (سنة الميلاد): مقبول من الشبكة وتيلسكيل بس، مش من الفانل العام.
+  // الفحص ده بعد التأكد من الباسورد مش قبله: لو قبلها، أي حد على الفانل يعرف الحساب موجود
+  // ولا لأ من شكل الرد (403 للحساب الموجود و401 للمش موجود).
+  const weakOnFunnel = u.weak_password_ok && funnel(req);
   if (!checkPass(String(body.password || ''), u.pass)) {
     noteFail(key); noteFail(`acct:${acctKey}`);
     const after = await noteLoginFail(u.id, who, ip);
@@ -234,6 +234,9 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
       throw new HttpError(429, `باسورد غلط. الحساب اتقفل ${mins} دقيقة.`);
     }
     throw new HttpError(401, 'الإيميل/الرقم أو الباسورد غلط');
+  }
+  if (weakOnFunnel) {
+    throw new HttpError(403, 'الحساب ده بيدخل من شبكة البيت أو تيلسكيل بس. افتح التطبيق على تيلسكيل وجرب تاني.');
   }
   await q('DELETE FROM login_locks WHERE user_id=$1', u.id);
   setSession(req, res, u.id);
@@ -842,8 +845,17 @@ async function carReport(user, range) {
       WHERE vehicle_id=$1 AND day BETWEEN $2::date AND $3::date ORDER BY day, id`, v.id, range.from, range.to);
     const before = await one(`SELECT km FROM odometer_log WHERE vehicle_id=$1 AND day < $2::date ORDER BY day DESC, id DESC LIMIT 1`, v.id, range.from);
     const startKm = before ? Number(before.km) : (rows.length ? Number(rows[0].km) : null);
-    const endKm = rows.length ? Number(rows[rows.length - 1].km) : (before ? Number(before.km) : null);
-    const driven = startKm != null && endKm != null && endKm >= startKm ? endKm - startKm : null;
+    // آخر قراية = أعلى قراية في الفترة، مش «آخر صف بالتاريخ»: صف اليوم اللي بيتكتب مع إنشاء العربية
+    // ممكن يفضل بقيمته القديمة لو القرايات اللي بعده مسجّلة بتاريخ فات. العداد مابيرجعش لورا أصلًا.
+    const endKm = rows.length ? Math.max(...rows.map((r) => Number(r.km))) : (before ? Number(before.km) : null);
+    const odoDriven = startKm != null && endKm != null && endKm >= startKm ? endKm - startKm : null;
+    // المتتبع: استيرادات فترةها جوه المدى المطلوب بالكامل (عشان ما ناخدش جزء من مسافة فترة)
+    const imports = await all(`SELECT to_char(from_day,'YYYY-MM-DD') AS from_day, to_char(to_day,'YYYY-MM-DD') AS to_day, km::float8 AS km, file_name
+      FROM gps_imports WHERE vehicle_id=$1 AND from_day >= $2::date AND to_day <= $3::date ORDER BY from_day`, v.id, range.from, range.to);
+    const gpsKm = Math.round(imports.reduce((a, x) => a + Number(x.km), 0) * 1000) / 1000;
+    // مصدر واحد لكل يوم: العداد لو عنده قرايات، وإلا المتتبع. لو الاتنين موجودين بنقول كده ومابنجمعش
+    const driven = odoDriven != null && odoDriven > 0 ? odoDriven : (gpsKm > 0 ? gpsKm : odoDriven);
+    const kmSource = odoDriven != null && odoDriven > 0 && gpsKm > 0 ? 'both' : (odoDriven != null && odoDriven > 0 ? 'odometer' : (gpsKm > 0 ? 'gps' : null));
 
     const fuel = await all(`SELECT to_char(day,'YYYY-MM-DD') AS day, litres, cost, km, is_full AS full
       FROM fuel_log WHERE vehicle_id=$1 AND day BETWEEN $2::date AND $3::date ORDER BY day, id`, v.id, range.from, range.to);
@@ -878,6 +890,8 @@ async function carReport(user, range) {
       id: v.id, name: v.name, plate: v.plate,
       readings: rows.map((r) => ({ day: r.day, km: Number(r.km) })),
       start_km: startKm, end_km: endKm, km_driven: driven,
+      odometer_km: odoDriven, gps_km: gpsKm, km_source: kmSource,
+      gps_imports: imports.map((x) => ({ from_day: x.from_day, to_day: x.to_day, km: Number(x.km), file_name: x.file_name })),
       litres, fuel_cost: fuelCost, fills: fuel.length,
       km_per_litre: perLitre, cost_per_km: costPerKm,
       services: services.map((x) => ({ day: x.day, title: x.title, km: x.km == null ? null : Number(x.km), cost: fromP(num(x.cost)) })),
@@ -1431,6 +1445,47 @@ route('POST', '/api/car/items/:id/done', {}, async ({ user, params, body }) => {
   await q(`INSERT INTO vehicle_service_log (vehicle_id,item_id,kind,title,day,km,cost) VALUES ($1,$2,$3,$4,$5::date,$6,$7)`,
     it.vehicle_id, it.id, it.kind, it.title || it.kind, day, km, cost);
   return { ok: true, km, date: day, cost: fromP(cost) };
+});
+
+// ---------- استيراد تقرير المتتبع (GPS) ----------
+// الملف بيدي مسافة فترة (مش عداد مطلق)، فبنسجّله بالفترة. الكيلومترات في التقرير بتيجي من
+// مصدر واحد لكل يوم: العداد لو عنده قرايات، وإلا المتتبع. لو الاتنين مغطيين نفس الفترة،
+// التقرير بيقول كده ومابيجمعش — عشان مايتحسبش مرتين.
+route('GET', '/api/car/gps', {}, async ({ user }) => {
+  const rows = await all(`SELECT g.id, g.vehicle_id, to_char(g.from_day,'YYYY-MM-DD') AS from_day, to_char(g.to_day,'YYYY-MM-DD') AS to_day,
+      g.km::float8 AS km, g.plate, g.drive_count, g.parking_count, g.file_name, u.name AS by_name
+    FROM gps_imports g LEFT JOIN users u ON u.id = g.by_user
+    WHERE g.household_id=$1 ORDER BY g.from_day DESC, g.id DESC`, user.household_id);
+  return { imports: rows };
+});
+
+route('POST', '/api/car/gps', { maxBytes: 8 * 1024 * 1024, raw: true }, async ({ user, body, query }) => {
+  if (!Buffer.isBuffer(body) || !body.length) throw bad('مفيش ملف في الطلب');
+  const name = String(query.name || 'trip-report.pdf').slice(0, 80);
+  let parsed;
+  try {
+    parsed = gps.parseTripReport(body);
+  } catch (e) {
+    if (e instanceof gps.GpsParseError) throw bad(e.message);
+    throw e;
+  }
+  // العربية: اللي اختارها، أو أول عربية شغالة
+  const cars = await vehiclesFor(user);
+  if (!cars.length) throw bad('مفيش عربية مسجّلة، ضيف العربية الأول');
+  const vehicle = query.vehicle_id ? cars.find((c) => c.id === Number(query.vehicle_id)) : cars[0];
+  if (!vehicle) throw new HttpError(404, 'العربية مش موجودة');
+  if (parsed.plate && vehicle.plate && parsed.plate !== String(vehicle.plate).replace(/\s+/g, '')) {
+    // مش بنرفض: ممكن النمرة مكتوبة بشكل مختلف. بس بنقول في الرد إن فيه اختلاف عشان مايفوتش عليه
+    parsed.plate_note = `نمرة الملف (${parsed.plate}) مختلفة عن نمرة العربية (${vehicle.plate})`;
+  }
+  const sha = crypto.createHash('sha256').update(body).digest('hex');
+  const dup = await one('SELECT id, to_char(from_day,\'YYYY-MM-DD\') AS from_day, to_char(to_day,\'YYYY-MM-DD\') AS to_day FROM gps_imports WHERE household_id=$1 AND sha256=$2', user.household_id, sha);
+  if (dup) return { duplicate: true, id: dup.id, from_day: dup.from_day, to_day: dup.to_day, message: 'الملف ده اتستورد قبل كده، مش هيتحسب تاني.' };
+  const r = await one(`INSERT INTO gps_imports (household_id,vehicle_id,from_day,to_day,km,plate,drive_count,parking_count,file_name,sha256,by_user)
+    VALUES ($1,$2,$3::date,$4::date,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    user.household_id, vehicle.id, parsed.from, parsed.to, parsed.km, parsed.plate || '', parsed.drive_count, parsed.parking_count, name, sha, user.id);
+  await audit(user, 'gps-import', `${parsed.from}..${parsed.to}`, `${parsed.km} كم`, '');
+  return { ok: true, id: r.id, vehicle_id: vehicle.id, ...parsed, sha256: sha, duplicate: false };
 });
 
 route('POST', '/api/car/vehicles/:id/fuel', {}, async ({ user, params, body }) => {

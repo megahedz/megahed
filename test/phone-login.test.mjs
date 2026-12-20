@@ -65,6 +65,19 @@ try {
   assert.equal(f2.status, 403, 'من الفانل العام الحساب الضعيف مرفوض');
   assert.match((await f2.json()).error, /شبكة البيت أو تيلسكيل/, 'وبيقول السبب');
   assert.ok(bad.status === 403 || bad.status === 200, 'الطلب العادي من غير الهيدر بيمشي');
+  // حساب مش موجود وحساب موجود بباسورد غلط: نفس الرد بالظبط من الفانل (مفيش تسريب وجود حساب)
+  const unknown = await fetch(base + '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Tailscale-Funnel-Request': '1' },
+    body: JSON.stringify({ email: 'nobody@example.com', password: 'whatever1' }),
+  });
+  const knownWrong = await fetch(base + '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Tailscale-Funnel-Request': '1' },
+    body: JSON.stringify({ email: '01202009889', password: 'wrongpass1' }),
+  });
+  assert.equal(unknown.status, 401, 'حساب مش موجود: 401');
+  assert.equal(knownWrong.status, 401, 'حساب موجود بباسورد غلط: 401 برضه');
+  assert.equal((await unknown.json()).error, (await knownWrong.json()).error, 'ونفس الكلام بالحرف — مفيش تسريب');
+  ok('مفيش تسريب: مش موجود وباسورد غلط بيرجعوا نفس الرد من الفانل');
   ok('باسورد ضعيف: مقبول من البيت وتيلسكيل، ومرفوض من الفانل العام بكلام مفهوم');
 
   // 5. القفل: ٥ غلطات = ١٥ دقيقة، وبعدها الباسورد الصح نفسه مرفوض لحد ما الوقت يعدي

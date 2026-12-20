@@ -17,8 +17,12 @@ final class Shell {
     // as long as Tailscale is running. It goes first because the funnel name needs MagicDNS to resolve,
     // and a name that does not resolve is the failure we actually hit.
     static final String TS = "http://100.126.253.34:8090";
-    /** every address of the app, in the order they are tried */
-    static final String[] ORDER = { TS, LAN, OUT };
+    /** كل عناوين البرنامج بالترتيب اللي بيتجربوا بيه: شبكة البيت، بعدين تيلسكيل، وبعدين الفانل العام.
+     *  الترتيب ده مقصود: على شبكة البيت الـLAN أسرع وأرخص، وبره البيت تيلسكيل لو شغال، والفانل آخر
+     *  حل عشان يشتغل حتى لو تطبيق تيلسكيل مقفول على الموبايل. */
+    static final String[] ORDER = { LAN, TS, OUT };
+    /** مهلة كل محاولة: قصيرة عشان الشاشة ما تقفش، والفانل أطول شوية لأنه على النت */
+    static final int[] TIMEOUTS = { 1200, 1200, 3500 };
 
     private Shell() {}
 
@@ -66,6 +70,15 @@ final class Shell {
     static final class Choice {
         final String origin; final int[] codes;
         Choice(String origin, int[] codes) { this.origin = origin; this.codes = codes; }
+        /** «العنوان=الكود» لكل عنوان، للعرض في شاشة الإعدادات */
+        String codesText() {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < ORDER.length; i++) {
+                if (b.length() > 0) b.append(" · ");
+                b.append(ORDER[i]).append('=').append(codes[i]);
+            }
+            return b.toString();
+        }
         public String toString() {
             StringBuilder b = new StringBuilder(origin);
             for (int i = 0; i < ORDER.length; i++) b.append(" | ").append(ORDER[i]).append('=').append(codes[i]);
@@ -83,11 +96,13 @@ final class Shell {
         String origin = null;
         // the first address that answers wins, in the order above
         for (int i = 0; i < ORDER.length; i++) {
-            codes[i] = code(ORDER[i], i == 2 ? 2500 : 1500);
+            codes[i] = code(ORDER[i], TIMEOUTS[i]);
             if (origin == null && codes[i] != -1) origin = ORDER[i];
         }
         // nothing answered: stay on the one that worked last time rather than jumping somewhere random
-        if (origin == null) origin = (remembered == null || remembered.isEmpty()) ? TS : remembered;
+        // مفيش حاجة ردّت: بنفضل على اللي كان شغال قبل كده، ولو مفيش، الفانل — لأنه الوحيد اللي
+        // بيشتغل من أي شبكة من غير تيلسكيل
+        if (origin == null) origin = (remembered == null || remembered.isEmpty()) ? OUT : remembered;
         return new Choice(origin, codes);
     }
 

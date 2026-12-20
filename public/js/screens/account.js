@@ -36,7 +36,8 @@ export async function accountView() {
   </section>
   ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm mt10" id="inv">اعمل كود دعوة</button></section>` : ''}
   ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm btnlink" href="/api/export" download>نزّل نسخة</a><div class="sub mt8">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>` : ''}
-  <section class="card"><h2>التطبيق</h2><div class="sub" id="appup">بيجيب…</div></section>
+  <section class="card"><h2>التطبيق</h2><div class="sub" id="appup">بيجيب…</div>
+    <div class="sub mt8" id="shellorigin"></div></section>
   <section class="card"><h2>الأجهزة اللي داخلة</h2><div id="devices" class="sub">بيجيب…</div></section>
   <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button>
     <div class="sub mt8">الخروج بيلغي توكن الجهاز ده كمان، فمش هيرجع يدخّلك لوحده.</div></section>`);
@@ -117,6 +118,17 @@ export async function accountView() {
       r === 'no_exact' ? 'أندرويد مش مدّي إذن المنبّهات الدقيقة. افتح: إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← المنبّهات والتذكيرات ← اسمح.' : 'التجربة ماجاتش');
   });
   // الأجهزة: كل واحد بيتشال من هنا، والتوكن بتاعه بيبقى لاغي في الساعة دي
+  // من أنهي عنوان التطبيق فاتح دلوقتي: شبكة البيت، تيلسكيل، ولا الفانل العام — واللي اترد منه
+  const so = document.getElementById('shellorigin');
+  if (so) {
+    let origin = '', codes = '';
+    try { origin = window.MHShell && window.MHShell.origin ? String(window.MHShell.origin() || '') : ''; codes = window.MHShell && window.MHShell.codes ? String(window.MHShell.codes() || '') : ''; } catch { /* a browser has no shell */ }
+    if (!origin) so.textContent = 'مفتوح في المتصفح، مش في التطبيق.';
+    else {
+      const kind = origin.includes('192.168.') ? 'شبكة البيت' : origin.includes('100.') ? 'تيلسكيل' : origin.includes('ts.net') ? 'الفانل العام (من أي شبكة)' : 'عنوان مخصص';
+      so.innerHTML = `متصل من: <b>${esc(kind)}</b><div class="iso" dir="ltr">${esc(origin)}</div>${codes ? `<div class="iso" dir="ltr">${esc(codes)}</div>` : ''}`;
+    }
+  }
   api('GET', '/api/devices').then((d) => {
     const box = document.getElementById('devices');
     if (!box) return;
