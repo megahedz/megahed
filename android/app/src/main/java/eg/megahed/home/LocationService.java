@@ -62,7 +62,7 @@ public class LocationService extends Service implements LocationListener {
             : new Notification.Builder(this);
         return b.setContentTitle(getString(R.string.loc_title))
             .setContentText(getString(R.string.loc_text))
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_reminder)   // نفس أيقونة البرنامج، مش أيقونة النظام القديمة
             .setOngoing(true)
             .build();
     }

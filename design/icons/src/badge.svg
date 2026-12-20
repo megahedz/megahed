@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- الشارة: البيت لوحده أبيض على شفاف -->
+<!-- شارة الإشعار (٢٤dp): البيت أبيض على شفاف، جوّه الهامش الآمن -->
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -12,7 +12,7 @@
       <stop offset="1" stop-color="#e08b1c"/>
     </radialGradient>
   </defs>
-  <g transform="translate(256 256) scale(0.86) translate(-256 -256)">
+  <g transform="translate(256 256) scale(1.18) translate(-256 -256)">
   <path fill="none" stroke="#ffffff" stroke-width="31.60" stroke-linecap="round" stroke-linejoin="round" d="M 96.00 258.60 L 260.00 129.00 L 414.00 259.60"/>
   <path fill="#ffffff" fill-rule="evenodd" d="M 138.00 225.41 L 260.00 129.00 L 374.00 225.68 V 386.00 A 16.00 16.00 0 0 1 358.00 402.00 L 154.00 402.00 A 16.00 16.00 0 0 1 138.00 386.00 Z M 235.00 296.00 H 279.00 A 9.00 9.00 0 0 1 288.00 305.00 V 393.00 A 9.00 9.00 0 0 1 279.00 402.00 H 235.00 A 9.00 9.00 0 0 1 226.00 393.00 V 305.00 A 9.00 9.00 0 0 1 235.00 296.00 Z"/>
   </g>
