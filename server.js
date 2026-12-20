@@ -12,7 +12,7 @@ import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js'
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
@@ -417,6 +417,7 @@ route('GET', '/api/today', {}, async ({ user }) => {
   const out = { month, name: user.name, role: user.role, habits, household: await needsSummary(hid, month),
     prayer: { ...prayer, remind: pprefs.remind, lead: pprefs.lead },
     open_needs: (await one('SELECT count(*)::int c FROM needs WHERE household_id=$1 AND month=$2 AND NOT bought', hid, month)).c,
+    bills: await billsSoon(user),
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread };
   if (user.role === 'owner') {
@@ -730,6 +731,188 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
+
+// ---------- الفواتير: اللي بيتدفع كل شهر في ميعاده ----------
+// الفاتورة قالب بيتكرر، والدفعة بتتسجل لكل شهر لوحدها (period = YYYY-MM). فالفاتورة اللي مادفعتهاش
+// الشهر اللي فات بتفضل «متأخرة» في سجلها، والشهر الجديد بيبدأ نضيف.
+const BILL_PRESETS = ['كهرباء', 'غاز', 'مياه', 'إنترنت', 'موبايل', 'مصاريف المدرسة', 'إيجار', 'قسط', 'تأمين', 'اشتراك'];
+const BILL_STATUS = { paid: 'اتدفعت', late: 'متأخرة', soon: 'قريبة', due: 'لسه' };
+const billMonth = (v) => (okMonth(v) ? v : thisMonth());
+const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+// آخر يوم في الشهر: الفاتورة يوم ٣١ في شهر ٣٠ يوم بتستحق آخره، مش أول الشهر اللي بعده
+const billDueDate = (bill, period) => {
+  const [y, m] = period.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const day = Math.max(1, Math.min(Number(bill.due_day) || 1, last));
+  return `${period}-${String(day).padStart(2, '0')}`;
+};
+// هل الفاتورة دي ليها دفعة في الشهر ده؟
+const billApplies = (bill, period) => {
+  if (!bill.active) return false;
+  if (bill.start_month && period < bill.start_month) return false;
+  if (bill.recurrence === 'yearly') {
+    const mm = Number(bill.due_month || (bill.start_month || period).slice(5, 7));
+    return Number(period.slice(5, 7)) === mm;
+  }
+  if (bill.recurrence === 'months') {
+    const n = Math.max(1, Number(bill.every_months) || 1);
+    const start = bill.start_month || period;
+    const idx = (Number(period.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + (Number(period.slice(5, 7)) - Number(start.slice(5, 7)));
+    return idx >= 0 && idx % n === 0;
+  }
+  return true;
+};
+const billStatus = (bill, period, paid, today) => {
+  if (paid) return 'paid';
+  const due = billDueDate(bill, period);
+  if (due < today) return 'late';
+  if (dayDiff(due, today) <= 3) return 'soon';
+  return 'due';
+};
+// اللي بيشوفه المستخدم: فواتير البيت + فواتيره الخاصة هو بس
+const billsFor = async (user, { onlyActive = true } = {}) => all(
+  `SELECT * FROM bills WHERE household_id=$1 AND (NOT private OR created_by=$2) ${onlyActive ? 'AND active' : ''} ORDER BY due_day, id`,
+  user.household_id, user.id);
+const billOut = async (b, period, today) => {
+  const pay = await one('SELECT amount, note, paid_at, paid_by FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+  const hist = await all(`SELECT period, amount FROM bill_payments WHERE bill_id=$1 ORDER BY period DESC LIMIT 12`, b.id);
+  return {
+    id: b.id, title: b.title, category: b.category, expected: fromP(b.expected),
+    recurrence: b.recurrence, every_months: b.every_months, due_day: b.due_day, due_month: b.due_month,
+    due_date: billDueDate(b, period), period, status: billStatus(b, period, pay, today),
+    paid: pay ? { amount: fromP(pay.amount), note: pay.note, at: pay.paid_at, by: pay.paid_by } : null,
+    private: b.private, remind_days: b.remind_days, to_expense: b.to_expense, active: b.active,
+    history: hist.map((h) => ({ period: h.period, amount: fromP(h.amount) })).reverse(),
+  };
+};
+const billBody = (body, current = {}) => {
+  const pick = (k, def) => (body[k] === undefined ? def : body[k]);
+  const title = String(pick('title', current.title || '')).trim().slice(0, 80);
+  if (!title) throw bad('اسم الفاتورة لازم يكون مكتوب');
+  const category = String(pick('category', current.category || 'تاني')).trim().slice(0, 40) || 'تاني';
+  const due_day = Math.trunc(Number(pick('due_day', current.due_day ?? 1)));
+  if (!Number.isFinite(due_day) || due_day < 1 || due_day > 31) throw bad('يوم الاستحقاق من ١ لـ٣١');
+  const recurrence = ['monthly', 'yearly', 'months'].includes(pick('recurrence', current.recurrence)) ? pick('recurrence', current.recurrence) : 'monthly';
+  const every_months = Math.max(1, Math.min(24, Math.trunc(Number(pick('every_months', current.every_months ?? 1))) || 1));
+  const remind_days = Math.max(0, Math.min(30, Math.trunc(Number(pick('remind_days', current.remind_days ?? 2))) || 0));
+  const rawExp = pick('expected', current.expected == null ? null : fromP(current.expected));
+  const expected = rawExp === null || rawExp === '' || rawExp === undefined ? null : toP(rawExp);
+  if (expected !== null && expected < 0) throw bad('المبلغ المتوقع مش سالب');
+  const due_month = recurrence === 'yearly' ? Math.max(1, Math.min(12, Math.trunc(Number(pick('due_month', current.due_month ?? Number(thisMonth().slice(5, 7))))))) : null;
+  const start_month = okMonth(pick('start_month', current.start_month)) ? pick('start_month', current.start_month) : thisMonth();
+  const flagOf = (k, def) => { const v = pick(k, def); return v === true || v === '1' || v === 'true' || v === 'on'; };
+  return { title, category, expected, recurrence, every_months, due_day, due_month, start_month, remind_days, active: flagOf('active', current.active !== false), private: flagOf('private', !!current.private), to_expense: flagOf('to_expense', !!current.to_expense) };
+};
+
+route('GET', '/api/bills', {}, async ({ user, query }) => {
+  const month = billMonth(query.month);
+  const today = cairo();
+  const bills = [];
+  for (const b of await billsFor(user)) if (billApplies(b, month)) bills.push(await billOut(b, month, today));
+  bills.sort((a, b) => (a.status === 'paid') - (b.status === 'paid') || a.due_date.localeCompare(b.due_date));
+  const expected = bills.reduce((s, b) => s + Number(b.expected || 0), 0);
+  const paid = bills.reduce((s, b) => s + Number(b.paid ? b.paid.amount : 0), 0);
+  return { month, today, bills, presets: BILL_PRESETS, status: BILL_STATUS,
+    totals: { expected, paid, remaining: Math.max(0, expected - paid), count: bills.length, unpaid: bills.filter((b) => b.status !== 'paid').length } };
+});
+
+route('POST', '/api/bills', {}, async ({ user, body }) => {
+  const v = billBody(body);
+  const r = await one(`INSERT INTO bills (household_id,title,category,expected,recurrence,every_months,due_day,due_month,start_month,remind_days,active,private,to_expense,created_by)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+    user.household_id, v.title, v.category, v.expected, v.recurrence, v.every_months, v.due_day, v.due_month, v.start_month, v.remind_days, v.active, v.private, v.to_expense, user.id);
+  return { id: r.id };
+});
+
+const billForEdit = async (user, id) => {
+  const b = await one('SELECT * FROM bills WHERE id=$1 AND household_id=$2', Number(id), user.household_id);
+  if (!b) throw new HttpError(404, 'الفاتورة مش موجودة');
+  // الفاتورة الخاصة بتاعت صاحبها بس، حتى في التعديل والمسح
+  if (b.private && b.created_by !== user.id) throw new HttpError(404, 'الفاتورة مش موجودة');
+  return b;
+};
+
+route('PATCH', '/api/bills/:id', {}, async ({ user, params, body }) => {
+  const b = await billForEdit(user, params.id);
+  const v = billBody(body, b);
+  await q(`UPDATE bills SET title=$2, category=$3, expected=$4, recurrence=$5, every_months=$6, due_day=$7, due_month=$8,
+    start_month=$9, remind_days=$10, active=$11, private=$12, to_expense=$13 WHERE id=$1`,
+    b.id, v.title, v.category, v.expected, v.recurrence, v.every_months, v.due_day, v.due_month, v.start_month, v.remind_days, v.active, v.private, v.to_expense);
+  return { ok: true };
+});
+
+route('DELETE', '/api/bills/:id', {}, async ({ user, params }) => {
+  const b = await billForEdit(user, params.id);
+  await q('DELETE FROM bills WHERE id=$1', b.id);
+  return { ok: true };
+});
+
+// «اتدفعت»: بتسجّل المبلغ الحقيقي (مش المتوقع)، وبترجّعه كمان ٢٤ ساعة لو اتدفعت بالغلط
+route('POST', '/api/bills/:id/pay', {}, async ({ user, params, body }) => {
+  const b = await billForEdit(user, params.id);
+  const period = okMonth(body.period) ? body.period : thisMonth();
+  const amount = body.amount === undefined || body.amount === null || body.amount === '' ? (b.expected == null ? 0 : num(b.expected)) : toP(body.amount);
+  if (amount === null || amount < 0) throw bad('المبلغ غلط');
+  const note = String(body.note || '').slice(0, 200);
+  // لو الفاتورة مربوطة بالمصروفات، الدفعة بتتحوّل مصروف في شهري على أول حساب لللي دفع
+  let expenseId = null;
+  if (b.to_expense) {
+    const acc = await one('SELECT id FROM accounts WHERE user_id=$1 ORDER BY (kind=\'card\'), id LIMIT 1', user.id);
+    if (acc) {
+      const e = await one('INSERT INTO expenses (user_id,account_id,amount,date,category,note) VALUES ($1,$2,$3,$4,\'house\',$5) RETURNING id',
+        user.id, acc.id, amount, cairo(), `فاتورة ${b.title}`.slice(0, 200));
+      expenseId = e.id;
+    }
+  }
+  const r = await one(`INSERT INTO bill_payments (bill_id,period,amount,note,paid_by,expense_id) VALUES ($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (bill_id,period) DO UPDATE SET amount=excluded.amount, note=excluded.note, paid_by=excluded.paid_by, paid_at=now()
+    RETURNING id, paid_at`, b.id, period, amount, note, user.id, expenseId);
+  return { ok: true, id: r.id, period, amount: fromP(amount), expense: !!expenseId, undo_until: new Date(Date.now() + 24 * 3600e3).toISOString() };
+});
+
+route('DELETE', '/api/bills/:id/pay/:period', {}, async ({ user, params }) => {
+  const b = await billForEdit(user, params.id);
+  const period = String(params.period || '');
+  if (!okMonth(period)) throw bad('الشهر غلط');
+  const p = await one('SELECT * FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+  if (!p) throw new HttpError(404, 'مفيش دفعة للشهر ده');
+  const age = Date.now() - new Date(p.paid_at).getTime();
+  if (age > 24 * 3600e3) throw bad('الرجوع متاح ٢٤ ساعة بس. عدّل المبلغ بدفعة جديدة لو محتاج.');
+  if (p.expense_id) await q('DELETE FROM expenses WHERE id=$1 AND user_id=$2', p.expense_id, p.paid_by || user.id);
+  await q('DELETE FROM bill_payments WHERE id=$1', p.id);
+  return { ok: true };
+});
+
+// اللي داخل في «النهارده»: متأخر، أو مستحق خلال ٣ أيام
+async function billsSoon(user) {
+  const today = cairo(); const month = thisMonth();
+  const out = [];
+  for (const b of await billsFor(user)) {
+    for (const period of [shiftMonth(month, -1), month]) {
+      if (!billApplies(b, period)) continue;
+      const paid = await one('SELECT 1 x FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+      if (paid) continue;
+      const due = billDueDate(b, period);
+      const diff = dayDiff(due, today);
+      if (diff > 3) continue;
+      out.push({ id: b.id, title: b.title, category: b.category, due_date: due, period, days: diff, amount: b.expected == null ? null : fromP(b.expected), late: diff < 0 });
+    }
+  }
+  return out.sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 6);
+}
+
+// تذكيرات الفاتورة: قبل معادها بـN أيام، ويوم المعاد، وصباح اليوم اللي بعده لو لسه مادفعتهاش
+const billReminders = (b, period) => {
+  const due = billDueDate(b, period);
+  const out = [];
+  const rd = Math.max(0, Number(b.remind_days) || 0);
+  if (rd > 0) out.push({ date: shiftDate(due, -rd), kind: 'pre', due });
+  out.push({ date: due, kind: 'due', due });
+  out.push({ date: shiftDate(due, 1), kind: 'late', due });
+  return out;
+};
+const BILL_REMIND_AT = '09:00';
+const BILL_GRACE_MIN = 180;
 
 // ---------- تنبيهات السيرفر: نفس أرقام الشاشة، بس بقرار ----------
 // التنبيه بييجي مرة واحدة لكل مشكلة، وبيفضل ساكت لحد ما تتحل، وساعتها «رجع طبيعي» مرة واحدة.
@@ -1452,6 +1635,23 @@ async function dueFor(user, ctx = {}) {
     WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3 ORDER BY m.id DESC LIMIT 1`, user.household_id, user.id, seen);
   if (unread) items.push({ key: 'msg:' + unread.id, day, ...messagePayload(unread.who, unread.body) });
 
+  // الفواتير: الساعة ٩ بتوقيت القاهرة، قبل المعاد ويومه وصباح اللي بعده لو لسه مادفعتهاش
+  const billDay = cairo();
+  const billMonthNow = billDay.slice(0, 7);
+  for (const b of await billsFor(user)) {
+    for (const period of [shiftMonth(billMonthNow, -1), billMonthNow]) {
+      if (!billApplies(b, period)) continue;
+      const paid = await one('SELECT 1 x FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+      for (const r of billReminders(b, period)) {
+        if (r.date !== billDay) continue;
+        if (r.kind === 'late' && paid) continue;
+        const target = hhmmMin(BILL_REMIND_AT);
+        if (nowMin < target || nowMin >= target + BILL_GRACE_MIN) continue;
+        items.push({ key: `bill:${b.id}:${period}:${r.kind}`, day, ...billPayload(b.title, r.due, r.kind) });
+      }
+    }
+  }
+
   // prayer: at the time (or a few minutes before, if he set that), only when he turned it on
   const pr = await prayerPrefs(user.id);
   if (pr.remind) {
@@ -1565,6 +1765,20 @@ async function upcomingFor(user, ctx = {}) {
       push(at(d, solar[part]), 'adhkar:' + part + ':' + d, ...Object.values(adhkarPayload(part, `وقتها ${solar[part]}`)));
     }
   }
+  // الفواتير النهارده وبكرة، الساعة ٩
+  const billMonthU = day.slice(0, 7);
+  for (const b of await billsFor(user)) {
+    for (const period of [shiftMonth(billMonthU, -1), billMonthU]) {
+      if (!billApplies(b, period)) continue;
+      const paid = await one('SELECT 1 x FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+      for (const r of billReminders(b, period)) {
+        if (r.kind === 'late' && paid) continue;
+        if (r.date !== day && r.date !== tomorrow) continue;
+        push(at(r.date, BILL_REMIND_AT), `bill:${b.id}:${period}:${r.kind}`, ...Object.values(billPayload(b.title, r.due, r.kind)));
+      }
+    }
+  }
+
   // الصلوات لو التنبيه شغال
   const pr = await prayerPrefs(user.id);
   if (pr.remind) {

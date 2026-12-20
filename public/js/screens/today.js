@@ -112,6 +112,14 @@ export async function todayView() {
     ${rows.length ? rows.map(todayRowHtml).join('') : '<div class="empty">مفيش حاجة النهارده</div>'}
   </section>
 
+  ${(t.bills || []).length ? `<section class="card billcard">
+    <div class="chead"><h2>فواتير مستنية</h2><a class="link" href="#/bills">الفواتير ‹</a></div>
+    ${t.bills.map((b) => `<a class="brow2" href="#/bills"><span class="dot ${b.late ? 'bad' : 'warn'}"></span>
+      <span class="bn">${esc(b.title)}</span>
+      <span class="bs">${b.late ? `فات معادها (${esc(b.due_date.slice(8))})` : b.days === 0 ? 'معادها النهارده' : b.days === 1 ? 'بكرة' : `بعد ${nf.format(b.days)} أيام`}</span>
+      ${b.amount == null ? '' : `<span class="bv">${egp(b.amount)}</span>`}</a>`).join('')}
+  </section>` : ''}
+
   <section class="card mcard">
     <h2>الباقي من مصروف البيت</h2>
     ${h.budget == null
