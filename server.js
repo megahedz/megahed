@@ -1435,9 +1435,13 @@ async function restoreIfDue(user) {
 route('GET', '/api/server/direct', { owner: true }, async ({ user }) => {
   // أرقام الجهاز بتتقرا من غير سوكيت دوكر، فبتتعرض في الحالتين
   const host = serverctl.hostStats();
-  if (!(await serverctl.available())) {
+  const probe = await serverctl.probe();
+  if (!probe.ok) {
     return { available: false, host, containers: [], disk: null, portfolio: null, rest: null, errors: [],
-      reason: 'سوكيت دوكر مش متاح للحاوية — الحاويات واللوجز وأزرار التحكم محتاجة السطر بتاع /var/run/docker.sock في docker-compose.' };
+      reason_kind: probe.denied ? 'denied' : 'missing',
+      reason: probe.denied
+        ? 'سوكيت دوكر موجود على الجهاز بس صلاحيته مقفولة للحاوية — الحاوية محتاجة تكون في نفس مجموعة دوكر (root:docker 660).'
+        : 'سوكيت دوكر مش متاح للحاوية — الحاويات واللوجز وأزرار التحكم محتاجة السطر بتاع /var/run/docker.sock في docker-compose.' };
   }
   await restoreIfDue(user);
   const list = await serverctl.containers();

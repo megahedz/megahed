@@ -105,6 +105,29 @@ try {
   const after = (await him('GET', '/api/server/direct')).body;
   assert.equal(after.rest, null, 'خلص الوقت: مفيش ريست شغال');
   ok('لما الساعة تخلص الخدمات بترجع لوحدها من غير ما حد يفتح الشاشة');
+
+  // السطر موجود بس الصلاحية مقفولة (EACCES): لازم يتقال كده، مش «السطر مش موجود»
+  // بنقفل الوصول للسوكيت عن طريق مجلد من غير صلاحية تنفيذ (المستضيف هنا مابيسمحش بـchmod على سوكيت)
+  const denyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mh-deny-'));
+  const denySock = path.join(denyDir, 'docker.sock');
+  const deny = http.createServer((req, res) => { res.writeHead(200); res.end('{}'); });
+  await new Promise((r) => deny.listen(denySock, r));
+  fs.chmodSync(denyDir, 0o000);
+  const { spawnSync } = await import('node:child_process');
+  const probe = spawnSync('node', ['-e', "import('./lib/serverctl.js').then(async m => console.log(JSON.stringify(await m.probe())))"], { env: { ...process.env, DOCKER_SOCK: denySock }, encoding: 'utf8' });
+  const pr = JSON.parse(probe.stdout.trim().split('\n').pop());
+  assert.equal(pr.ok, false, 'مقفول');
+  assert.equal(pr.denied, true, 'ومعروف إنه صلاحية مش سطر ناقص');
+  deny.close(); fs.chmodSync(denyDir, 0o700); fs.rmSync(denyDir, { recursive: true, force: true });
+  ok('سوكيت مقفول الصلاحية بيتقال عليه «صلاحية» مش «سطر ناقص»');
+
+  // الحاوية مابتمشيش بـroot: مجموعة دوكر لازم تتضاف، والنشر بيحسبها من الهوست
+  const compose = fs.readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
+  assert.match(compose, /group_add:/, 'group_add موجود');
+  assert.match(compose, /DOCKER_GID/, 'والرقم بيتاخد من بره');
+  const auto = fs.readFileSync(new URL('../deploy/autodeploy.sh', import.meta.url), 'utf8');
+  assert.match(auto, /export DOCKER_GID=\$\(stat -c '%g' \/var\/run\/docker\.sock/, 'النشر بيقرا مجموعة السوكيت من الهوست');
+  ok('مجموعة سوكيت دوكر بتتضاف للحاوية من غير أي أمر منه');
 } finally {
   srv.kill(); docker.close(); try { fs.unlinkSync(sock); } catch { /* اتمسح */ } await db.drop();
 }

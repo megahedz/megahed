@@ -173,6 +173,8 @@ if [ "$remote" = "$head" ]; then
   log "الكود على $(short "$head") بس ${deployed:+آخر نشر مسجل كان $(git rev-parse --short "$deployed")}${deployed:-مفيش نشر مسجل}${running:+، والحاوية شغالة على $running}: بنعيد البناء عشان يطابق"
 fi
 # رقم الكوميت بيتحط في الحاوية وقت إنشائها، فبعد كده /healthz بيقول الحاوية دي مبنية من إيه
+# مجموعة سوكيت دوكر على الهوست: الحاوية لازم تكون فيها عشان تقرا دوكر وهي مابتمشيش بـroot
+export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock 2>/dev/null || echo 999)
 export MH_BUILD_SHA=$(git rev-parse --short HEAD)
 if out=$(docker compose up -d --build 2>&1); then
   if wait_healthy; then

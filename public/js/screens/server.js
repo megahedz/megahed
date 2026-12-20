@@ -168,7 +168,10 @@ export async function serverView() {
     if (!d.available) {
       ctlBox.innerHTML = `<section class="card"><h2>التحكم</h2>
         <div class="warnbox">مش قادر أوصل لمحرك دوكر من جوه البرنامج، فمفيش حاويات ولا لوجز ولا ريستارت هنا.
-          ده معناه إن سطر <b dir="ltr">/var/run/docker.sock</b> اللي في <b dir="ltr">docker-compose.yml</b> لسه ماوصلش للحاوية — وأول نشر بعده بيتطبق لوحده من غير أي أمر.</div>
+          <div class="mt8">${esc(d.reason || 'سوكيت دوكر مش متاح للحاوية.').replace(/(\/[\w./-]+)/g, '<bdi dir="ltr">$1</bdi>')}</div>
+          <div class="mt8">${d.reason_kind === 'denied'
+    ? 'ده مش سطر ناقص: السطر موجود والصلاحية هي المقفولة، والحل إن الحاوية تبقى في مجموعة دوكر (group_add في compose).'
+    : 'أول نشر بعد السطر ده بيتطبق لوحده من غير أي أمر.'}</div></div>
         <div class="sub">الأرقام اللي فوق حقيقية وبتتقرا من الجهاز نفسه؛ اللي مش متاح بيقول «مش متاح» ومش بيتحسب صفر.</div>
       </section>`;
       return;

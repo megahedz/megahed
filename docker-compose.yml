@@ -31,6 +31,11 @@ services:
       # عشان يبقى بديل البوت من غير n8n ولا ويب هوك ولا توكن. الـautodeploy بينفّذ compose up
       # فالسطر ده بيتطبق لوحده، ومحتاجش أي أمر منه.
       - /var/run/docker.sock:/var/run/docker.sock
+    # الحاوية بتشتغل بـnode (مش root)، وسوكيت دوكر على أوبونتو ملك root:docker بصلاحية 660.
+    # من غير السطر ده الملف بيتشاف ومابيتفتحش (EACCES). الرقم بيجي من الهوست وقت النشر،
+    # والـautodeploy بيصدّره قبل compose up — فمش محتاج أي أمر منه.
+    group_add:
+      - "${DOCKER_GID:-999}"
     depends_on:
       db:
         condition: service_healthy
