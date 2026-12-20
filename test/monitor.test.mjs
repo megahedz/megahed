@@ -71,6 +71,54 @@ try {
   assert.match(noDocker.docker_error, /ECONNREFUSED/, 'وبيقول إن دوكر مش راد');
   ok('من غير توكن أو من غير دوكر: الشاشة بتعرف، ومفيش صفر ولا كونتينر مخترع');
 
+  // ---------- 3b. الباكاب: بيتقري من مستودع restic نفسه، من غير أي ملف إضافي ----------
+  // مستودع مزيّف في الذاكرة: snapshot قديم، وقفل باكاب شغال دلوقتي (أحدث)، وملف data من محاولة
+  // فاشلة. الصح إن القفل وdata مايتحسبوش، والـsnapshot هو وقت آخر باكاب نجح.
+  const NOWMS = Date.now();
+  const LAST_OK = NOWMS - 26 * 3600e3;
+  const virtual = () => ({
+    '/host/mnt/hdd': { type: 'dir', children: ['backup-restic'] },
+    '/host/mnt/hdd/backup-restic': { type: 'dir', children: ['config', 'data', 'index', 'locks', 'snapshots'] },
+    '/host/mnt/hdd/backup-restic/config': { type: 'file', mtime: NOWMS - 400 * 86400e3 },
+    '/host/mnt/hdd/backup-restic/data': { type: 'dir', children: ['ab'] },
+    '/host/mnt/hdd/backup-restic/data/ab': { type: 'file', mtime: NOWMS - 60e3 },
+    '/host/mnt/hdd/backup-restic/index': { type: 'dir', children: ['idx-1'] },
+    '/host/mnt/hdd/backup-restic/index/idx-1': { type: 'file', mtime: LAST_OK },
+    '/host/mnt/hdd/backup-restic/snapshots': { type: 'dir', children: ['a1b2c3'] },
+    '/host/mnt/hdd/backup-restic/snapshots/a1b2c3': { type: 'file', mtime: LAST_OK },
+    '/host/mnt/hdd/backup-restic/locks': { type: 'dir', children: ['lock-now'] },
+    '/host/mnt/hdd/backup-restic/locks/lock-now': { type: 'file', mtime: NOWMS - 10e3 },
+  });
+  const fsWith = (tree) => ({
+    ...fs,
+    existsSync: (p) => (p in tree ? true : fs.existsSync(p)),
+    readdirSync: (p) => (p in tree ? (tree[p].children || []) : fs.readdirSync(p)),
+    statSync: (p) => (p in tree ? { mtimeMs: tree[p].mtime || 0, isDirectory: () => tree[p].type === 'dir', size: 0 } : fs.statSync(p)),
+  });
+  const reqWith = (tree) => (name) => (name === 'fs' ? fsWith(tree) : require(name));
+
+  const tree1 = virtual();
+  const b1 = (await runNode({ headers: { 'x-mh-token': 'secret' } }, reqWith(tree1), dockerUp))[0].json;
+  assert.ok(b1.backup, 'عمر الباكاب بيوصل من غير أي ملف heartbeat');
+  assert.equal(b1.backup.source, 'restic', 'والمصدر: مستودع restic');
+  assert.equal(Math.round(b1.backup.at), Math.round(LAST_OK), 'ووقته هو وقت آخر snapshot');
+  assert.ok(Math.abs(b1.backup.age_h - 26) < 0.1, 'والعمر ٢٦ ساعة');
+  ok('الباكاب من غير heartbeat: أحدث snapshot في المستودع هو آخر باكاب ناجح، والقفل وdata مابيتحسبوش');
+
+  const tree2 = virtual();
+  tree2['/host/mnt/hdd/backup-restic/.last-ok'] = { type: 'file', mtime: NOWMS - 3600e3 };
+  const b2 = (await runNode({ headers: { 'x-mh-token': 'secret' } }, reqWith(tree2), dockerUp))[0].json;
+  assert.equal(b2.backup.source, 'heartbeat', 'ولو ملف الـheartbeat موجود، هو الأدق');
+  assert.ok(Math.abs(b2.backup.age_h - 1) < 0.1, 'وساعتها العمر من الملف');
+  ok('الباكاب مع heartbeat: الملف بياخد الأولوية لأنه أدق، لو موجود');
+
+  const tree3 = virtual();
+  for (const k of Object.keys(tree3)) if (k.startsWith('/host/mnt/hdd')) delete tree3[k];
+  const b3 = (await runNode({ headers: { 'x-mh-token': 'secret' } }, reqWith(tree3), dockerUp))[0].json;
+  assert.equal(b3.backup, null, 'من غير مستودع ظاهر: مفيش عمر باكاب مخترع');
+  assert.ok(b3.missing.some((m) => m.startsWith('/mnt/hdd')), 'وبيقول إنه مش شايف المستودع');
+  ok('مستودع الباكاب مش مربوط: مفيش رقم، والحاجة الناقصة بتتقال');
+
   // ---------- 4. البرنامج بيقرا من الـ webhook ----------
   // خادم صغير بيلعب دور n8n: بيشغّل نفس كود النود وبيرد زي ما بيعمل
   let mode = 'ok';

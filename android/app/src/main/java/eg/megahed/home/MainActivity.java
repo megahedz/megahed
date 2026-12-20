@@ -175,6 +175,9 @@ public class MainActivity extends Activity {
         // التوكن موجود بالفعل فالصفحة مش بتبعتّه تاني، والتذكيرات تفضل ميتة لحد ما الموبايل يتقفل ويتفتح.
         // دلوقتي كل فتحة للبرنامج بتتأكد إن الخدمة شغالة، فالتحديث بيسيب نفسه لوحده.
         if (!Prefs.of(this).getString("token", "").isEmpty()) startReminders();
+        // الويدجت: تسجيل السؤال الدوري، وطلب تحديث دلوقتي (لو الجهاز فاتح التطبيق، يبقى فيه شبكة)
+        WidgetUpdate.schedule(this);
+        WidgetUpdate.updateAll(this);
         AlarmScheduler.reschedule(this);
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

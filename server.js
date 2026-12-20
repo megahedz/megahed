@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
+import { pipeline as pipelinePromise } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
@@ -12,8 +13,10 @@ import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js'
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload, carPayload, mealPayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
+import * as alerts from './lib/alerts.js';
+import * as docs from './lib/docs.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
@@ -416,6 +419,9 @@ route('GET', '/api/today', {}, async ({ user }) => {
   const out = { month, name: user.name, role: user.role, habits, household: await needsSummary(hid, month),
     prayer: { ...prayer, remind: pprefs.remind, lead: pprefs.lead },
     open_needs: (await one('SELECT count(*)::int c FROM needs WHERE household_id=$1 AND month=$2 AND NOT bought', hid, month)).c,
+    bills: await billsSoon(user),
+    car: await carSoon(user),
+    meals: await mealToday(user),
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread };
   if (user.role === 'owner') {
@@ -619,6 +625,14 @@ route('PUT', '/api/prefs', {}, async ({ user, body }) => {
   if (key === 'coffee_limit') { const n = Number(body.value); if (!Number.isInteger(n) || n < 1 || n > 20) throw bad('الحد لازم يكون من ١ لـ ٢٠'); await setPref(user.id, key, n); return { key, value: n }; }
   if (key === 'share_private') { const v = body.value === true || body.value === '1' || body.value === 'true'; await setPref(user.id, key, v ? '1' : '0'); return { key, value: v }; }
   if (key === 'prayer_remind') { const v = body.value === true || body.value === '1' || body.value === 'true'; await setPref(user.id, key, v ? '1' : '0'); return { key, value: v }; }
+  if (key === 'meal_remind') {
+    const v = String(body.value || '').trim();
+    if (v === '') { await setPref(user.id, key, ''); return { key, value: '' }; }
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(v);
+    if (!m) throw bad('وقت تنبيه الأكل لازم يكون زي 13:00، أو فاضي عشان تقفله');
+    await setPref(user.id, key, v);
+    return { key, value: v };
+  }
   if (key === 'prayer_lead') { const n = Math.trunc(Number(body.value)); if (!Number.isFinite(n) || n < 0 || n > 30) throw bad('التنبيه قبل الصلاة بدقايق؟ من ٠ لـ ٣٠'); await setPref(user.id, key, n); return { key, value: n }; }
   throw bad('مفتاح مش معروف');
 });
@@ -729,6 +743,833 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
+
+// ---------- نطبخ إيه: مكتبة أطباق البيت وخطة الأسبوع ----------
+// المكتبة هي اللي البيت بيكتبه، مفيش أي سحب من مواقع وصفات. والخطة أسبوع بيتنقّل، والنهارده
+// بيتعرض في الرئيسية. «ضيف المكونات للمشتريات» بيدمج بالاسم مع اللي موجود، ومابيكررش حاجة.
+const MEAL_SLOTS = { breakfast: 'فطار', lunch: 'غدا', dinner: 'عشا' };
+const mealDay = (v) => (okDate(v) ? v : cairo());
+const weekStart = (iso) => shiftDate(iso, -((new Date(Date.parse(iso + 'T00:00:00Z')).getUTCDay() + 1) % 7)); // السبت أول الأسبوع
+const mealOut = (r) => ({ id: r.id, day: r.day, slot: r.slot, dish_id: r.dish_id, title: r.title, ingredients: r.ingredients || [] });
+
+async function mealsWeek(user, start) {
+  const days = Array.from({ length: 7 }, (_, i) => shiftDate(start, i));
+  const rows = await all(`SELECT to_char(m.day,'YYYY-MM-DD') AS day, m.slot, m.dish_id, m.title, d.ingredients
+    FROM meal_plan m LEFT JOIN dishes d ON d.id = m.dish_id
+    WHERE m.household_id=$1 AND m.day BETWEEN $2::date AND $3::date`, user.household_id, days[0], days[6]);
+  const byDay = {};
+  for (const d of days) byDay[d] = { breakfast: null, lunch: null, dinner: null };
+  for (const r of rows) byDay[r.day][r.slot] = mealOut(r);
+  return days.map((d) => ({ day: d, meals: byDay[d] }));
+}
+
+route('GET', '/api/meals', {}, async ({ user, query }) => {
+  const start = weekStart(mealDay(query.week));
+  const dishes = await all(`SELECT id, name, ingredients, notes, favourite FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, name`, user.household_id);
+  const today = cairo();
+  return { today, start, days: await mealsWeek(user, start), dishes: dishes.map((d) => ({ ...d, ingredients: d.ingredients || [] })), slots: MEAL_SLOTS };
+});
+
+route('POST', '/api/meals', {}, async ({ user, body }) => {
+  const day = mealDay(body.day);
+  const slot = MEAL_SLOTS[String(body.slot)] ? String(body.slot) : null;
+  if (!slot) throw bad('الوقت لازم يكون فطار أو غدا أو عشا');
+  const dishId = body.dish_id ? Number(body.dish_id) : null;
+  let title = String(body.title || '').trim().slice(0, 80);
+  if (dishId) {
+    const d = await one('SELECT name FROM dishes WHERE id=$1 AND household_id=$2', dishId, user.household_id);
+    if (!d) throw new HttpError(404, 'الطبق مش موجود');
+    title = d.name;
+  }
+  if (!dishId && !title) throw bad('اختار طبق أو اكتب اسم الأكل');
+  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,title) VALUES ($1,$2::date,$3,$4,$5)
+    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=excluded.dish_id, title=excluded.title`, user.household_id, day, slot, dishId, title);
+  return { ok: true };
+});
+route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
+  await q('DELETE FROM meal_plan WHERE household_id=$1 AND day=$2::date AND slot=$3', user.household_id, mealDay(params.day), String(params.slot));
+  return { ok: true };
+});
+
+// «اقترح لي»: طبق من المكتبة مش متخطّط في آخر ٧ أيام، ولو كله متخطّط بيرجع أقدم واحد اتخطّط
+route('GET', '/api/meals/suggest', {}, async ({ user, query }) => {
+  const day = mealDay(query.day);
+  const dishes = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, id', user.household_id);
+  if (!dishes.length) return { dish: null, why: 'مكتبة الأطباق فاضية. ضيف أطباق البيت الأول.' };
+  const recent = await all(`SELECT dish_id FROM meal_plan WHERE household_id=$1 AND day BETWEEN $2::date AND $3::date AND dish_id IS NOT NULL`,
+    user.household_id, shiftDate(day, -7), day);
+  const used = new Set(recent.map((r) => Number(r.dish_id)));
+  const free = dishes.filter((d) => !used.has(Number(d.id)));
+  const pick = (free.length ? free : dishes)[Math.floor(Math.random() * (free.length || dishes.length))];
+  return { dish: { id: pick.id, name: pick.name, ingredients: pick.ingredients || [] }, why: free.length ? null : 'كل الأطباق اتخططت الأسبوع ده، ده أقدمهم.' };
+});
+
+route('POST', '/api/dishes', {}, async ({ user, body }) => {
+  const name = String(body.name || '').trim().slice(0, 80);
+  if (!name) throw bad('اسم الطبق لازم يكون مكتوب');
+  const ing = (Array.isArray(body.ingredients) ? body.ingredients : String(body.ingredients || '').split(/[،,]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+  const r = await one('INSERT INTO dishes (household_id,name,ingredients,notes,favourite) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+    user.household_id, name, ing, String(body.notes || '').slice(0, 300), body.favourite === true || body.favourite === '1');
+  return { id: r.id };
+});
+const dishOf = async (user, id) => {
+  const d = await one('SELECT * FROM dishes WHERE id=$1 AND household_id=$2', Number(id), user.household_id);
+  if (!d) throw new HttpError(404, 'الطبق مش موجود');
+  return d;
+};
+route('PATCH', '/api/dishes/:id', {}, async ({ user, params, body }) => {
+  const d = await dishOf(user, params.id);
+  const name = body.name === undefined ? d.name : String(body.name).trim().slice(0, 80);
+  if (!name) throw bad('اسم الطبق لازم يكون مكتوب');
+  const ing = body.ingredients === undefined ? d.ingredients
+    : (Array.isArray(body.ingredients) ? body.ingredients : String(body.ingredients).split(/[،,]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+  await q('UPDATE dishes SET name=$2, ingredients=$3, notes=$4, favourite=$5 WHERE id=$1', d.id, name, ing,
+    body.notes === undefined ? d.notes : String(body.notes).slice(0, 300),
+    body.favourite === undefined ? d.favourite : (body.favourite === true || body.favourite === '1' || body.favourite === 'true'));
+  return { ok: true };
+});
+route('DELETE', '/api/dishes/:id', {}, async ({ user, params }) => { const d = await dishOf(user, params.id); await q('DELETE FROM dishes WHERE id=$1', d.id); return { ok: true }; });
+
+// «ضيف المكونات للمشتريات»: مكونات أطباق الأسبوع كلها على احتياجات الشهر الحالي،
+// مدمجة بالاسم، ومش بتتكرر لو موجودة، وبتتسجل كحاجة صغيرة من غير تمن.
+route('POST', '/api/meals/shopping', {}, async ({ user, body }) => {
+  const start = weekStart(mealDay(body.week));
+  const month = thisMonth();
+  await ensureMonth(user.household_id, month, user.id);
+  const rows = await all(`SELECT d.ingredients FROM meal_plan m JOIN dishes d ON d.id = m.dish_id
+    WHERE m.household_id=$1 AND m.day BETWEEN $2::date AND $3::date`, user.household_id, start, shiftDate(start, 6));
+  const wanted = [];
+  for (const r of rows) for (const ing of (r.ingredients || [])) {
+    const name = String(ing).trim();
+    if (name && !wanted.some((w) => w.toLowerCase() === name.toLowerCase())) wanted.push(name);
+  }
+  const existing = await all('SELECT title FROM needs WHERE household_id=$1 AND month=$2', user.household_id, month);
+  const have = new Set(existing.map((n) => String(n.title).trim().toLowerCase()));
+  let added = 0, skipped = 0;
+  for (const name of wanted) {
+    if (have.has(name.toLowerCase())) { skipped += 1; continue; }
+    await q(`INSERT INTO needs (household_id,month,title,est,added_by,small) VALUES ($1,$2,$3,0,$4,true)`, user.household_id, month, name, user.id);
+    have.add(name.toLowerCase());
+    added += 1;
+  }
+  return { added, skipped, month, total: wanted.length };
+});
+
+// تنبيه يومي اختياري: «النهارده هنطبخ …» في الساعة اللي هو يحددها
+async function mealToday(user) {
+  const rows = await all(`SELECT m.slot, m.title FROM meal_plan m WHERE m.household_id=$1 AND m.day=$2::date`, user.household_id, cairo());
+  const out = {};
+  for (const r of rows) out[r.slot] = r.title;
+  return out;
+}
+
+// ---------- العربية: العداد، والحاجات اللي بتتغير، والبنزين ----------
+// «الجاي» بيتحسب من آخر مرة اتعملت: بالكيلو (آخر كيلو + المدة) أو بالمدة (آخر تاريخ + الشهور).
+// والاستهلاك من تعبئات الفل بس: المسافة بين أول وآخر تعبئة فل ÷ مجموع اللترات.
+const CAR_KINDS = ['زيت', 'فلتر', 'كاوتش', 'بطارية', 'فحص', 'ترخيص', 'تأمين', 'أخرى'];
+const addMonths = (iso, months) => {
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + Number(months), 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+};
+const vehiclesFor = async (user) => all(`SELECT * FROM vehicles WHERE household_id=$1 ORDER BY active DESC, id`, user.household_id);
+// متوسط الكيلومترات في اليوم من آخر ٦٠ يوم (من العداد): بيستخدم في تقدير تاريخ الحاجة بالكيلو
+const kmPerDay = async (v) => {
+  const rows = await all(`SELECT to_char(day,'YYYY-MM-DD') AS day, km FROM odometer_log WHERE vehicle_id=$1 AND day >= $2::date ORDER BY day`, v.id, shiftDate(cairo(), -60));
+  if (rows.length < 2) return null;
+  const first = rows[0], last = rows[rows.length - 1];
+  const days = dayDiff(last.day, first.day);
+  const km = Number(last.km) - Number(first.km);
+  if (!(days > 0) || !(km > 0)) return null;
+  return Math.round((km / days) * 10) / 10;
+};
+const carItemOut = (it, v, today, perDay) => {
+  const km = Number(v.km) || 0;
+  const lastKm = it.last_km == null ? null : Number(it.last_km);
+  const lastDate = it.last_date ? String(it.last_date).slice(0, 10) : null;
+  const dueKm = it.interval_km && lastKm != null ? lastKm + Number(it.interval_km) : null;
+  const dueDate = it.interval_months && lastDate ? addMonths(lastDate, it.interval_months) : null;
+  // تقدير تاريخ الحاجة بالكيلو: من متوسط الكيلومترات، ولو مفيش عداد كفاية مفيش تقدير مخترع
+  const etaDate = dueKm != null && perDay ? shiftDate(today, Math.round((dueKm - km) / perDay)) : null;
+  const leftKm = dueKm == null ? null : dueKm - km;
+  const leftDays = dueDate ? dayDiff(dueDate, today) : (etaDate ? dayDiff(etaDate, today) : null);
+  const overdue = (leftKm != null && leftKm <= 0) || (dueDate != null && dueDate < today);
+  const soon = !overdue && ((leftKm != null && leftKm <= 500) || (leftDays != null && leftDays <= 14));
+  return {
+    id: it.id, kind: it.kind, title: it.title || it.kind, interval_km: it.interval_km, interval_months: it.interval_months,
+    last_km: lastKm, last_date: lastDate, due_km: dueKm, due_date: dueDate, eta_date: etaDate,
+    left_km: leftKm, left_days: leftDays, overdue, soon,
+  };
+};
+const carOut = async (v, today) => {
+  const perDay = await kmPerDay(v);
+  const items = [];
+  for (const it of await all(`SELECT *, to_char(last_date,'YYYY-MM-DD') AS last_day FROM vehicle_items WHERE vehicle_id=$1 ORDER BY kind`, v.id)) {
+    items.push(carItemOut({ ...it, last_date: it.last_day }, v, today, perDay));
+  }
+  const fuel = await all(`SELECT to_char(day,'YYYY-MM-DD') AS day, litres, cost, km, is_full AS full FROM fuel_log WHERE vehicle_id=$1 ORDER BY day, id`, v.id);
+  // الاستهلاك: من أول تعبئة فل لآخر تعبئة فل، واللترات هي كل اللي اتحط بينهم (حتى التعبئات النص)
+  const firstIdx = fuel.findIndex((f) => f.full);
+  let lastIdx = -1;
+  for (let i = fuel.length - 1; i >= 0; i--) { if (fuel[i].full) { lastIdx = i; break; } }
+  let perLitre = null, perKm = null;
+  if (firstIdx >= 0 && lastIdx > firstIdx) {
+    const first = fuel[firstIdx], last = fuel[lastIdx];
+    const dist = Number(last.km) - Number(first.km);
+    const between = fuel.slice(firstIdx + 1, lastIdx + 1);
+    const litres = between.reduce((s2, f) => s2 + Number(f.litres), 0);
+    const cost = between.reduce((s2, f) => s2 + num(f.cost), 0);
+    if (dist > 0 && litres > 0) {
+      perLitre = Math.round((dist / litres) * 100) / 100;
+      perKm = Math.round((fromP(cost) / dist) * 100) / 100;
+    }
+  }
+  return {
+    id: v.id, name: v.name, plate: v.plate, km: Number(v.km), active: v.active, km_per_day: perDay,
+    items, fuel: fuel.slice(-12).map((f) => ({ day: f.day, litres: Number(f.litres), cost: fromP(f.cost), km: f.km, full: f.full })),
+    km_per_litre: perLitre, cost_per_km: perKm,
+    due_soon: items.filter((i) => i.overdue || i.soon).length,
+  };
+};
+
+route('GET', '/api/car', {}, async ({ user }) => {
+  const today = cairo();
+  const cars = [];
+  for (const v of await vehiclesFor(user)) cars.push(await carOut(v, today));
+  return { today, vehicles: cars, kinds: CAR_KINDS };
+});
+route('POST', '/api/car/vehicles', {}, async ({ user, body }) => {
+  const name = String(body.name || '').trim().slice(0, 60);
+  if (!name) throw bad('اسم العربية لازم يكون مكتوب');
+  const km = Math.max(0, Math.trunc(Number(body.km) || 0));
+  const r = await one('INSERT INTO vehicles (household_id,name,plate,km) VALUES ($1,$2,$3,$4) RETURNING id', user.household_id, name, String(body.plate || '').slice(0, 20), km);
+  if (km > 0) await q('INSERT INTO odometer_log (vehicle_id,day,km) VALUES ($1,$2::date,$3) ON CONFLICT (vehicle_id,day) DO UPDATE SET km=excluded.km', r.id, cairo(), km);
+  return { id: r.id };
+});
+const carOf = async (user, id) => {
+  const v = await one('SELECT * FROM vehicles WHERE id=$1 AND household_id=$2', Number(id), user.household_id);
+  if (!v) throw new HttpError(404, 'العربية مش موجودة');
+  return v;
+};
+route('PATCH', '/api/car/vehicles/:id', {}, async ({ user, params, body }) => {
+  const v = await carOf(user, params.id);
+  const name = body.name === undefined ? v.name : String(body.name).trim().slice(0, 60);
+  if (!name) throw bad('اسم العربية لازم يكون مكتوب');
+  await q('UPDATE vehicles SET name=$2, plate=$3, active=$4 WHERE id=$1', v.id, name,
+    body.plate === undefined ? v.plate : String(body.plate).slice(0, 20),
+    body.active === undefined ? v.active : (body.active === true || body.active === '1' || body.active === 'true'));
+  return { ok: true };
+});
+route('DELETE', '/api/car/vehicles/:id', {}, async ({ user, params }) => { const v = await carOf(user, params.id); await q('DELETE FROM vehicles WHERE id=$1', v.id); return { ok: true }; });
+
+// تحديث العداد: بيتسجل في السجل بتاريخ اليوم، والعربية بتاخد أكبر رقم (العداد مابيرجعش لورا)
+route('POST', '/api/car/vehicles/:id/km', {}, async ({ user, params, body }) => {
+  const v = await carOf(user, params.id);
+  const km = Math.trunc(Number(body.km));
+  if (!Number.isFinite(km) || km < 0) throw bad('قراية العداد غلط');
+  if (km < Number(v.km)) throw bad(`العداد مابيرجعش لورا: آخر قراية ${Number(v.km)} كم`);
+  await q('INSERT INTO odometer_log (vehicle_id,day,km) VALUES ($1,$2::date,$3) ON CONFLICT (vehicle_id,day) DO UPDATE SET km=excluded.km', v.id, cairo(), km);
+  await q('UPDATE vehicles SET km=$2 WHERE id=$1', v.id, km);
+  return { ok: true, km };
+});
+
+route('POST', '/api/car/vehicles/:id/items', {}, async ({ user, params, body }) => {
+  const v = await carOf(user, params.id);
+  const kind = CAR_KINDS.includes(String(body.kind)) ? String(body.kind) : 'أخرى';
+  const intervalKm = body.interval_km === undefined || body.interval_km === '' ? null : Math.trunc(Number(body.interval_km));
+  const intervalMonths = body.interval_months === undefined || body.interval_months === '' ? null : Math.trunc(Number(body.interval_months));
+  if (intervalKm == null && intervalMonths == null) throw bad('حدد المدة بالكيلو أو بالشهور');
+  const lastKm = body.last_km === undefined || body.last_km === '' ? Number(v.km) : Math.trunc(Number(body.last_km));
+  const lastDate = okDate(body.last_date) ? body.last_date : cairo();
+  const r = await one(`INSERT INTO vehicle_items (vehicle_id,kind,title,interval_km,interval_months,last_km,last_date)
+    VALUES ($1,$2,$3,$4,$5,$6,$7::date) RETURNING id`, v.id, kind, String(body.title || '').slice(0, 60), intervalKm, intervalMonths, lastKm, lastDate);
+  return { id: r.id };
+});
+const carItemOf = async (user, id) => {
+  const it = await one(`SELECT i.*, v.household_id FROM vehicle_items i JOIN vehicles v ON v.id=i.vehicle_id WHERE i.id=$1`, Number(id));
+  if (!it || it.household_id !== user.household_id) throw new HttpError(404, 'الحاجة مش موجودة');
+  return it;
+};
+route('PATCH', '/api/car/items/:id', {}, async ({ user, params, body }) => {
+  const it = await carItemOf(user, params.id);
+  const num2 = (k, cur) => (body[k] === undefined ? cur : (body[k] === '' || body[k] === null ? null : Math.trunc(Number(body[k]))));
+  await q(`UPDATE vehicle_items SET kind=$2, title=$3, interval_km=$4, interval_months=$5, last_km=$6, last_date=$7::date WHERE id=$1`,
+    it.id, body.kind && CAR_KINDS.includes(String(body.kind)) ? String(body.kind) : it.kind,
+    body.title === undefined ? it.title : String(body.title).slice(0, 60),
+    num2('interval_km', it.interval_km), num2('interval_months', it.interval_months),
+    num2('last_km', it.last_km), okDate(body.last_date) ? body.last_date : String(it.last_date).slice(0, 10));
+  return { ok: true };
+});
+route('DELETE', '/api/car/items/:id', {}, async ({ user, params }) => { const it = await carItemOf(user, params.id); await q('DELETE FROM vehicle_items WHERE id=$1', it.id); return { ok: true }; });
+// «اتعملت»: بتتسجل بالكيلو الحالي والنهارده، فالحاجة الجاية بتبدأ من هنا
+route('POST', '/api/car/items/:id/done', {}, async ({ user, params, body }) => {
+  const it = await carItemOf(user, params.id);
+  const v = await one('SELECT * FROM vehicles WHERE id=$1', it.vehicle_id);
+  const km = body.km === undefined || body.km === '' ? Number(v.km) : Math.trunc(Number(body.km));
+  const day = okDate(body.date) ? body.date : cairo();
+  await q('UPDATE vehicle_items SET last_km=$2, last_date=$3::date WHERE id=$1', it.id, km, day);
+  return { ok: true, km, date: day };
+});
+
+route('POST', '/api/car/vehicles/:id/fuel', {}, async ({ user, params, body }) => {
+  const v = await carOf(user, params.id);
+  const litres = Number(body.litres);
+  if (!(litres > 0)) throw bad('عدد اللترات غلط');
+  const km = body.km === undefined || body.km === '' ? Number(v.km) : Math.trunc(Number(body.km));
+  if (!Number.isFinite(km) || km < 0) throw bad('قراية العداد غلط');
+  const cost = body.cost === undefined || body.cost === '' ? 0 : toP(body.cost);
+  const full = !(body.full === false || body.full === '0' || body.full === 'false');
+  await q('INSERT INTO fuel_log (vehicle_id,day,litres,cost,km,is_full) VALUES ($1,$2::date,$3,$4,$5,$6)', v.id, okDate(body.day) ? body.day : cairo(), litres, cost, km, full);
+  if (km > Number(v.km)) await q('UPDATE vehicles SET km=$2 WHERE id=$1', v.id, km);
+  return { ok: true };
+});
+
+// اللي داخل في «النهارده»: حاجات العربية المستحقة خلال أسبوع أو اللي فاتت
+async function carSoon(user) {
+  const today = cairo();
+  const out = [];
+  for (const v of await vehiclesFor(user)) {
+    const c = await carOut(v, today);
+    for (const it of c.items) {
+      if (!(it.overdue || (it.left_days != null && it.left_days <= 7) || (it.left_km != null && it.left_km <= 500))) continue;
+      out.push({ vehicle: c.name, title: it.title, left_km: it.left_km, left_days: it.left_days, overdue: it.overdue, due_date: it.due_date || it.eta_date });
+    }
+  }
+  return out.slice(0, 5);
+}
+
+// ---------- الجمعية: شريك ثابت كل شهر، ودور بييجي مرة ----------
+// الحساب كله من التاريخ: الدور رقم n معاده بعد n-1 شهر من البداية، في يوم الدفع (أو يوم البداية).
+// اللي بدفع كل دور، وبستلم في أدواري أنا. الصافي = اللي استلمته ناقص اللي دفعته.
+const rotationDates = (r) => {
+  // التاريخ بييجي من الداتابيز كـDate، فبناخده نص جاهز (start_day) مش بنحوّله بنفسنا
+  const start = r.start_day || String(r.start_date).slice(0, 10);
+  const day = Number(r.payout_day || Number(start.slice(8, 10)));
+  const out = [];
+  for (let n = 1; n <= Number(r.participants); n++) {
+    const [y, m] = start.split('-').map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + (n - 1), 1));
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const dd = Math.min(Math.max(1, day), last);
+    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(dd).padStart(2, '0')}`);
+  }
+  return out;
+};
+const rotationsFor = async (user) => all(`SELECT *, to_char(start_date,'YYYY-MM-DD') AS start_day FROM rotations WHERE household_id=$1 AND (NOT private OR owner_id=$2) ORDER BY active DESC, start_date DESC, id DESC`, user.household_id, user.id);
+const rotationOut = async (r, today) => {
+  const dates = rotationDates(r);
+  const rows = await all(`SELECT cycle, kind, done FROM rotation_payments WHERE rotation_id=$1`, r.id);
+  const doneSet = new Set(rows.filter((p) => p.kind === 'pay' && p.done).map((p) => Number(p.cycle)));
+  const recvSet = new Set(rows.filter((p) => p.kind === 'receive' && p.done).map((p) => Number(p.cycle)));
+  const slots = (r.slots || []).map(Number).filter((x) => x >= 1 && x <= Number(r.participants));
+  const share = fromP(r.share);
+  const cycles = dates.map((date, i) => ({
+    cycle: i + 1, date,
+    mine: slots.includes(i + 1),
+    paid: doneSet.has(i + 1),
+    received: recvSet.has(i + 1),
+    late: !doneSet.has(i + 1) && !recvSet.has(i + 1) && date < today,
+  }));
+  const paidCount = cycles.filter((c) => c.paid).length;
+  const paidTotal = paidCount * share;
+  const remaining = (Number(r.participants) - paidCount) * share;
+  const collectEach = Number(r.participants) * share;
+  const collected = recvSet.size * collectEach;
+  const next = cycles.find((c) => !c.paid) || null;
+  return {
+    id: r.id, name: r.name, share, participants: Number(r.participants), slots, payout_day: r.payout_day,
+    start_date: r.start_day || String(r.start_date).slice(0, 10), private: r.private, note: r.note, active: r.active,
+    cycles, paid_count: paidCount, paid_total: paidTotal, remaining, collect_each: collectEach,
+    collect_total: slots.length * collectEach, collected, net: collected - paidTotal,
+    next: next ? { cycle: next.cycle, date: next.date, mine: next.mine, late: next.late } : null,
+    next_collect: cycles.find((c) => c.mine && !c.received) || null,
+  };
+};
+const rotationBody = (body, cur = {}) => {
+  const pick = (k, def) => (body[k] === undefined ? def : body[k]);
+  const name = String(pick('name', cur.name || '')).trim().slice(0, 80);
+  if (!name) throw bad('اسم الجمعية لازم يكون مكتوب');
+  const share = toP(pick('share', cur.share == null ? null : fromP(cur.share)));
+  if (!share || share <= 0) throw bad('الشريك لازم يكون أكبر من صفر');
+  const participants = Math.trunc(Number(pick('participants', cur.participants ?? 10)));
+  if (!Number.isFinite(participants) || participants < 2 || participants > 60) throw bad('عدد المشاركين من ٢ لـ٦٠');
+  const curStart = cur.start_day || (cur.start_date ? String(cur.start_date).slice(0, 10) : '');
+  const start_date = okDate(pick('start_date', curStart || cairo())) ? pick('start_date', curStart || cairo()) : cairo();
+  const payout_day = pick('payout_day', cur.payout_day) === null || pick('payout_day', cur.payout_day) === '' ? null : Math.max(1, Math.min(31, Math.trunc(Number(pick('payout_day', cur.payout_day ?? Number(start_date.slice(8, 10))))) || Number(start_date.slice(8, 10))));
+  const slotsRaw = pick('slots', cur.slots || []);
+  const slots = (Array.isArray(slotsRaw) ? slotsRaw : String(slotsRaw).split(',')).map((x) => Math.trunc(Number(x))).filter((x) => x >= 1 && x <= participants);
+  const flag = (k, def) => { const v = pick(k, def); return v === true || v === '1' || v === 'true'; };
+  return { name, share, participants, start_date, payout_day, slots: [...new Set(slots)].sort((a, b) => a - b), private: flag('private', !!cur.private), note: String(pick('note', cur.note || '')).slice(0, 300), active: flag('active', cur.active !== false) };
+};
+
+route('GET', '/api/rotations', {}, async ({ user }) => {
+  const today = cairo();
+  const list = [];
+  for (const r of await rotationsFor(user)) list.push(await rotationOut(r, today));
+  return { today, rotations: list, totals: { count: list.length, net: list.reduce((s2, r) => s2 + r.net, 0), remaining: list.reduce((s2, r) => s2 + r.remaining, 0) } };
+});
+
+route('POST', '/api/rotations', {}, async ({ user, body }) => {
+  const v = rotationBody(body);
+  const r = await one(`INSERT INTO rotations (household_id,owner_id,name,share,start_date,participants,slots,payout_day,private,note,active)
+    VALUES ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    user.household_id, user.id, v.name, v.share, v.start_date, v.participants, v.slots, v.payout_day, v.private, v.note, v.active);
+  return { id: r.id };
+});
+
+const rotationEdit = async (user, id) => {
+  const r = await one(`SELECT *, to_char(start_date,'YYYY-MM-DD') AS start_day FROM rotations WHERE id=$1 AND household_id=$2`, Number(id), user.household_id);
+  if (!r) throw new HttpError(404, 'الجمعية مش موجودة');
+  if (r.private && r.owner_id !== user.id) throw new HttpError(404, 'الجمعية مش موجودة');
+  return r;
+};
+
+route('PATCH', '/api/rotations/:id', {}, async ({ user, params, body }) => {
+  const r = await rotationEdit(user, params.id);
+  const v = rotationBody(body, r);
+  await q(`UPDATE rotations SET name=$2, share=$3, participants=$4, start_date=$5::date, slots=$6, payout_day=$7, private=$8, note=$9, active=$10 WHERE id=$1`,
+    r.id, v.name, v.share, v.participants, v.start_date, v.slots, v.payout_day, v.private, v.note, v.active);
+  return { ok: true };
+});
+
+route('DELETE', '/api/rotations/:id', {}, async ({ user, params }) => {
+  const r = await rotationEdit(user, params.id);
+  await q('DELETE FROM rotations WHERE id=$1', r.id);
+  return { ok: true };
+});
+
+// «اتدفعت» للدور، أو «استلمت» في دوري
+route('POST', '/api/rotations/:id/pay', {}, async ({ user, params, body }) => {
+  const r = await rotationEdit(user, params.id);
+  const cycle = Math.trunc(Number(body.cycle));
+  if (!Number.isFinite(cycle) || cycle < 1 || cycle > Number(r.participants)) throw bad('الدور غلط');
+  const kind = body.kind === 'receive' ? 'receive' : 'pay';
+  const done = body.done === undefined ? true : (body.done === true || body.done === '1' || body.done === 'true');
+  const amount = kind === 'receive' ? num(r.share) * Number(r.participants) : num(r.share);
+  await q(`INSERT INTO rotation_payments (rotation_id,cycle,kind,amount,done,done_at) VALUES ($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (rotation_id,cycle,kind) DO UPDATE SET done=excluded.done, amount=excluded.amount, done_at=excluded.done_at`,
+    r.id, cycle, kind, amount, done, done ? new Date() : null);
+  return { ok: true, cycle, kind, done };
+});
+
+// ---------- الويدجت: قراءة صغيرة وسريعة للشاشة الرئيسية ----------
+// الشل بيسألها كل نص ساعة ويخزّنها، والعداد بيتحسب على الجهاز من وقت الصلاة نفسه، فالشاشة
+// بتفضل صح بين السؤالين. أي حاجة مش معروفة بتتحط null، والشاشة بتقول «آخر تحديث» بدل رقم مخترع.
+route('GET', '/api/widget', {}, async ({ user }) => {
+  const day = cairo();
+  const now = Date.now();
+  const p = prayerOfDay(hhmm(), day);
+  const next = p && p.next ? { name: p.next.name, at: p.next.at, at_ms: (() => {
+    const ms = Date.parse(`${day}T00:00:00Z`) + (hhmmMin(p.next.at) - 120) * 60e3;
+    return p.next.day === 'tomorrow' ? ms + 86400e3 : ms;
+  })() } : null;
+  const rows = [];
+  const hb = await habitData(user, day);
+  for (const x of hb.schedules) {
+    if (!x.today) continue;
+    if (x.user_id != null && x.user_id !== user.id) continue;
+    rows.push({ title: x.title, at: x.start || null, url: '/#/habits' });
+  }
+  for (const r of hb.routines) {
+    if (!r.today || r.done) continue;
+    rows.push({ title: r.title, at: r.at || null, url: '/#/today' });
+  }
+  rows.sort((a, b) => (a.at ? 0 : 1) - (b.at ? 0 : 1) || String(a.at || '').localeCompare(String(b.at || '')));
+  const bills = (await billsSoon(user)).map((b) => ({ title: b.title, due: b.due_date, days: b.days, amount: b.amount, url: '/#/bills' }));
+  return { v: 1, ts: now, day, prayer: next, items: rows.slice(0, 3), bills: bills.slice(0, 3), money: null };
+});
+
+// ---------- ورق البيت: مستندات مشفّرة على السيرفر ----------
+// الملفات على volume (/data/docs) مش في الداتابيز، ومشفّرة AES-256-GCM بمفتاح DOCS_KEY.
+// من غير المفتاح الشاشة بتقول إزاي يتظبط، ومابتخترعش مفتاح ولا بتخزن ملف مشفّر بمفتاح عشوائي.
+const docTypes = () => docs.TYPES;
+const docVisible = (user, d) => !d.private || d.owner_id === user.id;
+
+route('GET', '/api/docs', {}, async ({ user }) => {
+  const rows = await all(`SELECT *, to_char(expiry,'YYYY-MM-DD') AS expiry_day FROM documents WHERE household_id=$1 AND (NOT private OR owner_id=$2) ORDER BY created_at DESC, id DESC`, user.household_id, user.id);
+  const out = [];
+  for (const d of rows) {
+    const files = await all('SELECT id, position, mime, size, sha256 FROM document_files WHERE document_id=$1 ORDER BY position', d.id);
+    out.push({
+      id: d.id, title: d.title, type: d.type, private: d.private, owner: d.owner_id,
+      expiry: d.expiry_day || null, remind_days: d.remind_days || [30, 7, 1],
+      notes: d.notes, tags: d.tags || [], created_at: d.created_at,
+      files: files.map((f) => ({ id: f.id, position: f.position, mime: f.mime, size: num(f.size), sha256: f.sha256 })),
+      size: files.reduce((s2, f) => s2 + num(f.size), 0),
+      links: await all('SELECT kind, ref_id FROM doc_links WHERE document_id=$1', d.id),
+    });
+  }
+  return {
+    configured: docs.configured(), key_mode: await docs.keyMode(), types: docTypes(), setup: docs.SETUP,
+    max_bytes: docs.MAX_BYTES, space: await docs.space(), documents: out,
+    // تحذير الشاشة لما المفتاح على نفس الجهاز: أي حد ياخد السيرفر ياخد الاتنين
+    key_warning: (await docs.keyMode()) === 'file'
+      ? 'المفتاح ده متحفظ على نفس السيرفر جنب الملفات، يعني اللي ياخد الجهاز ياخد المفتاح والمستندات مع بعض. انسخه في مدير باسوردات دلوقتي. ولو حبيت يبقى بره السيرفر، حط DOCS_KEY في .env والبرنامج هيستخدمه هو.'
+      : null,
+  };
+});
+
+// الرفع: الجسم هو الملف نفسه (octet-stream) والبيانات في الـquery، عشان ١٥ ميجا ماتتحولش base64.
+// صفحة أولى من غير id بتعمل مستند جديد، وصفحات بعده بتيجي بـid وposition.
+route('POST', '/api/docs', { maxBytes: docs.MAX_BYTES + 1024, raw: true }, async ({ user, body, query }) => {
+  if (!Buffer.isBuffer(body) || !body.length) throw bad('مفيش ملف في الطلب');
+  const idRaw = String(query.id || '').trim();
+  const title = String(query.title || '').trim().slice(0, 120);
+  const type = docTypes().includes(String(query.type || '')) ? String(query.type) : 'أخرى';
+  const privateDoc = query.private === '1' || query.private === 'true';
+  const mime = String(query.mime || 'application/octet-stream').slice(0, 80);
+  let doc;
+  if (idRaw) {
+    doc = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(idRaw), user.household_id);
+    if (!doc) throw new HttpError(404, 'المستند مش موجود');
+    if (!docVisible(user, doc)) throw new HttpError(404, 'المستند مش موجود');
+    if (doc.owner_id !== user.id) throw new HttpError(403, 'الصفحات بتتضاف من اللي رفع المستند بس');
+  } else {
+    if (!title) throw bad('اسم المستند لازم يكون مكتوب');
+    const expiry = okDate(query.expiry) ? query.expiry : null;
+    doc = await one(`INSERT INTO documents (household_id,owner_id,title,type,private,expiry,notes,tags)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      user.household_id, user.id, title, type, privateDoc, expiry, String(query.notes || '').slice(0, 500),
+      String(query.tags || '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12));
+  }
+  const pos = Math.max(1, Math.min(50, Math.trunc(Number(query.position || 1)) || 1));
+  const rel = `${user.household_id}/${doc.id}/${pos}.bin`;
+  const saved = await docs.writeEncrypted(rel, Readable.from([body]));
+  await q(`INSERT INTO document_files (document_id,position,path,mime,size,sha256) VALUES ($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (document_id,position) DO UPDATE SET path=excluded.path, mime=excluded.mime, size=excluded.size, sha256=excluded.sha256`,
+    doc.id, pos, saved.path, mime, saved.size, saved.sha256);
+  return { ok: true, id: doc.id, position: pos, size: saved.size, sha256: saved.sha256, space: await docs.space() };
+});
+
+// القراءة: من التطبيق بس (الجلسة)، ولو المستند خاص فصاحبه بس
+route('GET', '/api/docs/:id/file/:pos', {}, async ({ user, params, res }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  const f = await one('SELECT * FROM document_files WHERE document_id=$1 AND position=$2', d.id, Number(params.pos));
+  if (!f) throw new HttpError(404, 'الصفحة مش موجودة');
+  const stream = await docs.readDecrypted(f.path);
+  res.writeHead(200, { 'Content-Type': f.mime || 'application/octet-stream', 'Cache-Control': 'no-store', 'Content-Disposition': 'inline' });
+  await pipelinePromise(stream, res);
+  return null;
+});
+
+route('PATCH', '/api/docs/:id', {}, async ({ user, params, body }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  const title = body.title === undefined ? d.title : String(body.title).trim().slice(0, 120);
+  if (!title) throw bad('اسم المستند لازم يكون مكتوب');
+  const type = body.type === undefined ? d.type : (docTypes().includes(String(body.type)) ? String(body.type) : d.type);
+  const expiry = body.expiry === undefined ? d.expiry : (okDate(body.expiry) ? body.expiry : null);
+  const notes = body.notes === undefined ? d.notes : String(body.notes).slice(0, 500);
+  const tags = body.tags === undefined ? d.tags : (Array.isArray(body.tags) ? body.tags : String(body.tags).split(',')).map((t) => String(t).trim()).filter(Boolean).slice(0, 12);
+  const priv = body.private === undefined ? d.private : (body.private === true || body.private === '1');
+  await q('UPDATE documents SET title=$2, type=$3, expiry=$4, notes=$5, tags=$6, private=$7 WHERE id=$1', d.id, title, type, expiry, notes, tags, priv);
+  return { ok: true };
+});
+
+// المفتاح نفسه: بيتعرض للمالك عشان ينسخه في مدير باسوردات. في وضع .env مفيش مفتاح بيرجع من هنا.
+route('GET', '/api/docs/key', { owner: true }, async () => {
+  const mode = await docs.keyMode();
+  const hex = await docs.fileKeyHex();
+  return { mode, key: hex, warning: mode === 'file'
+    ? 'المفتاح ده على نفس السيرفر جنب المستندات. انسخه في مدير باسوردات: لو ضاع، المستندات مش هتتقرا تاني.'
+    : 'المفتاح في .env بره الملفات. النسخة اللي في مدير الباسوردات هي الأمان بتاعك.' };
+});
+
+// ربط المستند بحاجة في البيت: فاتورة أو احتياج. الربط مالوش ملف، بس صف في doc_links.
+route('POST', '/api/docs/:id/link', {}, async ({ user, params, body }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  const kind = String(body.kind || '');
+  if (!['need', 'bill'].includes(kind)) throw bad('الربط بيبقى بفاتورة أو احتياج');
+  const ref = Math.trunc(Number(body.ref_id));
+  if (!Number.isFinite(ref) || ref <= 0) throw bad('اختار الحاجة اللي تربطها');
+  const exists = kind === 'bill'
+    ? await one('SELECT 1 x FROM bills WHERE id=$1 AND household_id=$2', ref, user.household_id)
+    : await one('SELECT 1 x FROM needs WHERE id=$1 AND household_id=$2', ref, user.household_id);
+  if (!exists) throw new HttpError(404, 'الحاجة مش موجودة');
+  await q('INSERT INTO doc_links (document_id,kind,ref_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', d.id, kind, ref);
+  return { ok: true };
+});
+route('DELETE', '/api/docs/:id/link/:kind/:ref', {}, async ({ user, params }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  await q('DELETE FROM doc_links WHERE document_id=$1 AND kind=$2 AND ref_id=$3', d.id, String(params.kind), Number(params.ref));
+  return { ok: true };
+});
+
+route('DELETE', '/api/docs/:id', {}, async ({ user, params }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  await docs.removeDocDir(`${user.household_id}/${d.id}`);
+  await q('DELETE FROM documents WHERE id=$1', d.id);
+  return { ok: true };
+});
+
+// ---------- الفواتير: اللي بيتدفع كل شهر في ميعاده ----------
+// الفاتورة قالب بيتكرر، والدفعة بتتسجل لكل شهر لوحدها (period = YYYY-MM). فالفاتورة اللي مادفعتهاش
+// الشهر اللي فات بتفضل «متأخرة» في سجلها، والشهر الجديد بيبدأ نضيف.
+const BILL_PRESETS = ['كهرباء', 'غاز', 'مياه', 'إنترنت', 'موبايل', 'مصاريف المدرسة', 'إيجار', 'قسط', 'تأمين', 'اشتراك'];
+const BILL_STATUS = { paid: 'اتدفعت', late: 'متأخرة', soon: 'قريبة', due: 'لسه' };
+const billMonth = (v) => (okMonth(v) ? v : thisMonth());
+const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+// آخر يوم في الشهر: الفاتورة يوم ٣١ في شهر ٣٠ يوم بتستحق آخره، مش أول الشهر اللي بعده
+const billDueDate = (bill, period) => {
+  const [y, m] = period.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const day = Math.max(1, Math.min(Number(bill.due_day) || 1, last));
+  return `${period}-${String(day).padStart(2, '0')}`;
+};
+// هل الفاتورة دي ليها دفعة في الشهر ده؟
+const billApplies = (bill, period) => {
+  if (!bill.active) return false;
+  if (bill.start_month && period < bill.start_month) return false;
+  if (bill.recurrence === 'yearly') {
+    const mm = Number(bill.due_month || (bill.start_month || period).slice(5, 7));
+    return Number(period.slice(5, 7)) === mm;
+  }
+  if (bill.recurrence === 'months') {
+    const n = Math.max(1, Number(bill.every_months) || 1);
+    const start = bill.start_month || period;
+    const idx = (Number(period.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + (Number(period.slice(5, 7)) - Number(start.slice(5, 7)));
+    return idx >= 0 && idx % n === 0;
+  }
+  return true;
+};
+const billStatus = (bill, period, paid, today) => {
+  if (paid) return 'paid';
+  const due = billDueDate(bill, period);
+  if (due < today) return 'late';
+  if (dayDiff(due, today) <= 3) return 'soon';
+  return 'due';
+};
+// اللي بيشوفه المستخدم: فواتير البيت + فواتيره الخاصة هو بس
+const billsFor = async (user, { onlyActive = true } = {}) => all(
+  `SELECT * FROM bills WHERE household_id=$1 AND (NOT private OR created_by=$2) ${onlyActive ? 'AND active' : ''} ORDER BY due_day, id`,
+  user.household_id, user.id);
+const billOut = async (b, period, today) => {
+  const pay = await one('SELECT amount, note, paid_at, paid_by FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+  const hist = await all(`SELECT period, amount FROM bill_payments WHERE bill_id=$1 ORDER BY period DESC LIMIT 12`, b.id);
+  return {
+    id: b.id, title: b.title, category: b.category, expected: fromP(b.expected),
+    recurrence: b.recurrence, every_months: b.every_months, due_day: b.due_day, due_month: b.due_month,
+    due_date: billDueDate(b, period), period, status: billStatus(b, period, pay, today),
+    paid: pay ? { amount: fromP(pay.amount), note: pay.note, at: pay.paid_at, by: pay.paid_by } : null,
+    private: b.private, remind_days: b.remind_days, to_expense: b.to_expense, active: b.active,
+    history: hist.map((h) => ({ period: h.period, amount: fromP(h.amount) })).reverse(),
+  };
+};
+const billBody = (body, current = {}) => {
+  const pick = (k, def) => (body[k] === undefined ? def : body[k]);
+  const title = String(pick('title', current.title || '')).trim().slice(0, 80);
+  if (!title) throw bad('اسم الفاتورة لازم يكون مكتوب');
+  const category = String(pick('category', current.category || 'تاني')).trim().slice(0, 40) || 'تاني';
+  const due_day = Math.trunc(Number(pick('due_day', current.due_day ?? 1)));
+  if (!Number.isFinite(due_day) || due_day < 1 || due_day > 31) throw bad('يوم الاستحقاق من ١ لـ٣١');
+  const recurrence = ['monthly', 'yearly', 'months'].includes(pick('recurrence', current.recurrence)) ? pick('recurrence', current.recurrence) : 'monthly';
+  const every_months = Math.max(1, Math.min(24, Math.trunc(Number(pick('every_months', current.every_months ?? 1))) || 1));
+  const remind_days = Math.max(0, Math.min(30, Math.trunc(Number(pick('remind_days', current.remind_days ?? 2))) || 0));
+  const rawExp = pick('expected', current.expected == null ? null : fromP(current.expected));
+  const expected = rawExp === null || rawExp === '' || rawExp === undefined ? null : toP(rawExp);
+  if (expected !== null && expected < 0) throw bad('المبلغ المتوقع مش سالب');
+  const due_month = recurrence === 'yearly' ? Math.max(1, Math.min(12, Math.trunc(Number(pick('due_month', current.due_month ?? Number(thisMonth().slice(5, 7))))))) : null;
+  const start_month = okMonth(pick('start_month', current.start_month)) ? pick('start_month', current.start_month) : thisMonth();
+  const flagOf = (k, def) => { const v = pick(k, def); return v === true || v === '1' || v === 'true' || v === 'on'; };
+  return { title, category, expected, recurrence, every_months, due_day, due_month, start_month, remind_days, active: flagOf('active', current.active !== false), private: flagOf('private', !!current.private), to_expense: flagOf('to_expense', !!current.to_expense) };
+};
+
+route('GET', '/api/bills', {}, async ({ user, query }) => {
+  const month = billMonth(query.month);
+  const today = cairo();
+  const bills = [];
+  for (const b of await billsFor(user)) if (billApplies(b, month)) bills.push(await billOut(b, month, today));
+  bills.sort((a, b) => (a.status === 'paid') - (b.status === 'paid') || a.due_date.localeCompare(b.due_date));
+  const expected = bills.reduce((s, b) => s + Number(b.expected || 0), 0);
+  const paid = bills.reduce((s, b) => s + Number(b.paid ? b.paid.amount : 0), 0);
+  return { month, today, bills, presets: BILL_PRESETS, status: BILL_STATUS,
+    totals: { expected, paid, remaining: Math.max(0, expected - paid), count: bills.length, unpaid: bills.filter((b) => b.status !== 'paid').length } };
+});
+
+route('POST', '/api/bills', {}, async ({ user, body }) => {
+  const v = billBody(body);
+  const r = await one(`INSERT INTO bills (household_id,title,category,expected,recurrence,every_months,due_day,due_month,start_month,remind_days,active,private,to_expense,created_by)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+    user.household_id, v.title, v.category, v.expected, v.recurrence, v.every_months, v.due_day, v.due_month, v.start_month, v.remind_days, v.active, v.private, v.to_expense, user.id);
+  return { id: r.id };
+});
+
+const billForEdit = async (user, id) => {
+  const b = await one('SELECT * FROM bills WHERE id=$1 AND household_id=$2', Number(id), user.household_id);
+  if (!b) throw new HttpError(404, 'الفاتورة مش موجودة');
+  // الفاتورة الخاصة بتاعت صاحبها بس، حتى في التعديل والمسح
+  if (b.private && b.created_by !== user.id) throw new HttpError(404, 'الفاتورة مش موجودة');
+  return b;
+};
+
+route('PATCH', '/api/bills/:id', {}, async ({ user, params, body }) => {
+  const b = await billForEdit(user, params.id);
+  const v = billBody(body, b);
+  await q(`UPDATE bills SET title=$2, category=$3, expected=$4, recurrence=$5, every_months=$6, due_day=$7, due_month=$8,
+    start_month=$9, remind_days=$10, active=$11, private=$12, to_expense=$13 WHERE id=$1`,
+    b.id, v.title, v.category, v.expected, v.recurrence, v.every_months, v.due_day, v.due_month, v.start_month, v.remind_days, v.active, v.private, v.to_expense);
+  return { ok: true };
+});
+
+route('DELETE', '/api/bills/:id', {}, async ({ user, params }) => {
+  const b = await billForEdit(user, params.id);
+  await q('DELETE FROM bills WHERE id=$1', b.id);
+  return { ok: true };
+});
+
+// «اتدفعت»: بتسجّل المبلغ الحقيقي (مش المتوقع)، وبترجّعه كمان ٢٤ ساعة لو اتدفعت بالغلط
+route('POST', '/api/bills/:id/pay', {}, async ({ user, params, body }) => {
+  const b = await billForEdit(user, params.id);
+  const period = okMonth(body.period) ? body.period : thisMonth();
+  const amount = body.amount === undefined || body.amount === null || body.amount === '' ? (b.expected == null ? 0 : num(b.expected)) : toP(body.amount);
+  if (amount === null || amount < 0) throw bad('المبلغ غلط');
+  const note = String(body.note || '').slice(0, 200);
+  // لو الفاتورة مربوطة بالمصروفات، الدفعة بتتحوّل مصروف في شهري على أول حساب لللي دفع
+  let expenseId = null;
+  if (b.to_expense) {
+    const acc = await one('SELECT id FROM accounts WHERE user_id=$1 ORDER BY (kind=\'card\'), id LIMIT 1', user.id);
+    if (acc) {
+      const e = await one('INSERT INTO expenses (user_id,account_id,amount,date,category,note) VALUES ($1,$2,$3,$4,\'house\',$5) RETURNING id',
+        user.id, acc.id, amount, cairo(), `فاتورة ${b.title}`.slice(0, 200));
+      expenseId = e.id;
+    }
+  }
+  const r = await one(`INSERT INTO bill_payments (bill_id,period,amount,note,paid_by,expense_id) VALUES ($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (bill_id,period) DO UPDATE SET amount=excluded.amount, note=excluded.note, paid_by=excluded.paid_by, paid_at=now()
+    RETURNING id, paid_at`, b.id, period, amount, note, user.id, expenseId);
+  return { ok: true, id: r.id, period, amount: fromP(amount), expense: !!expenseId, undo_until: new Date(Date.now() + 24 * 3600e3).toISOString() };
+});
+
+route('DELETE', '/api/bills/:id/pay/:period', {}, async ({ user, params }) => {
+  const b = await billForEdit(user, params.id);
+  const period = String(params.period || '');
+  if (!okMonth(period)) throw bad('الشهر غلط');
+  const p = await one('SELECT * FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+  if (!p) throw new HttpError(404, 'مفيش دفعة للشهر ده');
+  const age = Date.now() - new Date(p.paid_at).getTime();
+  if (age > 24 * 3600e3) throw bad('الرجوع متاح ٢٤ ساعة بس. عدّل المبلغ بدفعة جديدة لو محتاج.');
+  if (p.expense_id) await q('DELETE FROM expenses WHERE id=$1 AND user_id=$2', p.expense_id, p.paid_by || user.id);
+  await q('DELETE FROM bill_payments WHERE id=$1', p.id);
+  return { ok: true };
+});
+
+// اللي داخل في «النهارده»: متأخر، أو مستحق خلال ٣ أيام
+async function billsSoon(user) {
+  const today = cairo(); const month = thisMonth();
+  const out = [];
+  for (const b of await billsFor(user)) {
+    for (const period of [shiftMonth(month, -1), month]) {
+      if (!billApplies(b, period)) continue;
+      const paid = await one('SELECT 1 x FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+      if (paid) continue;
+      const due = billDueDate(b, period);
+      const diff = dayDiff(due, today);
+      if (diff > 3) continue;
+      out.push({ id: b.id, title: b.title, category: b.category, due_date: due, period, days: diff, amount: b.expected == null ? null : fromP(b.expected), late: diff < 0 });
+    }
+  }
+  return out.sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 6);
+}
+
+// تذكيرات الفاتورة: قبل معادها بـN أيام، ويوم المعاد، وصباح اليوم اللي بعده لو لسه مادفعتهاش
+const billReminders = (b, period) => {
+  const due = billDueDate(b, period);
+  const out = [];
+  const rd = Math.max(0, Number(b.remind_days) || 0);
+  if (rd > 0) out.push({ date: shiftDate(due, -rd), kind: 'pre', due });
+  out.push({ date: due, kind: 'due', due });
+  out.push({ date: shiftDate(due, 1), kind: 'late', due });
+  return out;
+};
+const BILL_REMIND_AT = '09:00';
+const BILL_GRACE_MIN = 180;
+
+// ---------- تنبيهات السيرفر: نفس أرقام الشاشة، بس بقرار ----------
+// التنبيه بييجي مرة واحدة لكل مشكلة، وبيفضل ساكت لحد ما تتحل، وساعتها «رجع طبيعي» مرة واحدة.
+// الحالة محفوظة في الداتابيز (alert_state) عشان إعادة تشغيل البرنامج ماتبعتش نفس المشكلة تاني.
+const jsonOr = (v, def) => { try { const x = JSON.parse(String(v)); return x && typeof x === 'object' ? x : def; } catch { return def; } };
+const alertSettings = async (uid) => alerts.normalise(jsonOr(await pref(uid, 'alerts', '{}'), {}));
+
+async function alertStateFor(householdId) {
+  const rows = await all('SELECT key, kind, active, since, streak, notified, title, body, severity FROM alert_state WHERE household_id=$1', householdId);
+  const out = {};
+  for (const r of rows) out[r.key] = { ...r, since: r.since instanceof Date ? r.since.toISOString() : String(r.since) };
+  return out;
+}
+
+// دورة واحدة: بتقرا السيرفر، بتقرر، بتحفظ الحالة، وبتبعت اللي لازم يتبعت
+async function alertPassOne(u, { persist = true, send = true } = {}) {
+  const settings = await alertSettings(u.id);
+  if (!settings.on) {
+    if (persist) await q('DELETE FROM alert_state WHERE household_id=$1', u.household_id);
+    return { problems: [], sent: 0, off: true };
+  }
+  const status = await serverStatus();
+  const prev = await alertStateFor(u.household_id);
+  const res = alerts.evaluate({ status, state: prev, settings, allowed: control.ALLOWED, now: Date.now() });
+  if (persist) {
+    await q('DELETE FROM alert_state WHERE household_id=$1', u.household_id);
+    for (const [key, row] of Object.entries(res.state)) {
+      await q(`INSERT INTO alert_state (household_id,key,kind,active,since,streak,notified,title,body,severity,updated_at)
+               VALUES ($1,$2,$3,$4,$5::timestamptz,$6,$7,$8,$9,$10,now())
+               ON CONFLICT (household_id,key) DO UPDATE SET kind=excluded.kind, active=excluded.active, since=excluded.since,
+                 streak=excluded.streak, notified=excluded.notified, title=excluded.title, body=excluded.body,
+                 severity=excluded.severity, updated_at=now()`,
+        u.household_id, key, row.kind || 'other', !!row.active, row.since || new Date().toISOString(), row.streak || 0, !!row.notified, row.title || '', row.body || '', row.severity || 'warn');
+    }
+    await setPref(u.id, 'alerts_meta', JSON.stringify({ at: new Date().toISOString(), ok: !!(status && status.ok === true), backup: !!(status && status.backup), ts: status && status.ts ? Number(status.ts) : null }));
+  }
+  let sent = 0;
+  for (const n of res.notices) {
+    if (!send) { console.log('alert (no push)', n.key, n.title); continue; }
+    sent += await pushTo(u.id, { title: n.title, body: n.body, url: n.url });
+    console.log('alert sent', n.key, n.title, new Date().toISOString());
+  }
+  return { problems: res.problems.map((p) => ({ key: p.key, kind: p.kind, title: p.title, body: p.body, severity: p.severity, since: p.since })), sent };
+}
+
+async function alertPass() {
+  const owners = await all("SELECT * FROM users WHERE role='owner' AND NOT locked");
+  let total = 0;
+  for (const u of owners) total += (await alertPassOne(u)).sent;
+  return total;
+}
+
+route('GET', '/api/alerts', { owner: true }, async ({ user }) => {
+  const settings = await alertSettings(user.id);
+  const rows = await all(`SELECT key, kind, title, body, severity, since, notified FROM alert_state WHERE household_id=$1 AND active ORDER BY since`, user.household_id);
+  const meta = jsonOr(await pref(user.id, 'alerts_meta', '{}'), {});
+  const status = await serverStatus();
+  return {
+    settings,
+    problems: rows.map((r) => ({ ...r, since: r.since instanceof Date ? r.since.toISOString() : String(r.since) })),
+    meta,
+    allowed: control.ALLOWED,
+    // الشاشة بتقول بصراحة: لو النود القديم لسه في n8n، عمر الباكاب مش بيوصل، فتنبيهه مش شغال
+    backup_reported: !!(status && status.ok === true && status.backup),
+  };
+});
+
+route('PUT', '/api/alerts', { owner: true }, async ({ user, body }) => {
+  const settings = alerts.normalise(body && body.settings);
+  await setPref(user.id, 'alerts', JSON.stringify(settings));
+  // الإعدادات دي بتغيّر امتى الموبايل يصحى، فبتتكتب في سجل المراجعة زي أي إعداد تحكم
+  await audit(user, 'alerts_settings', 'server', JSON.stringify(settings).slice(0, 280), '');
+  return { settings };
+});
+
+// فحص فوري من الشاشة: بيقرا السيرفر دلوقتي وبيقول المشاكل، من غير ما يبعت تنبيهات مكررة
+route('POST', '/api/alerts/check', { owner: true }, async ({ user }) => {
+  // بيحفظ الحالة (عشان عدّاد القراءات يكمّل) بس مابيبعتش تنبيهات: اللي بيبعت هو الدورة كل دقيقتين
+  const r = await alertPassOne(user, { persist: true, send: false });
+  return r;
+});
+
 
 // ---------- تطبيق الموبايل: نسخته وملفه ----------
 // الشل بيسأل «فيه نسخة أحدث من اللي أنا شغال بيها؟» وياخد الملف من نفس السيرفر اللي هو متصل بيه،
@@ -1369,6 +2210,78 @@ async function dueFor(user, ctx = {}) {
     WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3 ORDER BY m.id DESC LIMIT 1`, user.household_id, user.id, seen);
   if (unread) items.push({ key: 'msg:' + unread.id, day, ...messagePayload(unread.who, unread.body) });
 
+  // الفواتير: الساعة ٩ بتوقيت القاهرة، قبل المعاد ويومه وصباح اللي بعده لو لسه مادفعتهاش
+  const billDay = cairo();
+  const billMonthNow = billDay.slice(0, 7);
+  for (const b of await billsFor(user)) {
+    for (const period of [shiftMonth(billMonthNow, -1), billMonthNow]) {
+      if (!billApplies(b, period)) continue;
+      const paid = await one('SELECT 1 x FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+      for (const r of billReminders(b, period)) {
+        if (r.date !== billDay) continue;
+        if (r.kind === 'late' && paid) continue;
+        const target = hhmmMin(BILL_REMIND_AT);
+        if (nowMin < target || nowMin >= target + BILL_GRACE_MIN) continue;
+        items.push({ key: `bill:${b.id}:${period}:${r.kind}`, day, ...billPayload(b.title, r.due, r.kind) });
+      }
+    }
+  }
+
+  // ورق البيت: قبل الانتهاء بـ٣٠ و٧ ويوم (أو اللي هو محدده)، الساعة ٩
+  const docDay = cairo();
+  for (const d of await all(`SELECT *, to_char(expiry,'YYYY-MM-DD') AS expiry_day FROM documents WHERE household_id=$1 AND expiry IS NOT NULL AND (NOT private OR owner_id=$2)`, user.household_id, user.id)) {
+    const exp = d.expiry_day;
+    const leads = Array.isArray(d.remind_days) && d.remind_days.length ? d.remind_days : [30, 7, 1];
+    for (const lead of leads) {
+      if (shiftDate(exp, -Number(lead)) !== docDay) continue;
+      const target = hhmmMin(BILL_REMIND_AT);
+      if (nowMin < target || nowMin >= target + BILL_GRACE_MIN) continue;
+      items.push({ key: `doc:${d.id}:${lead}`, day, ...docPayload(d.title, exp, Number(lead)) });
+    }
+  }
+
+  // الجمعية: يوم الشريك الساعة ٩، و«دورك تستلم» في دوري
+  for (const r of await rotationsFor(user)) {
+    const dates = rotationDates(r);
+    for (let i = 0; i < dates.length; i++) {
+      if (dates[i] !== billDay) continue;
+      const done = await one(`SELECT 1 x FROM rotation_payments WHERE rotation_id=$1 AND cycle=$2 AND kind='pay' AND done`, r.id, i + 1);
+      const target = hhmmMin(BILL_REMIND_AT);
+      if (nowMin < target || nowMin >= target + BILL_GRACE_MIN) continue;
+      const mine = (r.slots || []).map(Number).includes(i + 1);
+      if (mine) items.push({ key: `rot:${r.id}:${i + 1}:recv`, day, ...rotationPayload(r.name, 'receive', fromP(num(r.share) * Number(r.participants))) });
+      else if (!done) items.push({ key: `rot:${r.id}:${i + 1}:pay`, day, ...rotationPayload(r.name, 'pay', fromP(num(r.share))) });
+    }
+  }
+
+  // العربية: قبل ميعاد الحاجة بـ٣٠ و٧ ويوم ويومها، أو لما المسافة تقرب (٥٠٠ كم)
+  for (const v of await vehiclesFor(user)) {
+    const c = await carOut(v, cairo());
+    for (const it of c.items) {
+      const target = hhmmMin(BILL_REMIND_AT);
+      if (nowMin < target || nowMin >= target + BILL_GRACE_MIN) continue;
+      if (it.due_date) {
+        for (const lead of [30, 7, 1, 0]) {
+          if (shiftDate(it.due_date, -lead) !== cairo()) continue;
+          items.push({ key: `car:${it.id}:d${lead}:${it.due_date}`, day, ...carPayload(v.name, it.title, lead, it.due_date) });
+        }
+      } else if (it.left_km != null && it.left_km <= 500) {
+        items.push({ key: `car:${it.id}:k${it.due_km}`, day, ...carPayload(v.name, it.title, null, null, it.left_km) });
+      }
+    }
+  }
+
+  // نطبخ إيه: تنبيه يومي اختياري في الساعة اللي هو حددها، وبيقوله أكل النهارده
+  const mealAt = String(await pref(user.id, 'meal_remind', '') || '');
+  if (mealAt) {
+    const target = hhmmMin(mealAt);
+    if (nowMin >= target && nowMin < target + 180) {
+      const mt = await mealToday(user);
+      const line = [mt.lunch ? `الغدا: ${mt.lunch}` : '', mt.dinner ? `العشا: ${mt.dinner}` : ''].filter(Boolean).join(' · ');
+      if (line) items.push({ key: 'meal:' + day, day, ...mealPayload(line) });
+    }
+  }
+
   // prayer: at the time (or a few minutes before, if he set that), only when he turned it on
   const pr = await prayerPrefs(user.id);
   if (pr.remind) {
@@ -1482,6 +2395,58 @@ async function upcomingFor(user, ctx = {}) {
       push(at(d, solar[part]), 'adhkar:' + part + ':' + d, ...Object.values(adhkarPayload(part, `وقتها ${solar[part]}`)));
     }
   }
+  // الفواتير النهارده وبكرة، الساعة ٩
+  const billMonthU = day.slice(0, 7);
+  for (const b of await billsFor(user)) {
+    for (const period of [shiftMonth(billMonthU, -1), billMonthU]) {
+      if (!billApplies(b, period)) continue;
+      const paid = await one('SELECT 1 x FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+      for (const r of billReminders(b, period)) {
+        if (r.kind === 'late' && paid) continue;
+        if (r.date !== day && r.date !== tomorrow) continue;
+        push(at(r.date, BILL_REMIND_AT), `bill:${b.id}:${period}:${r.kind}`, ...Object.values(billPayload(b.title, r.due, r.kind)));
+      }
+    }
+  }
+
+  // ورق البيت بينتهي: النهارده وبكرة الساعة ٩
+  for (const d of await all(`SELECT *, to_char(expiry,'YYYY-MM-DD') AS expiry_day FROM documents WHERE household_id=$1 AND expiry IS NOT NULL AND (NOT private OR owner_id=$2)`, user.household_id, user.id)) {
+    const exp = d.expiry_day;
+    const leads = Array.isArray(d.remind_days) && d.remind_days.length ? d.remind_days : [30, 7, 1];
+    for (const lead of leads) {
+      const when = shiftDate(exp, -Number(lead));
+      if (when !== day && when !== tomorrow) continue;
+      push(at(when, BILL_REMIND_AT), `doc:${d.id}:${lead}`, ...Object.values(docPayload(d.title, exp, Number(lead))));
+    }
+  }
+
+  // الجمعية: النهارده وبكرة الساعة ٩
+  for (const r of await rotationsFor(user)) {
+    const dates = rotationDates(r);
+    for (let i = 0; i < dates.length; i++) {
+      if (dates[i] !== day && dates[i] !== tomorrow) continue;
+      const mine = (r.slots || []).map(Number).includes(i + 1);
+      const amount = mine ? fromP(num(r.share) * Number(r.participants)) : fromP(num(r.share));
+      push(at(dates[i], BILL_REMIND_AT), `rot:${r.id}:${i + 1}:${mine ? 'recv' : 'pay'}`, ...Object.values(rotationPayload(r.name, mine ? 'receive' : 'pay', amount)));
+    }
+  }
+
+  // العربية: النهارده وبكرة الساعة ٩
+  for (const v of await vehiclesFor(user)) {
+    const c = await carOut(v, cairo());
+    for (const it of c.items) {
+      const dates = [];
+      if (it.due_date) for (const lead of [30, 7, 1, 0]) dates.push({ d: shiftDate(it.due_date, -lead), lead });
+      for (const x of dates) {
+        if (x.d !== day && x.d !== tomorrow) continue;
+        push(at(x.d, BILL_REMIND_AT), `car:${it.id}:d${x.lead}:${it.due_date}`, ...Object.values(carPayload(v.name, it.title, x.lead, it.due_date)));
+      }
+      if (!it.due_date && it.eta_date && it.left_km != null && it.left_km <= 500) {
+        if (it.eta_date === day || it.eta_date === tomorrow) push(at(it.eta_date, BILL_REMIND_AT), `car:${it.id}:k${it.due_km}`, ...Object.values(carPayload(v.name, it.title, null, null, it.left_km)));
+      }
+    }
+  }
+
   // الصلوات لو التنبيه شغال
   const pr = await prayerPrefs(user.id);
   if (pr.remind) {
@@ -1839,6 +2804,11 @@ migrate()
     if (!LIVE_OFF) {
       setTimeout(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), 5000).unref();
       setInterval(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), LIVE_EVERY_MS).unref();
+    }
+    if (process.env.ALERTS_INTERVAL_MINUTES !== '0') {
+      const every = Math.max(1, Number(process.env.ALERTS_INTERVAL_MINUTES || 2)) * 60e3;
+      setTimeout(() => alertPass().catch((e) => console.error('alert pass failed:', e.message)), 12000).unref();
+      setInterval(() => alertPass().catch((e) => console.error('alert pass failed:', e.message)), every).unref();
     }
     if (process.env.PUSH_INTERVAL_MINUTES !== '0') {
       const every = Math.max(1, Number(process.env.PUSH_INTERVAL_MINUTES || 1)) * 60e3;

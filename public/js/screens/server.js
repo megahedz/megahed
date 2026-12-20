@@ -1,6 +1,6 @@
 // السيرفر: أرقام الجهاز اللي البرنامج شغال عليه.
 
-import { act, api, esc, nf, shell, state } from '../core.js';
+import { act, api, esc, nf, shell, state, toast } from '../core.js';
 
 export const srvGB = (n) => nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10);
 // العد بالعربي: يوم/يومين/٣ أيام، مش «2 يوم»
@@ -122,10 +122,105 @@ export function srvHtml(d) {
   <div class="sub note2">بيتقرأ من السيرفر عبر بوت n8n، والشاشة بتسأل كل ٢٠ ثانية وهي مفتوحة.</div>`;
 }
 
+
+// ---------- تنبيهات السيرفر ----------
+// نفس أرقام الشاشة، بس اللي بيصحّي الموبايل: مفتاح لكل نوع، وحدّ لكل نوع، ووقت هدوء.
+// اللي مش بيتبعت بيتقال بصراحة (زي عمر الباكاب لو النود القديم لسه في n8n).
+export const ALERT_KIND = {
+  containers: { t: 'حاوية واقفة', h: 'لو أي حاوية من الستة وقفت قراءتين ورا بعض' },
+  disk: { t: 'الديسك', h: 'تحذير عند النسبة الأولى، وخطر عند التانية' },
+  temp: { t: 'حرارة المعالج', h: '٣ قراءات ورا بعض فوق الحد' },
+  swap: { t: 'السواب', h: 'لو السيرفر بدأ يستخدم السواب كتير' },
+  backup: { t: 'الباكاب', h: 'لو آخر باكاب ناجح عدّى الحد' },
+  monitor: { t: 'المراقبة نفسها', h: 'لو n8n مش بيرد خالص' },
+};
+
+const aSw = (name, on, label, hint) => `<label class="asrow"><span class="lbl">${esc(label)}${hint ? `<span class="hint">${esc(hint)}</span>` : ''}</span>
+  <input type="checkbox" data-a="${name}" ${on ? 'checked' : ''}></label>`;
+
+const aNum = (name, val, min, max, unit) => `<input type="number" data-a="${name}" value="${esc(String(val))}" min="${min}" max="${max}" inputmode="numeric" aria-label="${esc(unit)}">`;
+
+export function alertsHtml(a) {
+  const s = a.settings || {};
+  const probs = a.problems || [];
+  const meta = a.meta || {};
+  const when = meta.at ? `آخر فحص ${srvAge(Math.max(0, Math.round((Date.now() - Date.parse(meta.at)) / 1000)))}` : 'لسه مافيش فحص';
+  const probRows = probs.length
+    ? probs.map((p) => `<div class="asrow"><span class="dot ${p.severity === 'bad' ? 'bad' : 'warn'}"></span><span class="lbl">${esc(p.title)}
+        <span class="hint">${esc(p.body)}</span></span></div>`).join('')
+    : `<div class="sub">مفيش مشكلة شغالة دلوقتي · ${esc(when)}</div>`;
+  return `<section class="card"><h2>تنبيهات السيرفر</h2>
+    ${probRows}
+    <div class="sub mt8">المشكلة بتتنبّه <b>مرة واحدة</b> لما تتأكد، وبعدها سكوت لحد ما تتحل، وساعتها بيجي «رجع طبيعي» مرة واحدة. مش كل قراءة.</div>
+    ${aSw('on', s.on !== false, 'ابعتلي تنبيه على الموبايل', 'المفتاح الكبير: لو مقفول مفيش أي تنبيه سيرفر')}
+    ${aSw('containers', s.containers && s.containers.on, ALERT_KIND.containers.t, ALERT_KIND.containers.h)}
+    <label class="asrow"><span class="lbl">${esc(ALERT_KIND.disk.t)}<span class="hint">${esc(ALERT_KIND.disk.h)}</span></span>
+      ${aNum('disk_warn', s.disk ? s.disk.warn : 85, 50, 99, 'نسبة التحذير')}<span class="sub">%</span>
+      ${aNum('disk_urgent', s.disk ? s.disk.urgent : 93, 51, 100, 'نسبة الخطر')}<span class="sub">%</span></label>
+    <label class="asrow"><span class="lbl">${esc(ALERT_KIND.temp.t)}<span class="hint">${esc(ALERT_KIND.temp.h)}</span></span>
+      ${aNum('temp_c', s.temp ? s.temp.c : 85, 50, 110, 'حد الحرارة')}<span class="sub">°C</span></label>
+    ${aSw('swap', s.swap && s.swap.on, ALERT_KIND.swap.t, ALERT_KIND.swap.h)}
+    <label class="asrow"><span class="lbl">${esc(ALERT_KIND.backup.t)}<span class="hint">${esc(ALERT_KIND.backup.h)}</span></span>
+      ${aNum('backup_hours', s.backup ? s.backup.hours : 30, 6, 240, 'حد الباكاب')}<span class="sub">ساعة</span></label>
+    <label class="asrow"><span class="lbl">${esc(ALERT_KIND.monitor.t)}<span class="hint">${esc(ALERT_KIND.monitor.h)}</span></span>
+      ${aNum('monitor_minutes', s.monitor ? s.monitor.minutes : 10, 2, 240, 'دقايق السكوت')}<span class="sub">دقيقة</span></label>
+    ${aSw('quiet', s.quiet, 'وقت هدوء', 'التنبيهات الجديدة بتستنى لبعد الهدوء، و«رجع طبيعي» بييجي عادي')}
+    <label class="asrow"><span class="lbl">الهدوء من<span class="hint">بتوقيت القاهرة</span></span>
+      <input type="time" data-a="quiet_from" value="${esc(s.quiet_from || '23:00')}" aria-label="الهدوء من">
+      <input type="time" data-a="quiet_to" value="${esc(s.quiet_to || '07:00')}" aria-label="الهدوء لحد"></label>
+    <div class="assave"><button class="btn alt sm" id="asave">احفظ</button><button class="link fs13" id="acheck">افحص دلوقتي</button></div>
+    <div class="sub mt8" id="acheckout"></div>
+    ${a.backup_reported === false ? `<div class="sub mt8 goldmt4">عمر الباكاب مش واصل من n8n: النود اللي هناك لسه القديم. استورد <span class="iso" dir="ltr">deploy/n8n/mh-server-status.nodes.json</span> تاني، وتنبيه الباكاب يشتغل لوحده.</div>` : ''}
+    <div class="sub mt8">لو السيرفر نفسه فاصل، مفيش حاجة عليه تقدر تنبّه. ده حد حقيقي. الحل الاختياري إنك تحط خدمة مراقبة من بره تضرب <span class="iso" dir="ltr">/healthz</span> على الفانل (الطريقة في README).</div>
+  </section>`;
+}
+
+const aVal = (root, name) => {
+  const el = root.querySelector(`[data-a="${name}"]`);
+  if (!el) return undefined;
+  return el.type === 'checkbox' ? el.checked : el.value;
+};
+
+export function alertsSettingsFrom(root) {
+  return {
+    on: aVal(root, 'on'), quiet: aVal(root, 'quiet'),
+    quiet_from: aVal(root, 'quiet_from'), quiet_to: aVal(root, 'quiet_to'),
+    containers: { on: aVal(root, 'containers') },
+    disk: { on: true, warn: aVal(root, 'disk_warn'), urgent: aVal(root, 'disk_urgent') },
+    temp: { on: true, c: aVal(root, 'temp_c') },
+    swap: { on: aVal(root, 'swap') },
+    backup: { on: true, hours: aVal(root, 'backup_hours') },
+    monitor: { on: true, minutes: aVal(root, 'monitor_minutes') },
+  };
+}
+
 export async function serverView() {
   shell('server', `<div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>السيرفر</b><button class="link fs13" id="srvrefresh">حدّث</button></div>
-  <div id="srv"><div class="sub empty16">بيقرا…</div></div>`);
+  <div id="srv"><div class="sub empty16">بيقرا…</div></div>
+  <div id="alerts"></div>`);
   const box = document.getElementById('srv');
+  const abox = document.getElementById('alerts');
+  const loadAlerts = async () => {
+    if (!abox) return;
+    try { const a = await api('GET', '/api/alerts'); abox.innerHTML = alertsHtml(a); wireAlerts(abox); }
+    catch (e) { abox.innerHTML = `<section class="card"><h2>تنبيهات السيرفر</h2><div class="sub">${esc(e.message)}</div></section>`; }
+  };
+  const wireAlerts = (root) => {
+    const save = root.querySelector('#asave');
+    if (save) save.onclick = () => act(async () => {
+      await api('PUT', '/api/alerts', { settings: alertsSettingsFrom(root) });
+      await loadAlerts();
+      toast('اتحفظ');
+    });
+    const check = root.querySelector('#acheck');
+    if (check) check.onclick = () => act(async () => {
+      const r = await api('POST', '/api/alerts/check', {});
+      const out = root.querySelector('#acheckout');
+      if (out) out.innerHTML = (r.problems || []).length
+        ? r.problems.map((p) => `<div>${esc(p.title)}: ${esc(p.body)}</div>`).join('')
+        : 'كل حاجة تمام دلوقتي.';
+    });
+  };
   const load = async () => {
     let d;
     try { d = await api('GET', '/api/server'); }
@@ -133,7 +228,8 @@ export async function serverView() {
     box.innerHTML = srvHtml(d);
   };
   await load();
-  document.getElementById('srvrefresh').onclick = () => act(load);
+  await loadAlerts();
+  document.getElementById('srvrefresh').onclick = () => act(async () => { await load(); await loadAlerts(); });
   clearInterval(state.poll);
   state.poll = setInterval(() => {
     if (!location.hash.startsWith('#/server')) return clearInterval(state.poll);

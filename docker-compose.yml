@@ -17,6 +17,9 @@ services:
       # machine only. The funnel proxies to 127.0.0.1:8090, which still answers when bound to 0.0.0.0.
       # 8090 by default because 8080 is qbittorrent on his server. APP_PORT in .env overrides it.
       - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8090}:3000"
+    volumes:
+      # ورق البيت: الملفات المشفّرة على volume مش في الداتابيز، عشان النسخة الاحتياطية تفضل JSON صغير
+      - docs:/data/docs
     depends_on:
       db:
         condition: service_healthy
@@ -57,3 +60,4 @@ services:
 
 volumes:
   db:
+  docs:

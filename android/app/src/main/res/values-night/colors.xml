@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- الوضع الليلي: نفس ألوان البرنامج الغامقة -->
+  <color name="widget_bg">#15171C</color>
+  <color name="widget_ink">#E8EEF7</color>
+  <color name="widget_ink2">#9DB2C7</color>
+  <color name="widget_accent">#7FB4FF</color>
+  <color name="widget_gold">#E0B877</color>
+  <color name="widget_line">#2A2F38</color>
+</resources>
