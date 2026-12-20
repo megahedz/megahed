@@ -41,6 +41,8 @@ export function client(base) {
     return { status: r.status, body: json, text, headers: r.headers };
   };
   f.cookie = () => ck;
+  // للتصدير: بيرجع الرد زي ما هو عشان الملفات (xlsx/pdf) تتقري بايتات
+  f.raw = (url) => fetch(base + url, { headers: { cookie: ck } });
   return f;
 }
 

@@ -107,13 +107,13 @@ export const ICON = {
   media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
   account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
   prayer: pi('mosque'), news: pi('newspaper'), server: pi('server'), plus: pi('plus'), bell: pi('bell'),
-  control: pi('sliders'), users: pi('users-three'), bills: pi('receipt'), docs: pi('folder-simple'), rotations: pi('users-three'), car: pi('gear'), meals: pi('coffee'),
+  control: pi('sliders'), users: pi('users-three'), bills: pi('receipt'), docs: pi('folder-simple'), rotations: pi('users-three'), car: pi('gear'), meals: pi('coffee'), reports: pi('newspaper'),
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 
 export const MENU_SCREENS = [
   ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
-  ['bills', 'الفواتير'], ['docs', 'ورق البيت'], ['rotations', 'الجمعية'], ['car', 'العربية'], ['meals', 'نطبخ إيه'], ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
+  ['bills', 'الفواتير'], ['docs', 'ورق البيت'], ['rotations', 'الجمعية'], ['car', 'العربية'], ['meals', 'نطبخ إيه'], ['reports', 'التقارير'], ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
   ['control', 'التحكم'], ['users', 'الحسابات'],
   ['chat', 'الشات'], ['account', 'الحساب'],
 ];

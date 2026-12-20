@@ -960,3 +960,12 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .mealcard .mchead{display:flex;align-items:center;justify-content:space-between}
 .mealcard .mchead b{font-size:15px}
 .mealcard .mcline{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin-top:6px}
+
+/* ---------- التقارير ---------- */
+.rbar2{display:flex;align-items:center;gap:8px;padding:6px 0}
+.rbar2 .rl{width:92px;font-size:13px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rbar2 .rt{flex:1;height:8px;border-radius:99px;background:var(--bar-track);overflow:hidden}
+.rbar2 .rt i{display:block;height:100%;background:linear-gradient(90deg,var(--accent-2),var(--accent))}
+.rbar2 .rv{width:64px;text-align:end;font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.mchart{display:block;margin-top:10px;fill:var(--accent);opacity:.85}
+.mchart text{fill:var(--ink2);font-size:9px;opacity:1}

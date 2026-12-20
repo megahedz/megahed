@@ -17,6 +17,8 @@ import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPay
 import { serverStatus } from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
 import * as docs from './lib/docs.js';
+import * as xlsx from './lib/xlsx.js'
+import * as pdf from './lib/pdf.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
@@ -316,9 +318,10 @@ route('DELETE', '/api/salary/:id', { owner: true }, async ({ user, params }) => 
 });
 route('POST', '/api/expenses', {}, async ({ user, body }) => {
   const a = await myAccount(await hhIds(user), body.account_id); const category = ['house', 'car', 'card', 'other'].includes(body.category) ? body.category : null; if (!category) throw bad('التصنيف غلط');
+  const categoryText = body.category_text ? String(body.category_text).trim().slice(0, 40) : null;
   const amount = money(body.amount); const date = okDate(body.date) ? body.date : cairo();
   return tx(async (t) => {
-    const r = await t.one('INSERT INTO expenses (user_id,account_id,amount,date,category,note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', user.id, a.id, amount, date, category, String(body.note || '').slice(0, 200));
+    const r = await t.one('INSERT INTO expenses (user_id,account_id,amount,date,category,note,category_text) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', user.id, a.id, amount, date, category, String(body.note || '').slice(0, 200), categoryText);
     await adjust(t, a.id, accDelta(a, amount)); return { id: r.id };
   });
 });
@@ -744,6 +747,279 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
 
+// ---------- التقارير: شهر أو مدى، إجماليات وتصنيفات ومقارنة، وتصدير xlsx/csv ----------
+// الخصوصية زي شاشة «شهري» بالظبط: المالك بيشوف مصروفات البيت كله، والعضو بيشوف مصروفاته هو،
+// والمرتبات لصاحبها بس. والاحتياجات والفواتير بتاعة البيت للكل.
+const CAT_DEFAULTS = ['البيت', 'العربية', 'الكريديت كارد', 'فواتير', 'أكل', 'مدرسة', 'تاني'];
+const LEGACY_CAT = { house: 'البيت', car: 'العربية', card: 'الكريديت كارد', other: 'تاني' };
+const catLabel = (e) => (e.category_text || LEGACY_CAT[e.category] || e.category || 'تاني');
+
+async function ensureCategories(hid) {
+  const c = await one('SELECT count(*)::int n FROM expense_categories WHERE household_id=$1', hid);
+  if (!c.n) {
+    let i = 0;
+    for (const name of CAT_DEFAULTS) {
+      await q('INSERT INTO expense_categories (household_id,name,position) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', hid, name, i);
+      i += 1;
+    }
+  }
+  return all('SELECT id, name, position, active FROM expense_categories WHERE household_id=$1 AND active ORDER BY position, id', hid);
+}
+
+route('GET', '/api/report-categories', {}, async ({ user }) => ({ categories: await ensureCategories(user.household_id) }));
+route('POST', '/api/report-categories', {}, async ({ user, body }) => {
+  const name = String(body.name || '').trim().slice(0, 40);
+  if (!name) throw bad('اسم التصنيف لازم يكون مكتوب');
+  const max = await one('SELECT COALESCE(max(position),0)+1 AS p FROM expense_categories WHERE household_id=$1', user.household_id);
+  const r = await one('INSERT INTO expense_categories (household_id,name,position) VALUES ($1,$2,$3) ON CONFLICT (household_id,name) DO UPDATE SET active=true RETURNING id', user.household_id, name, num(max.p));
+  return { id: r.id };
+});
+route('DELETE', '/api/report-categories/:id', {}, async ({ user, params }) => {
+  await q('UPDATE expense_categories SET active=false WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  return { ok: true };
+});
+
+// المدى: من شهر لشهر، أو تواريخ. الافتراضي الشهر الحالي.
+function reportRange(query) {
+  const month = okMonth(query.month) ? query.month : null;
+  if (month) {
+    const [y, m] = month.split('-').map(Number);
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}`, month };
+  }
+  const from = okDate(query.from) ? query.from : `${thisMonth()}-01`;
+  const to = okDate(query.to) ? query.to : cairo();
+  if (from > to) throw bad('تاريخ البداية بعد النهاية');
+  return { from, to, month: null };
+}
+
+// تقرير العربية للفترة: قرايات العداد، الكيلومترات، البنزين والفلوس، الاستهلاك، التكلفة لكل كيلو،
+// والصيانة اللي اتعملت في الفترة بفلوسها. كل حاجة من سجلاته هو، مفيش أرقام مخترعة: لو مفيش
+// قراية في الأول أو الآخر، الكيلومترات بتطلع null بدل صفر.
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const nfMoney = (n) => (n == null ? 'مفيش' : nf.format(n));
+const arDate = (iso) => {
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+  return `${d} ${AR_MONTHS[m - 1]} ${y}`;
+};
+async function carReport(user, range) {
+  const cars = [];
+  for (const v of await vehiclesFor(user)) {
+    const rows = await all(`SELECT to_char(day,'YYYY-MM-DD') AS day, km FROM odometer_log
+      WHERE vehicle_id=$1 AND day BETWEEN $2::date AND $3::date ORDER BY day, id`, v.id, range.from, range.to);
+    const before = await one(`SELECT km FROM odometer_log WHERE vehicle_id=$1 AND day < $2::date ORDER BY day DESC, id DESC LIMIT 1`, v.id, range.from);
+    const startKm = before ? Number(before.km) : (rows.length ? Number(rows[0].km) : null);
+    const endKm = rows.length ? Number(rows[rows.length - 1].km) : (before ? Number(before.km) : null);
+    const driven = startKm != null && endKm != null && endKm >= startKm ? endKm - startKm : null;
+
+    const fuel = await all(`SELECT to_char(day,'YYYY-MM-DD') AS day, litres, cost, km, is_full AS full
+      FROM fuel_log WHERE vehicle_id=$1 AND day BETWEEN $2::date AND $3::date ORDER BY day, id`, v.id, range.from, range.to);
+    const litres = Math.round(fuel.reduce((a, f) => a + Number(f.litres), 0) * 100) / 100;
+    const fuelCost = Math.round(fuel.reduce((a, f) => a + num(f.cost), 0) / 100 * 100) / 100;
+
+    const services = await all(`SELECT to_char(l.day,'YYYY-MM-DD') AS day, l.title, l.km, l.cost
+      FROM vehicle_service_log l JOIN vehicles vv ON vv.id = l.vehicle_id
+      WHERE l.vehicle_id=$1 AND l.day BETWEEN $2::date AND $3::date ORDER BY l.day, l.id`, v.id, range.from, range.to);
+    const logged = new Set(services.map((x) => x.title));
+    for (const it of await all(`SELECT title, kind, to_char(last_date,'YYYY-MM-DD') AS day, last_km AS km FROM vehicle_items
+      WHERE vehicle_id=$1 AND last_date BETWEEN $2::date AND $3::date ORDER BY last_date`, v.id, range.from, range.to)) {
+      const title = it.title || it.kind;
+      if (logged.has(title)) continue;
+      services.push({ day: it.day, title, km: it.km, cost: 0 });
+    }
+    const serviceCost = Math.round(services.reduce((a, x) => a + num(x.cost), 0) / 100 * 100) / 100;
+
+    // الاستهلاك بطريقة التعبئة الفل: أول تعبئة فل لآخر تعبئة فل جوه الفترة، واللترات اللي بينهم
+    let perLitre = null;
+    const fulls = fuel.map((f, i) => (f.full ? i : -1)).filter((i) => i >= 0);
+    if (fulls.length >= 2) {
+      const a = fuel[fulls[0]], b = fuel[fulls[fulls.length - 1]];
+      const dist = Number(b.km) - Number(a.km);
+      const mid = fuel.slice(fulls[0] + 1, fulls[fulls.length - 1] + 1).reduce((x, f) => x + Number(f.litres), 0);
+      if (dist > 0 && mid > 0) perLitre = Math.round((dist / mid) * 100) / 100;
+    }
+    if (perLitre == null && driven > 0 && litres > 0) perLitre = Math.round((driven / litres) * 100) / 100;
+    const costPerKm = driven > 0 ? Math.round(((fuelCost + serviceCost) / driven) * 100) / 100 : null;
+
+    cars.push({
+      id: v.id, name: v.name, plate: v.plate,
+      readings: rows.map((r) => ({ day: r.day, km: Number(r.km) })),
+      start_km: startKm, end_km: endKm, km_driven: driven,
+      litres, fuel_cost: fuelCost, fills: fuel.length,
+      km_per_litre: perLitre, cost_per_km: costPerKm,
+      services: services.map((x) => ({ day: x.day, title: x.title, km: x.km == null ? null : Number(x.km), cost: fromP(num(x.cost)) })),
+      service_cost: serviceCost,
+    });
+  }
+  return cars;
+}
+
+async function reportData(user, range) {
+  const ids = await hhIds(user);
+  const cats = await ensureCategories(user.household_id);
+  const expenses = await all(`SELECT e.id, e.user_id, e.amount, to_char(e.date,'YYYY-MM-DD') AS date, e.category, e.category_text, e.note, u.name AS who
+    FROM expenses e JOIN users u ON u.id = e.user_id
+    WHERE e.user_id = ANY($1::int[]) AND e.date BETWEEN $2::date AND $3::date ORDER BY e.date DESC, e.id DESC`, ids, range.from, range.to);
+  const byCat = {};
+  const byPerson = {};
+  const byMonth = {};
+  for (const e of expenses) {
+    const label = catLabel(e);
+    const amount = fromP(e.amount);
+    byCat[label] = Math.round(((byCat[label] || 0) + amount) * 100) / 100;
+    byPerson[e.who] = Math.round(((byPerson[e.who] || 0) + amount) * 100) / 100;
+    const m = e.date.slice(0, 7);
+    byMonth[m] = Math.round(((byMonth[m] || 0) + amount) * 100) / 100;
+  }
+  const total = Math.round(expenses.reduce((s2, e) => s2 + fromP(e.amount), 0) * 100) / 100;
+  // الفواتير في المدى: المتوقع والمدفوع (اللي هو شايفه بس)
+  const bills = [];
+  let expected = 0, paid = 0;
+  const months = [];
+  for (let m = range.from.slice(0, 7); m <= range.to.slice(0, 7); m = shiftMonth(m, 1)) months.push(m);
+  for (const b of await billsFor(user)) {
+    for (const period of months) {
+      if (!billApplies(b, period)) continue;
+      const p = await one('SELECT amount FROM bill_payments WHERE bill_id=$1 AND period=$2', b.id, period);
+      const exp = b.expected == null ? 0 : fromP(b.expected);
+      expected += exp;
+      if (p) paid += fromP(p.amount);
+      bills.push({ title: b.title, period, expected: exp, paid: p ? fromP(p.amount) : null });
+    }
+  }
+  // الاحتياجات اللي اتشترت في المدى (حاجات البيت المشتركة)
+  const needs = await all(`SELECT n.title, n.actual, to_char(n.bought_at,'YYYY-MM-DD') AS day, u.name AS who
+    FROM needs n LEFT JOIN users u ON u.id = n.bought_by
+    WHERE n.household_id=$1 AND n.bought AND n.bought_at::date BETWEEN $2::date AND $3::date ORDER BY n.bought_at DESC`, user.household_id, range.from, range.to);
+  // المرتبات: بتاعته هو بس
+  const salaries = await all(`SELECT to_char(date,'YYYY-MM-DD') AS date, amount FROM salaries WHERE user_id=$1 AND date BETWEEN $2::date AND $3::date ORDER BY date`, user.id, range.from, range.to);
+  return {
+    range, categories: cats.map((c) => c.name),
+    total, count: expenses.length,
+    by_category: Object.entries(byCat).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount),
+    by_person: Object.entries(byPerson).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount),
+    by_month: Object.entries(byMonth).map(([month, amount]) => ({ month, amount })).sort((a, b) => a.month.localeCompare(b.month)),
+    top: expenses.slice(0, 10).map((e) => ({ date: e.date, who: e.who, amount: fromP(e.amount), category: catLabel(e), note: e.note })),
+    bills: { expected: Math.round(expected * 100) / 100, paid: Math.round(paid * 100) / 100, items: bills },
+    needs: needs.map((n) => ({ title: n.title, amount: n.actual == null ? null : fromP(n.actual), who: n.who, day: n.day })),
+    salary_total: Math.round(salaries.reduce((s2, x) => s2 + fromP(x.amount), 0) * 100) / 100,
+    expenses: expenses.map((e) => ({ date: e.date, who: e.who, amount: fromP(e.amount), category: catLabel(e), note: e.note })),
+    car: await carReport(user, range),
+  };
+}
+
+route('GET', '/api/reports', {}, async ({ user, query }) => {
+  const range = reportRange(query);
+  const d = await reportData(user, range);
+  // مقارنة بالشهر اللي قبله (لو المدى شهر واحد): نفس المدة اللي قبله
+  let previous = null;
+  if (range.month) {
+    const prevMonth = shiftMonth(range.month, -1);
+    const prev = await reportData(user, reportRange({ month: prevMonth }));
+    previous = { month: prevMonth, total: prev.total, by_category: prev.by_category };
+  }
+  return { ...d, previous };
+});
+
+// التصدير: نفس الأرقام اللي في الشاشة، في شيتس. الترتيب: ملخص، بالتصنيف، أعلى المصروفات، الفواتير، لكل واحد.
+// ورقة العربية في الإكسل: نفس أرقام الشاشة والـPDF
+function carSheetRows(c, H, N) {
+  const rows = [
+    [H('العربية'), c.name], [H('النمرة'), c.plate || ''],
+    [H('من'), c.readings.length ? c.readings[0].day : ''], [H('لـ'), c.readings.length ? c.readings[c.readings.length - 1].day : ''],
+    [H('عداد أول الفترة'), c.start_km == null ? '' : N(c.start_km)],
+    [H('عداد آخر الفترة'), c.end_km == null ? '' : N(c.end_km)],
+    [H('الكيلومترات'), c.km_driven == null ? '' : N(c.km_driven)],
+    [H('بنزين (لتر)'), N(c.litres)], [H('تكلفة البنزين'), N(c.fuel_cost)],
+    [H('كم لكل لتر'), c.km_per_litre == null ? '' : N(c.km_per_litre)],
+    [H('تكلفة الكيلو'), c.cost_per_km == null ? '' : N(c.cost_per_km)],
+    [H('تكلفة الصيانة'), N(c.service_cost)], [],
+    [H('قرايات العداد'), H('كم')], ...c.readings.map((r) => [r.day, N(r.km)]), [],
+    [H('الصيانة'), H('التاريخ'), H('كم'), H('التكلفة')],
+    ...c.services.map((x) => [x.title, x.day, x.km == null ? '' : N(x.km), N(x.cost)]),
+  ];
+  return rows;
+}
+
+// PDF: نفس التقرير على ورقة واحدة، لكل عربية قسم لوحدها
+route('GET', '/api/reports/export.pdf', {}, async ({ user, query, res }) => {
+  const range = reportRange(query);
+  const d = await reportData(user, range);
+  const sections = [
+    { title: 'المصروف', rows: [
+      ['من', arDate(range.from)], ['لـ', arDate(range.to)],
+      ['إجمالي المصروف', `${nfMoney(d.total)} ج`],
+      ['عدد المصروفات', String(d.count)],
+      ['المرتب', `${nfMoney(d.salary_total)} ج`],
+      ['فواتير متوقعة', `${nfMoney(d.bills.expected)} ج`],
+      ['فواتير مدفوعة', `${nfMoney(d.bills.paid)} ج`],
+    ] },
+  ];
+  if (d.by_category.length) sections.push({ title: 'بالتصنيف', headers: ['التصنيف', 'المبلغ'], rows: d.by_category.map((c) => [c.name, `${nfMoney(c.amount)} ج`]) });
+  if (d.by_person.length) sections.push({ title: 'لكل واحد', headers: ['مين', 'المبلغ'], rows: d.by_person.map((p) => [p.name, `${nfMoney(p.amount)} ج`]) });
+  if (d.top.length) sections.push({ title: 'أعلى المصروفات', headers: ['على إيه', 'التاريخ', 'المبلغ'], rows: d.top.map((t) => [t.note || t.category, arDate(t.date), `${nfMoney(t.amount)} ج`]) });
+  for (const c of d.car) {
+    sections.push({ title: `العربية: ${c.name}`, rows: [
+      ['من', arDate(range.from)], ['لـ', arDate(range.to)],
+      ['عداد أول الفترة', c.start_km == null ? 'مفيش قراية' : `${nfMoney(c.start_km)} كم`],
+      ['عداد آخر الفترة', c.end_km == null ? 'مفيش قراية' : `${nfMoney(c.end_km)} كم`],
+      ['الكيلومترات', c.km_driven == null ? 'مش معروف' : `${nfMoney(c.km_driven)} كم`],
+      ['بنزين', `${nfMoney(c.litres)} لتر بـ ${nfMoney(c.fuel_cost)} ج`],
+      ['كم لكل لتر', c.km_per_litre == null ? 'مش معروف' : nfMoney(c.km_per_litre)],
+      ['تكلفة الكيلو', c.cost_per_km == null ? 'مش معروف' : `${nfMoney(c.cost_per_km)} ج`],
+      ['تكلفة الصيانة', `${nfMoney(c.service_cost)} ج`],
+    ] });
+    if (c.services.length) sections.push({ title: `صيانة ${c.name}`, headers: ['اتعمل إيه', 'التاريخ', 'التكلفة'], rows: c.services.map((x) => [x.title, arDate(x.day), `${nfMoney(x.cost)} ج`]) });
+  }
+  const buf = pdf.reportPdf({ title: 'تقرير البيت', subtitle: `${arDate(range.from)} إلى ${arDate(range.to)}`, sections });
+  const name = `megaheds-home-report-${range.from}-${range.to}.pdf`;
+  res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+  res.end(buf);
+  return null;
+});
+
+route('GET', '/api/reports/export.xlsx', {}, async ({ user, query, res }) => {
+  const range = reportRange(query);
+  const d = await reportData(user, range);
+  const H = (v) => ({ v, t: 'h' });
+  const N = (v) => ({ v, t: 'n' });
+  const sheets = [
+    { name: 'ملخص', rows: [
+      [H('البند'), H('القيمة')],
+      ['من', range.from], ['لـ', range.to],
+      ['إجمالي المصروف', N(d.total)], ['عدد المصروفات', N(d.count)],
+      ['المرتب', N(d.salary_total)],
+      ['فواتير متوقعة', N(d.bills.expected)], ['فواتير مدفوعة', N(d.bills.paid)],
+    ] },
+    { name: 'بالتصنيف', rows: [[H('التصنيف'), H('المبلغ')], ...d.by_category.map((c) => [c.name, N(c.amount)])] },
+    { name: 'أعلى المصروفات', rows: [[H('التاريخ'), H('على إيه'), H('التصنيف'), H('مين'), H('المبلغ')], ...d.top.map((t) => [t.date, t.note || '', t.category, t.who, N(t.amount)])] },
+    { name: 'الفواتير', rows: [[H('الفاتورة'), H('الشهر'), H('المتوقع'), H('المدفوع')], ...d.bills.items.map((b) => [b.title, b.period, N(b.expected), b.paid == null ? '' : N(b.paid)])] },
+    { name: 'لكل واحد', rows: [[H('مين'), H('المبلغ')], ...d.by_person.map((p) => [p.name, N(p.amount)])] },
+    ...d.car.map((c) => ({ name: `العربية ${c.name}`.slice(0, 31), rows: carSheetRows(c, H, N) })),
+  ];
+  const buf = xlsx.buildXlsx(sheets);
+  const name = `megaheds-home-report-${range.from}-${range.to}.xlsx`;
+  res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+  res.end(buf);
+  return null;
+});
+
+route('GET', '/api/reports/export.csv', {}, async ({ user, query, res }) => {
+  const range = reportRange(query);
+  const d = await reportData(user, range);
+  const rows = [['التاريخ', 'على إيه', 'التصنيف', 'مين', 'المبلغ']];
+  for (const e of d.expenses) rows.push([e.date, e.note || '', e.category, e.who, e.amount]);
+  rows.push([]);
+  rows.push(['التصنيف', 'الإجمالي']);
+  for (const c of d.by_category) rows.push([c.name, c.amount]);
+  const buf = xlsx.buildCsv(rows);
+  const name = `megaheds-home-report-${range.from}-${range.to}.csv`;
+  res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+  res.end(buf);
+  return null;
+});
+
 // ---------- نطبخ إيه: مكتبة أطباق البيت وخطة الأسبوع ----------
 // المكتبة هي اللي البيت بيكتبه، مفيش أي سحب من مواقع وصفات. والخطة أسبوع بيتنقّل، والنهارده
 // بيتعرض في الرئيسية. «ضيف المكونات للمشتريات» بيدمج بالاسم مع اللي موجود، ومابيكررش حاجة.
@@ -969,9 +1245,12 @@ route('POST', '/api/car/vehicles/:id/km', {}, async ({ user, params, body }) => 
   const km = Math.trunc(Number(body.km));
   if (!Number.isFinite(km) || km < 0) throw bad('قراية العداد غلط');
   if (km < Number(v.km)) throw bad(`العداد مابيرجعش لورا: آخر قراية ${Number(v.km)} كم`);
-  await q('INSERT INTO odometer_log (vehicle_id,day,km) VALUES ($1,$2::date,$3) ON CONFLICT (vehicle_id,day) DO UPDATE SET km=excluded.km', v.id, cairo(), km);
-  await q('UPDATE vehicles SET km=$2 WHERE id=$1', v.id, km);
-  return { ok: true, km };
+  // ممكن تسجّل قراية بتاريخ فات (زي ما تقرا العداد النهارده وتكتبه بيومه)
+  const day = okDate(body.date) ? body.date : cairo();
+  if (day > cairo()) throw bad('مينفعش قراية في المستقبل');
+  await q('INSERT INTO odometer_log (vehicle_id,day,km) VALUES ($1,$2::date,$3) ON CONFLICT (vehicle_id,day) DO UPDATE SET km=excluded.km', v.id, day, km);
+  await q('UPDATE vehicles SET km=GREATEST(km,$2) WHERE id=$1', v.id, km);
+  return { ok: true, km, date: day };
 });
 
 route('POST', '/api/car/vehicles/:id/items', {}, async ({ user, params, body }) => {
@@ -1008,8 +1287,12 @@ route('POST', '/api/car/items/:id/done', {}, async ({ user, params, body }) => {
   const v = await one('SELECT * FROM vehicles WHERE id=$1', it.vehicle_id);
   const km = body.km === undefined || body.km === '' ? Number(v.km) : Math.trunc(Number(body.km));
   const day = okDate(body.date) ? body.date : cairo();
+  const cost = toP(Number(body.cost) || 0) || 0;
   await q('UPDATE vehicle_items SET last_km=$2, last_date=$3::date WHERE id=$1', it.id, km, day);
-  return { ok: true, km, date: day };
+  // وبنسجّلها في السجل عشان تقرير الفترة يقول اتعمل إيه وبكام، مش بس آخر مرة
+  await q(`INSERT INTO vehicle_service_log (vehicle_id,item_id,kind,title,day,km,cost) VALUES ($1,$2,$3,$4,$5::date,$6,$7)`,
+    it.vehicle_id, it.id, it.kind, it.title || it.kind, day, km, cost);
+  return { ok: true, km, date: day, cost: fromP(cost) };
 });
 
 route('POST', '/api/car/vehicles/:id/fuel', {}, async ({ user, params, body }) => {
