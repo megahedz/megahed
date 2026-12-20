@@ -3355,6 +3355,45 @@ route('POST', '/api/control/unlock', { owner: true }, async ({ req, user, body, 
   return { grant: makeGrant(user.id), expires_in: GRANT_TTL_S };
 });
 
+// إعدادات التحكم من الشاشة: العنوان والتوكن وأسماء الحاويات. .env بيبقى الخطة البديلة.
+const CONTROL_KEYS = ['control_url', 'control_token', 'control_containers'];
+const controlSettings = async (hid) => {
+  const rows = await all('SELECT key, value FROM settings WHERE household_id=$1 AND key = ANY($2::text[])', hid, CONTROL_KEYS);
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+};
+const controlOut = (st) => ({
+  url: control.CONTROL_URL || '',
+  source: control.SOURCE,
+  token_set: !!st.control_token || !!process.env.N8N_CONTROL_TOKEN || !!process.env.N8N_MONITOR_TOKEN,
+  containers: control.ALLOWED,
+  defaults: control.DEFAULT_CONTAINERS,
+});
+
+route('GET', '/api/control/settings', { owner: true }, async ({ user }) => controlOut(await controlSettings(user.household_id)));
+
+route('POST', '/api/control/settings', { owner: true }, async ({ user, body, ip }) => {
+  const url = String(body.url || '').trim();
+  if (url && !/^https?:\/\/[^\s]+$/i.test(url)) throw bad('العنوان لازم يبدأ بـ http:// أو https://');
+  const token = body.token == null ? undefined : String(body.token).trim();
+  const containers = body.containers == null ? undefined
+    : (Array.isArray(body.containers) ? body.containers : String(body.containers).split(/[,\n]/)).map((x) => String(x).trim()).filter(Boolean);
+  await tx(async (t) => {
+    const put = (k, v) => t.q(`INSERT INTO settings (household_id,key,value) VALUES ($1,$2,$3)
+      ON CONFLICT (household_id,key) DO UPDATE SET value=excluded.value, updated_at=now()`, user.household_id, k, String(v ?? ''));
+    if (body.url != null) await put('control_url', url);
+    if (token) await put('control_token', token);
+    if (containers) await put('control_containers', containers.join(','));
+  });
+  const st = await controlSettings(user.household_id);
+  control.configure({
+    url: st.control_url || '',
+    token: token === undefined ? undefined : (st.control_token || ''),
+    containers: st.control_containers ? st.control_containers.split(',') : undefined,
+  });
+  await audit(user, 'control_settings', 'إعدادات التحكم', 'اتحفظت', ip);
+  return controlOut(st);
+});
+
 route('GET', '/api/control/state', { owner: true }, async ({ req, user }) => {
   if (fromFunnel(req)) throw new HttpError(403, 'التحكم مابيشتغلش من بره البيت (فانل).');
   const c = await control.call('list');
@@ -3653,6 +3692,17 @@ migrate()
       setTimeout(() => reminderPass().catch((e) => console.error('reminder pass failed:', e.message)), 8000).unref();
       setInterval(() => reminderPass().catch((e) => console.error('reminder pass failed:', e.message)), every).unref();
     }
+  })
+  .then(async () => {
+    // إعدادات التحكم من الداتابيز (لو اتظبطت من الشاشة) قبل أي استخدام
+    try {
+      const row = await one('SELECT id FROM households ORDER BY id LIMIT 1');
+      if (row) {
+        const st = await all('SELECT key, value FROM settings WHERE household_id=$1 AND key = ANY($2::text[])', row.id, CONTROL_KEYS);
+        const map = Object.fromEntries(st.map((r) => [r.key, r.value]));
+        if (map.control_url) control.configure({ url: map.control_url, token: map.control_token || undefined, containers: map.control_containers ? map.control_containers.split(',') : undefined });
+      }
+    } catch (e) { console.error('control settings not loaded:', e.message); }
   })
   .catch((e) => { console.error('cannot start: database not ready:', e.message); process.exit(1); });
 

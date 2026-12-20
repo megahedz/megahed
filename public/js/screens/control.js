@@ -2,7 +2,7 @@
 // الفانل، وتصريح باسورد صالح ٥ دقايق. الصفحة بتخلي التصريح في الميموري وبس (مابيتخزنش)،
 // وأي 401 معناه «اكتب الباسورد تاني».
 import { pi } from '/icons.js';
-import { api, esc, sheet, closeSheet, toast, act } from '../core.js';
+import { api, esc, formSheet, sheet, closeSheet, toast, act } from '../core.js';
 import { render } from '../router.js';
 
 export const CONTROL_ICON = { control: pi('sliders'), users: pi('users-three') };
@@ -83,10 +83,12 @@ export async function controlView() {
   ${locked ? `<section class="card"><h2>مقفول</h2><div class="sub">التحكم محتاج باسوردك، وبيبقى مفتوح ٥ دقايق. وده بيشتغل من شبكة البيت أو تيلسكيل بس — مش من النت العادي.</div>
     <button class="btn mt10" id="unlock">اكتب الباسورد</button></section>` : ''}
   ${st.ok === false ? `<section class="card"><h2>مش متظبط</h2><div class="sub">${esc(st.why || '')}</div>
+    <button class="btn mt10" id="ctlsetup">ظبط التحكم من هنا</button>
+    <div class="sub mt8">العنوان والتوكن بيتحفظوا في قاعدة البيانات ومابيتعرضوش تاني. مش محتاج تفتح <span dir="ltr">.env</span>.</div>
     ${(st.steps || []).map((x, i) => `<div class="row"><div><div class="t">${i + 1}. ${esc(x.text)}</div>${x.cmd ? `<pre class="cmd" dir="ltr">${esc(x.cmd)}</pre>` : ''}</div></div>`).join('')}</section>` : ''}
-  <section class="card"><h2>الحاويات</h2>
+  <section class="card"><h2>الحاويات <button class="link fs13" id="ctlsetup2">تعديل</button></h2>
     ${rows || `<div class="sub">${st.ok === false ? 'مفيش قايمة لحد ما التحكم يتظبط.' : 'مفيش حاويات في القايمة المسموح بها.'}</div>`}
-    <div class="sub mt8">الأوامر دي بتمشي على n8n على السيرفر. أسماء الحاويات من <span dir="ltr">CONTROL_CONTAINERS</span> في <span dir="ltr">.env</span>، ومفيش اسم جاي من الشاشة.</div>
+    <div class="sub mt8">الأوامر دي بتمشي على n8n على السيرفر. أسماء الحاويات بتتظبط من هنا (زرار «تعديل»)، وأي اسم مش في القايمة بيترفض قبل ما يوصل لـ n8n.</div>
   </section>
   <section class="card"><h2>السيرفر</h2>
     <div class="f two"><button class="btn alt sm" id="disk">المساحة</button><button class="btn alt sm" id="dls">التحميلات</button></div>
@@ -98,6 +100,8 @@ export async function controlView() {
   <section class="card"><h2>آخر الأوامر</h2><div id="audit" class="sub">بيجيب…</div></section>`);
 
   const un = document.getElementById('unlock'); if (un) un.onclick = () => askPassword();
+  const su = document.getElementById('ctlsetup'); if (su) su.onclick = () => controlSetup();
+  const su2 = document.getElementById('ctlsetup2'); if (su2) su2.onclick = () => controlSetup();
 
   document.querySelectorAll('[data-c]').forEach((row) => {
     const name = row.dataset.c;
@@ -208,5 +212,22 @@ export async function usersView() {
     if (!name || !phone || !password) { toast('كمّل الاسم والرقم والباسورد'); return; }
     await call('POST', '/api/users', { name, phone, password });
     toast('اتضاف'); render();
+  });
+}
+
+// إعدادات التحكم: العنوان والتوكن وأسماء الحاويات، مرة واحدة من الشاشة.
+async function controlSetup() {
+  const cur = await api('GET', '/api/control/settings').catch(() => ({}));
+  formSheet({
+    title: 'ظبط التحكم', submit: 'احفظ',
+    fields: [
+      { name: 'url', placeholder: 'عنوان الـwebhook', wide: true, value: cur.url || '', note: 'العنوان زي ما بتفتحه في المتصفح وبآخره /webhook/mh-control. التوكن هو بتاع Header Auth في n8n. اللي هنا بيكسب على .env.' },
+      { name: 'token', placeholder: cur.token_set ? 'التوكن محفوظ — سيبها فاضية' : 'التوكن', wide: true },
+      { name: 'containers', placeholder: 'أسماء الحاويات بينهم فاصلة', wide: true, value: (cur.containers || []).join(', ') },
+    ],
+    onSubmit: (v) => api('POST', '/api/control/settings', {
+      url: v.url, containers: v.containers,
+      ...(String(v.token || '').trim() ? { token: String(v.token).trim() } : {}),
+    }),
   });
 }
