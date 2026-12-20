@@ -922,3 +922,19 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .cyc .cs{font-size:11px;color:var(--ink2)}
 .cyc.mine .cd{font-weight:700;color:var(--accent)}
 .cyc.done{opacity:.55}
+
+/* ---------- العربية ---------- */
+.ccard .chead{display:flex;align-items:center;gap:8px}
+.ccard .chead h2{flex:1}
+.ccard .cbtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.citems{margin-top:6px}
+.citem{padding:10px 0;border-top:1px solid var(--line)}
+.citem .cihead{display:flex;align-items:center;gap:8px}
+.citem .cit{flex:1;font-weight:600;font-size:14px}
+.citem .cisub{font-size:12px;color:var(--ink2);margin-top:2px}
+.citem .ciacts{display:flex;gap:10px;margin-top:6px}
+.cbar{height:6px;border-radius:99px;background:var(--bar-track);margin-top:8px;overflow:hidden}
+.cbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent-2),var(--accent))}
+.cbar.warn i{background:linear-gradient(90deg,#e0b877,var(--gold))}
+.cbar.bad i{background:var(--red)}
+.cfuel{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}

@@ -13,7 +13,7 @@ import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js'
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload, carPayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
 import * as docs from './lib/docs.js';
@@ -420,6 +420,7 @@ route('GET', '/api/today', {}, async ({ user }) => {
     prayer: { ...prayer, remind: pprefs.remind, lead: pprefs.lead },
     open_needs: (await one('SELECT count(*)::int c FROM needs WHERE household_id=$1 AND month=$2 AND NOT bought', hid, month)).c,
     bills: await billsSoon(user),
+    car: await carSoon(user),
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread };
   if (user.role === 'owner') {
@@ -733,6 +734,182 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
+
+// ---------- العربية: العداد، والحاجات اللي بتتغير، والبنزين ----------
+// «الجاي» بيتحسب من آخر مرة اتعملت: بالكيلو (آخر كيلو + المدة) أو بالمدة (آخر تاريخ + الشهور).
+// والاستهلاك من تعبئات الفل بس: المسافة بين أول وآخر تعبئة فل ÷ مجموع اللترات.
+const CAR_KINDS = ['زيت', 'فلتر', 'كاوتش', 'بطارية', 'فحص', 'ترخيص', 'تأمين', 'أخرى'];
+const addMonths = (iso, months) => {
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + Number(months), 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+};
+const vehiclesFor = async (user) => all(`SELECT * FROM vehicles WHERE household_id=$1 ORDER BY active DESC, id`, user.household_id);
+// متوسط الكيلومترات في اليوم من آخر ٦٠ يوم (من العداد): بيستخدم في تقدير تاريخ الحاجة بالكيلو
+const kmPerDay = async (v) => {
+  const rows = await all(`SELECT to_char(day,'YYYY-MM-DD') AS day, km FROM odometer_log WHERE vehicle_id=$1 AND day >= $2::date ORDER BY day`, v.id, shiftDate(cairo(), -60));
+  if (rows.length < 2) return null;
+  const first = rows[0], last = rows[rows.length - 1];
+  const days = dayDiff(last.day, first.day);
+  const km = Number(last.km) - Number(first.km);
+  if (!(days > 0) || !(km > 0)) return null;
+  return Math.round((km / days) * 10) / 10;
+};
+const carItemOut = (it, v, today, perDay) => {
+  const km = Number(v.km) || 0;
+  const lastKm = it.last_km == null ? null : Number(it.last_km);
+  const lastDate = it.last_date ? String(it.last_date).slice(0, 10) : null;
+  const dueKm = it.interval_km && lastKm != null ? lastKm + Number(it.interval_km) : null;
+  const dueDate = it.interval_months && lastDate ? addMonths(lastDate, it.interval_months) : null;
+  // تقدير تاريخ الحاجة بالكيلو: من متوسط الكيلومترات، ولو مفيش عداد كفاية مفيش تقدير مخترع
+  const etaDate = dueKm != null && perDay ? shiftDate(today, Math.round((dueKm - km) / perDay)) : null;
+  const leftKm = dueKm == null ? null : dueKm - km;
+  const leftDays = dueDate ? dayDiff(dueDate, today) : (etaDate ? dayDiff(etaDate, today) : null);
+  const overdue = (leftKm != null && leftKm <= 0) || (dueDate != null && dueDate < today);
+  const soon = !overdue && ((leftKm != null && leftKm <= 500) || (leftDays != null && leftDays <= 14));
+  return {
+    id: it.id, kind: it.kind, title: it.title || it.kind, interval_km: it.interval_km, interval_months: it.interval_months,
+    last_km: lastKm, last_date: lastDate, due_km: dueKm, due_date: dueDate, eta_date: etaDate,
+    left_km: leftKm, left_days: leftDays, overdue, soon,
+  };
+};
+const carOut = async (v, today) => {
+  const perDay = await kmPerDay(v);
+  const items = [];
+  for (const it of await all(`SELECT *, to_char(last_date,'YYYY-MM-DD') AS last_day FROM vehicle_items WHERE vehicle_id=$1 ORDER BY kind`, v.id)) {
+    items.push(carItemOut({ ...it, last_date: it.last_day }, v, today, perDay));
+  }
+  const fuel = await all(`SELECT to_char(day,'YYYY-MM-DD') AS day, litres, cost, km, is_full AS full FROM fuel_log WHERE vehicle_id=$1 ORDER BY day, id`, v.id);
+  // الاستهلاك: من أول تعبئة فل لآخر تعبئة فل، واللترات هي كل اللي اتحط بينهم (حتى التعبئات النص)
+  const firstIdx = fuel.findIndex((f) => f.full);
+  let lastIdx = -1;
+  for (let i = fuel.length - 1; i >= 0; i--) { if (fuel[i].full) { lastIdx = i; break; } }
+  let perLitre = null, perKm = null;
+  if (firstIdx >= 0 && lastIdx > firstIdx) {
+    const first = fuel[firstIdx], last = fuel[lastIdx];
+    const dist = Number(last.km) - Number(first.km);
+    const between = fuel.slice(firstIdx + 1, lastIdx + 1);
+    const litres = between.reduce((s2, f) => s2 + Number(f.litres), 0);
+    const cost = between.reduce((s2, f) => s2 + num(f.cost), 0);
+    if (dist > 0 && litres > 0) {
+      perLitre = Math.round((dist / litres) * 100) / 100;
+      perKm = Math.round((fromP(cost) / dist) * 100) / 100;
+    }
+  }
+  return {
+    id: v.id, name: v.name, plate: v.plate, km: Number(v.km), active: v.active, km_per_day: perDay,
+    items, fuel: fuel.slice(-12).map((f) => ({ day: f.day, litres: Number(f.litres), cost: fromP(f.cost), km: f.km, full: f.full })),
+    km_per_litre: perLitre, cost_per_km: perKm,
+    due_soon: items.filter((i) => i.overdue || i.soon).length,
+  };
+};
+
+route('GET', '/api/car', {}, async ({ user }) => {
+  const today = cairo();
+  const cars = [];
+  for (const v of await vehiclesFor(user)) cars.push(await carOut(v, today));
+  return { today, vehicles: cars, kinds: CAR_KINDS };
+});
+route('POST', '/api/car/vehicles', {}, async ({ user, body }) => {
+  const name = String(body.name || '').trim().slice(0, 60);
+  if (!name) throw bad('اسم العربية لازم يكون مكتوب');
+  const km = Math.max(0, Math.trunc(Number(body.km) || 0));
+  const r = await one('INSERT INTO vehicles (household_id,name,plate,km) VALUES ($1,$2,$3,$4) RETURNING id', user.household_id, name, String(body.plate || '').slice(0, 20), km);
+  if (km > 0) await q('INSERT INTO odometer_log (vehicle_id,day,km) VALUES ($1,$2::date,$3) ON CONFLICT (vehicle_id,day) DO UPDATE SET km=excluded.km', r.id, cairo(), km);
+  return { id: r.id };
+});
+const carOf = async (user, id) => {
+  const v = await one('SELECT * FROM vehicles WHERE id=$1 AND household_id=$2', Number(id), user.household_id);
+  if (!v) throw new HttpError(404, 'العربية مش موجودة');
+  return v;
+};
+route('PATCH', '/api/car/vehicles/:id', {}, async ({ user, params, body }) => {
+  const v = await carOf(user, params.id);
+  const name = body.name === undefined ? v.name : String(body.name).trim().slice(0, 60);
+  if (!name) throw bad('اسم العربية لازم يكون مكتوب');
+  await q('UPDATE vehicles SET name=$2, plate=$3, active=$4 WHERE id=$1', v.id, name,
+    body.plate === undefined ? v.plate : String(body.plate).slice(0, 20),
+    body.active === undefined ? v.active : (body.active === true || body.active === '1' || body.active === 'true'));
+  return { ok: true };
+});
+route('DELETE', '/api/car/vehicles/:id', {}, async ({ user, params }) => { const v = await carOf(user, params.id); await q('DELETE FROM vehicles WHERE id=$1', v.id); return { ok: true }; });
+
+// تحديث العداد: بيتسجل في السجل بتاريخ اليوم، والعربية بتاخد أكبر رقم (العداد مابيرجعش لورا)
+route('POST', '/api/car/vehicles/:id/km', {}, async ({ user, params, body }) => {
+  const v = await carOf(user, params.id);
+  const km = Math.trunc(Number(body.km));
+  if (!Number.isFinite(km) || km < 0) throw bad('قراية العداد غلط');
+  if (km < Number(v.km)) throw bad(`العداد مابيرجعش لورا: آخر قراية ${Number(v.km)} كم`);
+  await q('INSERT INTO odometer_log (vehicle_id,day,km) VALUES ($1,$2::date,$3) ON CONFLICT (vehicle_id,day) DO UPDATE SET km=excluded.km', v.id, cairo(), km);
+  await q('UPDATE vehicles SET km=$2 WHERE id=$1', v.id, km);
+  return { ok: true, km };
+});
+
+route('POST', '/api/car/vehicles/:id/items', {}, async ({ user, params, body }) => {
+  const v = await carOf(user, params.id);
+  const kind = CAR_KINDS.includes(String(body.kind)) ? String(body.kind) : 'أخرى';
+  const intervalKm = body.interval_km === undefined || body.interval_km === '' ? null : Math.trunc(Number(body.interval_km));
+  const intervalMonths = body.interval_months === undefined || body.interval_months === '' ? null : Math.trunc(Number(body.interval_months));
+  if (intervalKm == null && intervalMonths == null) throw bad('حدد المدة بالكيلو أو بالشهور');
+  const lastKm = body.last_km === undefined || body.last_km === '' ? Number(v.km) : Math.trunc(Number(body.last_km));
+  const lastDate = okDate(body.last_date) ? body.last_date : cairo();
+  const r = await one(`INSERT INTO vehicle_items (vehicle_id,kind,title,interval_km,interval_months,last_km,last_date)
+    VALUES ($1,$2,$3,$4,$5,$6,$7::date) RETURNING id`, v.id, kind, String(body.title || '').slice(0, 60), intervalKm, intervalMonths, lastKm, lastDate);
+  return { id: r.id };
+});
+const carItemOf = async (user, id) => {
+  const it = await one(`SELECT i.*, v.household_id FROM vehicle_items i JOIN vehicles v ON v.id=i.vehicle_id WHERE i.id=$1`, Number(id));
+  if (!it || it.household_id !== user.household_id) throw new HttpError(404, 'الحاجة مش موجودة');
+  return it;
+};
+route('PATCH', '/api/car/items/:id', {}, async ({ user, params, body }) => {
+  const it = await carItemOf(user, params.id);
+  const num2 = (k, cur) => (body[k] === undefined ? cur : (body[k] === '' || body[k] === null ? null : Math.trunc(Number(body[k]))));
+  await q(`UPDATE vehicle_items SET kind=$2, title=$3, interval_km=$4, interval_months=$5, last_km=$6, last_date=$7::date WHERE id=$1`,
+    it.id, body.kind && CAR_KINDS.includes(String(body.kind)) ? String(body.kind) : it.kind,
+    body.title === undefined ? it.title : String(body.title).slice(0, 60),
+    num2('interval_km', it.interval_km), num2('interval_months', it.interval_months),
+    num2('last_km', it.last_km), okDate(body.last_date) ? body.last_date : String(it.last_date).slice(0, 10));
+  return { ok: true };
+});
+route('DELETE', '/api/car/items/:id', {}, async ({ user, params }) => { const it = await carItemOf(user, params.id); await q('DELETE FROM vehicle_items WHERE id=$1', it.id); return { ok: true }; });
+// «اتعملت»: بتتسجل بالكيلو الحالي والنهارده، فالحاجة الجاية بتبدأ من هنا
+route('POST', '/api/car/items/:id/done', {}, async ({ user, params, body }) => {
+  const it = await carItemOf(user, params.id);
+  const v = await one('SELECT * FROM vehicles WHERE id=$1', it.vehicle_id);
+  const km = body.km === undefined || body.km === '' ? Number(v.km) : Math.trunc(Number(body.km));
+  const day = okDate(body.date) ? body.date : cairo();
+  await q('UPDATE vehicle_items SET last_km=$2, last_date=$3::date WHERE id=$1', it.id, km, day);
+  return { ok: true, km, date: day };
+});
+
+route('POST', '/api/car/vehicles/:id/fuel', {}, async ({ user, params, body }) => {
+  const v = await carOf(user, params.id);
+  const litres = Number(body.litres);
+  if (!(litres > 0)) throw bad('عدد اللترات غلط');
+  const km = body.km === undefined || body.km === '' ? Number(v.km) : Math.trunc(Number(body.km));
+  if (!Number.isFinite(km) || km < 0) throw bad('قراية العداد غلط');
+  const cost = body.cost === undefined || body.cost === '' ? 0 : toP(body.cost);
+  const full = !(body.full === false || body.full === '0' || body.full === 'false');
+  await q('INSERT INTO fuel_log (vehicle_id,day,litres,cost,km,is_full) VALUES ($1,$2::date,$3,$4,$5,$6)', v.id, okDate(body.day) ? body.day : cairo(), litres, cost, km, full);
+  if (km > Number(v.km)) await q('UPDATE vehicles SET km=$2 WHERE id=$1', v.id, km);
+  return { ok: true };
+});
+
+// اللي داخل في «النهارده»: حاجات العربية المستحقة خلال أسبوع أو اللي فاتت
+async function carSoon(user) {
+  const today = cairo();
+  const out = [];
+  for (const v of await vehiclesFor(user)) {
+    const c = await carOut(v, today);
+    for (const it of c.items) {
+      if (!(it.overdue || (it.left_days != null && it.left_days <= 7) || (it.left_km != null && it.left_km <= 500))) continue;
+      out.push({ vehicle: c.name, title: it.title, left_km: it.left_km, left_days: it.left_days, overdue: it.overdue, due_date: it.due_date || it.eta_date });
+    }
+  }
+  return out.slice(0, 5);
+}
 
 // ---------- الجمعية: شريك ثابت كل شهر، ودور بييجي مرة ----------
 // الحساب كله من التاريخ: الدور رقم n معاده بعد n-1 شهر من البداية، في يوم الدفع (أو يوم البداية).
@@ -1934,6 +2111,23 @@ async function dueFor(user, ctx = {}) {
     }
   }
 
+  // العربية: قبل ميعاد الحاجة بـ٣٠ و٧ ويوم ويومها، أو لما المسافة تقرب (٥٠٠ كم)
+  for (const v of await vehiclesFor(user)) {
+    const c = await carOut(v, cairo());
+    for (const it of c.items) {
+      const target = hhmmMin(BILL_REMIND_AT);
+      if (nowMin < target || nowMin >= target + BILL_GRACE_MIN) continue;
+      if (it.due_date) {
+        for (const lead of [30, 7, 1, 0]) {
+          if (shiftDate(it.due_date, -lead) !== cairo()) continue;
+          items.push({ key: `car:${it.id}:d${lead}:${it.due_date}`, day, ...carPayload(v.name, it.title, lead, it.due_date) });
+        }
+      } else if (it.left_km != null && it.left_km <= 500) {
+        items.push({ key: `car:${it.id}:k${it.due_km}`, day, ...carPayload(v.name, it.title, null, null, it.left_km) });
+      }
+    }
+  }
+
   // prayer: at the time (or a few minutes before, if he set that), only when he turned it on
   const pr = await prayerPrefs(user.id);
   if (pr.remind) {
@@ -2080,6 +2274,22 @@ async function upcomingFor(user, ctx = {}) {
       const mine = (r.slots || []).map(Number).includes(i + 1);
       const amount = mine ? fromP(num(r.share) * Number(r.participants)) : fromP(num(r.share));
       push(at(dates[i], BILL_REMIND_AT), `rot:${r.id}:${i + 1}:${mine ? 'recv' : 'pay'}`, ...Object.values(rotationPayload(r.name, mine ? 'receive' : 'pay', amount)));
+    }
+  }
+
+  // العربية: النهارده وبكرة الساعة ٩
+  for (const v of await vehiclesFor(user)) {
+    const c = await carOut(v, cairo());
+    for (const it of c.items) {
+      const dates = [];
+      if (it.due_date) for (const lead of [30, 7, 1, 0]) dates.push({ d: shiftDate(it.due_date, -lead), lead });
+      for (const x of dates) {
+        if (x.d !== day && x.d !== tomorrow) continue;
+        push(at(x.d, BILL_REMIND_AT), `car:${it.id}:d${x.lead}:${it.due_date}`, ...Object.values(carPayload(v.name, it.title, x.lead, it.due_date)));
+      }
+      if (!it.due_date && it.eta_date && it.left_km != null && it.left_km <= 500) {
+        if (it.eta_date === day || it.eta_date === tomorrow) push(at(it.eta_date, BILL_REMIND_AT), `car:${it.id}:k${it.due_km}`, ...Object.values(carPayload(v.name, it.title, null, null, it.left_km)));
+      }
     }
   }
 
