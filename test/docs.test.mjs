@@ -69,6 +69,18 @@ try {
   assert.ok(!fs.existsSync(path.join(DIR, '1', String(id))), 'وملفات المستند اتشالت من الديسك مع الصف');
   ok('التعديل والمسح: البيانات بتتغيّر، والملفات بتتشال مع المستند');
 
+  // 5b. الربط بفاتورة: بيتسجل، بيظهر في القايمة، وبيتشال
+  const bill = (await him('POST', '/api/bills', { title: 'كهرباء', expected: '200', due_day: 10 })).body.id;
+  assert.equal((await him('POST', `/api/docs/${priv.id}/link`, { kind: 'bill', ref_id: bill })).status, 200, 'الربط اتعمل');
+  const linkedList = (await him('GET', '/api/docs')).body.documents.find((d) => d.id === priv.id);
+  assert.deepEqual(linkedList.links, [{ kind: 'bill', ref_id: bill }], 'والربط ظاهر');
+  assert.equal((await her('POST', `/api/docs/${priv.id}/link`, { kind: 'bill', ref_id: bill })).status, 404, 'والمدام مابتقدرش تربط مستند مش بتاعها');
+  assert.equal((await him('POST', `/api/docs/${priv.id}/link`, { kind: 'need', ref_id: 999999 })).status, 404, 'ومابتربطش بحاجة مش موجودة');
+  await him('DELETE', `/api/docs/${priv.id}/link/bill/${bill}`);
+  const unlinked = (await him('GET', '/api/docs')).body.documents.find((d) => d.id === priv.id);
+  assert.deepEqual(unlinked.links, [], 'وبيتشال');
+  ok('الربط: بيتسجل بفاتورة، وبيتشال، والمستند الخاص محدش يربطه غيره');
+
   // 6. النسخة الاحتياطية: المستندات وملفاتها جوّاها
   const data = JSON.parse((await him('GET', '/api/export')).text);
   assert.ok(Array.isArray(data.documents) && data.documents.length >= 1);

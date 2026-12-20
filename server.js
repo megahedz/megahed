@@ -751,6 +751,7 @@ route('GET', '/api/docs', {}, async ({ user }) => {
       notes: d.notes, tags: d.tags || [], created_at: d.created_at,
       files: files.map((f) => ({ id: f.id, position: f.position, mime: f.mime, size: num(f.size), sha256: f.sha256 })),
       size: files.reduce((s2, f) => s2 + num(f.size), 0),
+      links: await all('SELECT kind, ref_id FROM doc_links WHERE document_id=$1', d.id),
     });
   }
   return { configured: docs.configured(), types: docTypes(), setup: docs.SETUP, max_bytes: docs.MAX_BYTES, space: await docs.space(), documents: out };
@@ -812,6 +813,28 @@ route('PATCH', '/api/docs/:id', {}, async ({ user, params, body }) => {
   const tags = body.tags === undefined ? d.tags : (Array.isArray(body.tags) ? body.tags : String(body.tags).split(',')).map((t) => String(t).trim()).filter(Boolean).slice(0, 12);
   const priv = body.private === undefined ? d.private : (body.private === true || body.private === '1');
   await q('UPDATE documents SET title=$2, type=$3, expiry=$4, notes=$5, tags=$6, private=$7 WHERE id=$1', d.id, title, type, expiry, notes, tags, priv);
+  return { ok: true };
+});
+
+// ربط المستند بحاجة في البيت: فاتورة أو احتياج. الربط مالوش ملف، بس صف في doc_links.
+route('POST', '/api/docs/:id/link', {}, async ({ user, params, body }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  const kind = String(body.kind || '');
+  if (!['need', 'bill'].includes(kind)) throw bad('الربط بيبقى بفاتورة أو احتياج');
+  const ref = Math.trunc(Number(body.ref_id));
+  if (!Number.isFinite(ref) || ref <= 0) throw bad('اختار الحاجة اللي تربطها');
+  const exists = kind === 'bill'
+    ? await one('SELECT 1 x FROM bills WHERE id=$1 AND household_id=$2', ref, user.household_id)
+    : await one('SELECT 1 x FROM needs WHERE id=$1 AND household_id=$2', ref, user.household_id);
+  if (!exists) throw new HttpError(404, 'الحاجة مش موجودة');
+  await q('INSERT INTO doc_links (document_id,kind,ref_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', d.id, kind, ref);
+  return { ok: true };
+});
+route('DELETE', '/api/docs/:id/link/:kind/:ref', {}, async ({ user, params }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  await q('DELETE FROM doc_links WHERE document_id=$1 AND kind=$2 AND ref_id=$3', d.id, String(params.kind), Number(params.ref));
   return { ok: true };
 });
 

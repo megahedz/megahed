@@ -107,13 +107,13 @@ export const ICON = {
   media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
   account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
   prayer: pi('mosque'), news: pi('newspaper'), server: pi('server'), plus: pi('plus'), bell: pi('bell'),
-  control: pi('sliders'), users: pi('users-three'), bills: pi('receipt'),
+  control: pi('sliders'), users: pi('users-three'), bills: pi('receipt'), docs: pi('folder-simple'),
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 
 export const MENU_SCREENS = [
   ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
-  ['bills', 'الفواتير'], ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
+  ['bills', 'الفواتير'], ['docs', 'ورق البيت'], ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
   ['control', 'التحكم'], ['users', 'الحسابات'],
   ['chat', 'الشات'], ['account', 'الحساب'],
 ];

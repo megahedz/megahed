@@ -888,3 +888,21 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .billcard .bn{flex:1;font-weight:600;font-size:14px}
 .billcard .bs{font-size:12px;color:var(--ink2);white-space:nowrap}
 .billcard .bv{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ---------- ورق البيت ---------- */
+.chips{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips .chip{cursor:pointer;background:var(--field);border:1px solid var(--line);color:var(--ink2);padding:6px 12px;font-size:12px}
+.chips .chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.dgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.dcard{display:flex;flex-direction:column;gap:4px;align-items:stretch;text-align:start;background:var(--field);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;cursor:pointer;color:inherit;font:inherit}
+.dcard:active{transform:scale(.985)}
+.dthumb{width:100%;height:96px;object-fit:cover;border-radius:12px;background:var(--bar-track);display:block}
+.dthumb.dicon{display:flex;align-items:center;justify-content:center;font-size:34px}
+.dcard .dt{font-size:13px;font-weight:700;line-height:1.35;margin-top:2px}
+.dcard .dm{font-size:11px;color:var(--ink2)}
+.dcard .chip{align-self:flex-start;margin-top:2px}
+.dview{display:grid;gap:8px;max-height:52vh;overflow:auto;border-radius:var(--r-sm);background:var(--bar-track);padding:6px}
+.dview img{width:100%;border-radius:10px;transition:transform .18s var(--ease)}
+.dview img.zoom{transform:scale(1.9);cursor:zoom-out}
+@media (min-width:520px){.dgrid{grid-template-columns:repeat(3,1fr)}}
