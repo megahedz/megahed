@@ -1648,8 +1648,11 @@ route('GET', '/api/meals/web', {}, async ({ query }) => {
   try { r = await webFind(words); }
   catch (e) { return { ok: false, words, items: [], reason: e.message || 'مش قادر أوصل لوصفات النت دلوقتي' }; }
   // اللي هو أصلًا في مكتبته مابيتعرضش تاني كأنه جديد: نفس الطبق مرة واحدة بس
-  const libTitles = (await all('SELECT title FROM dish_library')).map((x) => x.title);
-  const same = (a, b) => rec.normAr(a) === rec.normAr(b) || rec.sameName(a, b);
+  const libTitles = (await all("SELECT title FROM dish_library WHERE btrim(title) <> ''")).map((x) => x.title);
+  // نفس الطبق = نفس الاسم بنفس الكلمات (بعد التطبيع والترتيب). مابنستخدمش مطابقة المرادفات
+  // هنا: هي بتقارن كلمة بكلمة، فبتخلّي «فراخ مشوية» و«طاجن فراخ بالبشاميل» طبق واحد.
+  const titleKey = (s) => rec.normAr(s).replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+  const same = (a, b) => { const x = titleKey(a), y = titleKey(b); return !!x && x === y; };
   const items = r.items.filter((it) => !libTitles.some((t) => same(t, it.title)));
   return { ok: true, words, ...r, items, hidden_dupes: r.items.length - items.length };
 });

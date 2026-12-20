@@ -34,14 +34,17 @@ const stub = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const j = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (u.pathname === '/api/search') {
-    return j({ total: 2, items: [
-      { id: 'w1', title_ar: 'فراخ بالبطاطس في الفرن', time_min: 55 },
+    return j({ total: 3, items: [
+      { id: 'w1', title_ar: 'طاجن فراخ بالبطاطس بالبشاميل الحار', time_min: 55 },
+      { id: 'w3', title_ar: 'فراخ مشوية في البرطمان', time_min: 40 },   // ده أصلًا في مكتبته
       { id: 'w2', title_ar: 'شوربة خضار', time_min: 20 },
     ] });
   }
   if (u.pathname.startsWith('/api/recipes/')) {
     const id = u.pathname.split('/').pop();
-    if (id === 'w1') return j({ title_ar: 'فراخ بالبطاطس في الفرن', time_min: 55,
+    if (id === 'w3') return j({ title_ar: 'فراخ مشوية في البرطمان', time_min: 40,
+      ingredients: { items: [{ ingredient: 'chickens' }, { ingredient: 'potatoes' }] }, links: {}, steps: {} });
+    if (id === 'w1') return j({ title_ar: 'طاجن فراخ بالبطاطس بالبشاميل الحار', time_min: 55,
       ingredients: { items: [{ ingredient: 'chickens', quantity: 1, unit: 'kg' }, { ingredient: 'potatoes', quantity: 1, unit: 'kg' }, { ingredient: 'onions' }] },
       links: { videos: [{ url: 'https://www.youtube.com/watch?v=abc123' }], source: { name: 'يوتيوب', url: 'https://www.youtube.com/watch?v=abc123' } },
       steps: { step_text_published: false, steps: [] } });
@@ -70,9 +73,10 @@ try {
   const web = (await him('GET', '/api/meals/web?q=' + encodeURIComponent('فراخ وبطاطس'))).body;
   assert.equal(web.ok, true);
   assert.equal(web.items.length, 1, 'الطبق اللي فيه الاتنين بس');
+  assert.equal(web.hidden_dupes, 1, 'واللي أصلًا في مكتبته اتشال من قسم النت');
   const w = web.items[0];
   assert.equal(w.origin, 'web', 'معلَّم إنه من النت');
-  assert.equal(w.title, 'فراخ بالبطاطس في الفرن');
+  assert.equal(w.title, 'طاجن فراخ بالبطاطس بالبشاميل الحار');
   assert.equal(w.minutes, 55, 'ووقته');
   assert.equal(w.video, true, 'وفيه فيديو');
   assert.equal(w.url, 'https://www.youtube.com/watch?v=abc123', 'ولينك الوصفة');
