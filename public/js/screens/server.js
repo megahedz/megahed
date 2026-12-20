@@ -90,7 +90,7 @@ export function srvHtml(d) {
       const when = u.at ? srvAge(Math.max(0, Math.round((Date.now() - Date.parse(u.at)) / 1000))) : '—';
       return `<div class="srvstate ${u.ok ? '' : 'bad'}">${u.ok ? 'شغال أوتوماتيك' : 'آخر محاولة فشلت'}</div>
         <div class="srvmeta"><div><b class="iso" dir="ltr">${esc(u.sha || '—')}</b>الشغال</div><div><b class="iso" dir="ltr">${esc(u.remote || '—')}</b>على GitHub</div><div><b>${when}</b>آخر فحص</div></div>
-        ${u.ok ? `<div class="sub mt8">مش محتاج تعمل حاجة: أول ما يوصل كوميت جديد على ${esc(u.branch || 'main')}، السيرفر بينزّله ويعيد البناء لوحده.</div>` : `<div class="sub mt8 goldmt4">${esc(u.note || 'المحاولة الأخيرة مافحلتش.')} وده بيبان كمان في اللوج: <span class="iso" dir="ltr">bash deploy/autodeploy.sh log 40</span></div>`}`;
+        ${u.ok ? `<div class="sub mt8">مش محتاج تعمل حاجة: أول ما يوصل كوميت جديد على ${esc(u.branch || 'main')}، السيرفر بينزّله ويعيد البناء لوحده.</div>` : `<div class="sub mt8 goldmt4">${esc(u.note || 'المحاولة الأخيرة مافحلتش.')}${String(u.note || '').includes('autodeploy.sh log') ? '' : ' وده بيبان كمان في اللوج: <span class="iso" dir="ltr">bash deploy/autodeploy.sh log 40</span>'}</div>`}`;
     })()}
   </section>
   <section class="card"><h2>المعالج</h2>
