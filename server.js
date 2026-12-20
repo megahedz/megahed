@@ -26,6 +26,7 @@ import * as rec from './lib/recipes.js';
 import { seedLibrary } from './lib/library.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
+import * as serverctl from './lib/serverctl.js';
 import * as billfetch from './lib/billfetch.js';
 import { policyError } from './lib/pass.js';
 import * as totp from './lib/totp.js';
@@ -1396,6 +1397,78 @@ async function restorePauses() {
   }
   return n;
 }
+
+// ---------- السيرفر من جوه البرنامج (من غير n8n ولا ويب هوك ولا توكن) ----------
+// البرنامج قاعد على نفس الجهاز، فبيقرا محرك دوكر من السوكيت مباشرة. كل اللي محتاجه سطر في
+// docker-compose بيربط /var/run/docker.sock، والـautodeploy بينفّذ compose up فبيتطبق لوحده.
+// البورتفوليو بيتفحص بطلب HTTPS للسايت (قراءة بس)، و«ريّح السيرفر ساعة» بيوقف الخدمات التقيلة
+// وبيرجّعها لوحده لما الوقت يخلص أو لما يدوس «صحّي».
+const PORTFOLIO_URL = () => process.env.PORTFOLIO_URL || 'https://megahed.tail6c6fc1.ts.net/';
+async function restState(user) {
+  const row = await one('SELECT value FROM settings WHERE household_id=$1 AND key=$2', user.household_id, 'server_rest');
+  try { return row ? JSON.parse(row.value) : null; } catch { return null; }
+}
+const saveRest = (user, st) => q(`INSERT INTO settings (household_id,key,value) VALUES ($1,$2,$3)
+  ON CONFLICT (household_id,key) DO UPDATE SET value=excluded.value, updated_at=now()`, user.household_id, 'server_rest', JSON.stringify(st));
+// لو الساعة خلصت، الخدمات بترجع لوحدها — من غير ما حد يفتح الشاشة
+async function restoreIfDue(user) {
+  const st = await restState(user);
+  if (!st || !st.until || Date.now() < st.until) return st;
+  if (!(await serverctl.available())) return st;
+  const list = await serverctl.containers();
+  const r = await serverctl.wake(list, st.stopped || []);
+  await saveRest(user, { until: 0, stopped: [], back: r.back, woken_at: new Date().toISOString() });
+  return { until: 0, stopped: [], back: r.back };
+}
+route('GET', '/api/server/direct', { owner: true }, async ({ user }) => {
+  if (!(await serverctl.available())) return { available: false, containers: [], disk: null, portfolio: null, rest: null, errors: [], reason: 'سوكيت دوكر مش متاح للحاوية' };
+  await restoreIfDue(user);
+  const list = await serverctl.containers();
+  const [d, port] = await Promise.all([serverctl.disk().catch(() => null), serverctl.portfolio(PORTFOLIO_URL())]);
+  const rest = await restState(user);
+  return { available: true, containers: list, disk: d, portfolio: port, rest: rest && rest.until ? rest : null, errors: await serverctl.lastErrors(list) };
+});
+route('GET', '/api/server/container/:name/logs', { owner: true }, async ({ req, user, params }) => {
+  controlGate(req, user);
+  return { name: params.name, text: await serverctl.logs(decodeURIComponent(params.name), 120) };
+});
+route('POST', '/api/server/container/:name/restart', { owner: true }, async ({ req, user, params, ip }) => {
+  controlGate(req, user);
+  const r = await serverctl.restart(decodeURIComponent(params.name));
+  await audit(user, 'server_restart', params.name, 'اتعمل ريستارت', ip);
+  return r;
+});
+route('POST', '/api/server/rest', { owner: true }, async ({ req, user, body, ip }) => {
+  controlGate(req, user);
+  if (!(await serverctl.available())) throw new HttpError(503, 'سوكيت دوكر مش متاح للحاوية');
+  const minutes = Math.min(240, Math.max(5, Number(body.minutes) || 60));
+  const list = await serverctl.containers();
+  const r = await serverctl.restLight(list, minutes);
+  await saveRest(user, { until: r.until, stopped: r.stopped, at: new Date().toISOString() });
+  await audit(user, 'server_rest', r.stopped.join(', '), `اتوقفت ${r.stopped.length} حاوية ${minutes} دقيقة`, ip);
+  return { ok: true, stopped: r.stopped, until: r.until, minutes };
+});
+route('POST', '/api/server/wake', { owner: true }, async ({ req, user, ip }) => {
+  controlGate(req, user);
+  const st = await restState(user);
+  const names = (st && st.stopped) || [];
+  if (!names.length) return { ok: true, back: [] };
+  const r = await serverctl.wake(await serverctl.containers(), names);
+  await saveRest(user, { until: 0, stopped: [], back: r.back, woken_at: new Date().toISOString() });
+  await audit(user, 'server_wake', r.back.join(', '), `رجعت ${r.back.length} حاوية`, ip);
+  return { ok: true, back: r.back };
+});
+route('POST', '/api/server/check', { owner: true }, async ({ user }) => {
+  if (!(await serverctl.available())) return { ok: false, reason: 'سوكيت دوكر مش متاح للحاوية' };
+  const list = await serverctl.containers();
+  const down = list.filter((c) => !c.up);
+  const port = await serverctl.portfolio(PORTFOLIO_URL());
+  const d = await serverctl.disk().catch(() => null);
+  const hostPct = d && d.host && d.host.total ? Math.round((1 - d.host.free / d.host.total) * 100) : null;
+  return { ok: down.length === 0 && port.ok !== false && (hostPct == null || hostPct < 90),
+    down: down.map((c) => c.name), total: list.length, portfolio: port, disk_pct: hostPct,
+    errors: await serverctl.lastErrors(list) };
+});
 
 // ---------- تنضيف «شهري» قبل ديسمبر ٢٠٢٦ ----------
 // محمد طلب (٢٠ ديسمبر): كل مصروف قبل ديسمبر يتشال، ونسخ الشهر مابينقلش حاجة من قبل ديسمبر.
@@ -3865,7 +3938,7 @@ const server = http.createServer(async (req, res) => {
     if (res.headersSent) return; // a route that streams a file has already answered
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(out));
   } catch (e) {
-    const status = e instanceof HttpError ? e.status : 500; if (status === 500) console.error(e);
+    const status = e instanceof HttpError ? e.status : (e instanceof serverctl.ServerCtlError ? 400 : 500); if (status === 500) console.error(e);
     if (res.headersSent) return res.end();
     res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: status === 500 ? 'حصلت مشكلة عندنا' : e.message }));
   }
