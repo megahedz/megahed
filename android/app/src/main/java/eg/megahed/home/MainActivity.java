@@ -12,6 +12,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -139,6 +141,20 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Player(), "MHPlayer");
         web.addJavascriptInterface(new Token(), "MHToken");
         web.addJavascriptInterface(new UpdaterBridge(), "MHUpdater");
+
+        // الشبكة بتتغيّر وهو بره البيت أو راجع: بنعيد اختيار العنوان (تيلسكيل / البيت / فانل)
+        // من غير ما نخرّجه. الجلسة بتاعة كل عنوان لوحده، فبننقل التوكن للعنوان الجديد
+        // عن طريق /auth/device — نفس اللي بيحصل في أول فتح.
+        try {
+            ConnectivityManager netcm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (netcm != null) {
+                netcm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+                    @Override public void onAvailable(Network n) { recheckAddress(); }
+                    @Override public void onLost(Network n) { recheckAddress(); }
+                });
+            }
+        } catch (Throwable t) { say("network callback: " + t); }
+
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
         // a quiet line while the shell works out which address answers
@@ -308,6 +324,33 @@ public class MainActivity extends Activity {
      * The session is gone or was refused. The phone's own token is the thing that gets it back, so it
      * is handed over once more; if the server refuses that too, the screen says so in plain Arabic.
      */
+    private volatile long lastNetCheck = 0;
+
+    /** الشبكة اتغيّرت: نشوف العنوان اللي بيرد دلوقتي، ولو اتغيّر ننقل الجلسة عليه */
+    private void recheckAddress() {
+        if (System.currentTimeMillis() - lastNetCheck < 4000) return;   // الشبكة بتتبلّغ مرتين
+        lastNetCheck = System.currentTimeMillis();
+        final String was = base;
+        new Thread(() -> {
+            try {
+                Shell.Choice c = Shell.choose(Prefs.of(this).getString("base", ""));
+                final String now = c.origin;
+                say("network changed: " + was + " -> " + now);
+                if (now == null || now.isEmpty() || now.equals(was)) return;
+                final String token = Prefs.of(this).getString("token", "");
+                runOnUiThread(() -> {
+                    base = now;
+                    Prefs.of(this).edit().putString("base", now).apply();
+                    loaded = false;
+                    if (token.isEmpty()) { web.loadUrl(now + startPath); return; }
+                    // نفس الجهاز، عنوان تاني: التوكن هو اللي بيفتح الجلسة على العنوان الجديد
+                    try { web.postUrl(now + "/auth/device", deviceBody(token, startPath)); }
+                    catch (Throwable t) { say("move session: " + t); web.loadUrl(now + startPath); }
+                });
+            } catch (Throwable t) { say("network recheck: " + t); }
+        }).start();
+    }
+
     private void relogin(int code) {
         final String token = Prefs.of(this).getString("token", "");
         if (!token.isEmpty() && !authRetried) {

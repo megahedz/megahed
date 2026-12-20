@@ -254,7 +254,16 @@ route('POST', '/api/logout', { auth: false }, async ({ res, body }) => {
   res.setHeader('Set-Cookie', 'mh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return { ok: true };
 });
-route('GET', '/api/me', {}, async ({ user }) => ({ id: user.id, name: user.name, role: user.role, phone: user.phone || null, weak: !!user.weak_password_ok, members: await all('SELECT id,name,role FROM users WHERE household_id=$1', user.household_id), month: thisMonth() }));
+// الطريق اللي الطلب جه منه: الفانل العام، تيلسكيل، ولا شبكة البيت. ده اللي بيتعرض في
+// «متصل من» — من السيرفر نفسه، مش تخمين من عنوان الصفحة.
+const viaOf = (req, ip) => {
+  if (fromFunnel(req)) return 'funnel';
+  const a = String(ip || '');
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a)) return 'tailnet';   // 100.64.0.0/10
+  if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a) || a === '127.0.0.1' || a === '::1') return 'lan';
+  return 'other';
+};
+route('GET', '/api/me', {}, async ({ user, req, ip }) => ({ id: user.id, name: user.name, role: user.role, phone: user.phone || null, weak: !!user.weak_password_ok, via: viaOf(req, ip), members: await all('SELECT id,name,role FROM users WHERE household_id=$1', user.household_id), month: thisMonth() }));
 
 route('POST', '/api/invite', { owner: true }, async ({ user }) => {
   const code = crypto.randomBytes(5).toString('hex').toUpperCase();
