@@ -994,8 +994,9 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .qtile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;
   padding:10px 4px;border-radius:14px;background:var(--accent-soft);color:var(--ink);text-decoration:none;
   font-size:11.5px;font-weight:600;line-height:1.2}
-/* نفس مقاس وخط أيقونات البار تحت بالظبط، عشان الشبكة ماتبانش تطبيق تاني */
-.qtile svg{width:27px;height:27px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* نفس مكوّن أيقونات البار تحت بالظبط: نفس المقاس ونفس التعبئة ونفس اللون.
+   القاعدة القديمة كانت بتحوّل الأيقونة المليانة (svg.pi) لخط رفيع، فالخلايا كانت بتبان باهتة */
+.qtile svg.pi{width:27px;height:27px;fill:currentColor;stroke:none;color:var(--ink)}
 .qtile span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qtile:active{transform:scale(.97)}
 @media (max-width:340px){.qgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
