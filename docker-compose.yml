@@ -20,6 +20,9 @@ services:
     volumes:
       # ورق البيت: الملفات المشفّرة على volume مش في الداتابيز، عشان النسخة الاحتياطية تفضل JSON صغير
       - docs:/data/docs
+      # حالة التحديث الأوتوماتيكي: الملف بيكتبه deploy/autodeploy.sh على الهوست، والتطبيق بيقراه
+      # للعرض بس (قراءة فقط). لو المجلد لسه مش موجود، دوكر بيعمله فاضي ومفيش ضرر.
+      - ${MH_DEPLOY_STATE:-./deploy-state}:/data/deploy:ro
     depends_on:
       db:
         condition: service_healthy
