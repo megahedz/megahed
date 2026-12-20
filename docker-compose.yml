@@ -12,6 +12,7 @@ services:
       # رقم الكوميت اللي الحاوية دي اتبنت منه. النشر بيقارن بيه عشان يعرف الحاوية شغالة على
       # الكود الجديد فعلًا ولا لسه على القديم، حتى لو حد عمل git pull بإيده.
       MH_BUILD_SHA: "${MH_BUILD_SHA:-}"
+      MH_APK_DIR: "/data/apk"
     ports:
       # APP_BIND 0.0.0.0 means the home network and Tailscale can reach it; 127.0.0.1 means this
       # machine only. The funnel proxies to 127.0.0.1:8090, which still answers when bound to 0.0.0.0.
@@ -23,6 +24,9 @@ services:
       # حالة التحديث الأوتوماتيكي: الملف بيكتبه deploy/autodeploy.sh على الهوست، والتطبيق بيقراه
       # للعرض بس (قراءة فقط). لو المجلد لسه مش موجود، دوكر بيعمله فاضي ومفيش ضرر.
       - ${MH_DEPLOY_STATE:-./deploy-state}:/data/deploy:ro
+      # الـAPK اللي بيتبني على الهوست: التطبيق بيقراه عشان يقول للموبايل «فيه نسخة جديدة» ويخدمها
+      # من /api/app/apk. من غير الـmount ده الحاوية مابتشوفش أي APK خالص.
+      - ./android/build:/data/apk:ro
     depends_on:
       db:
         condition: service_healthy

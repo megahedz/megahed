@@ -95,6 +95,16 @@ export function srvHtml(d) {
         ${u.ok ? `<div class="sub mt8">مش محتاج تعمل حاجة: أول ما يوصل كوميت جديد على ${esc(u.branch || 'main')}، السيرفر بينزّله ويعيد البناء لوحده.</div>` : `<div class="sub mt8 goldmt4">${esc(u.note || 'المحاولة الأخيرة مافحلتش.')}${String(u.note || '').includes('autodeploy.sh log') ? '' : ' وده بيبان كمان في اللوج: <span class="iso" dir="ltr">bash deploy/autodeploy.sh log 40</span>'}</div>`}`;
     })()}
   </section>
+  <section class="card"><h2>تطبيق الموبايل (APK)</h2>
+    ${(() => {
+      const a = d.apk || {};
+      if (!a.known) return `<div class="sub">مفيش نسخة مبنية على السيرفر${a.error ? ` — آخر بناء فشل: ${esc(a.error)}` : ''}. البناء بيشتغل لوحده لما حاجة في android/ تتغير.</div>`;
+      const when = a.built_at ? srvAge(Math.max(0, Math.round((Date.now() - Date.parse(a.built_at)) / 1000))) : '—';
+      return `<div class="srvmeta"><div><b class="iso" dir="ltr">${esc(a.sha || '—')}</b>الكوميت</div><div><b>${nf.format(Number(a.code) || 0)}</b>رقم البناء</div><div><b>${when}</b>اتبنى</div></div>
+        <div class="sub mt8 iso" dir="ltr">${esc(a.file || '')}</div>
+        ${a.error ? `<div class="sub mt8 goldmt4">آخر محاولة فشلت: ${esc(a.error)}</div>` : ''}`;
+    })()}
+  </section>
   <section class="card"><h2>المعالج</h2>
     <div class="srvbig">${nf.format(Math.round(Number(cpu.pct || 0) * 10) / 10)}<small>%</small></div>
     ${srvBar(cpu.pct, srvLevel(cpu.pct, 80, 95))}

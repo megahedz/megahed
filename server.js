@@ -768,7 +768,16 @@ async function deployState() {
   }
 }
 
-route('GET', '/api/server', { owner: true }, async () => ({ ...(await serverStatus()), deploy: await deployState(), build_sha: BUILD_SHA }));
+// حالة تطبيق الموبايل: آخر نسخة اتبنت على السيرفر، أو سبب آخر فشل — الاتنين من مجلد البناء
+async function apkState() {
+  const a = apkLatest();
+  let error = '';
+  try { error = (await fsp.readFile(path.join(APK_DIR, 'build-error.txt'), 'utf8')).trim().slice(0, 300); } catch { /* مفيش */ }
+  if (!a) return { known: false, error };
+  return { known: true, file: a.file, sha: a.sha, code: a.code, size: a.size, built_at: a.built_at, error };
+}
+
+route('GET', '/api/server', { owner: true }, async () => ({ ...(await serverStatus()), deploy: await deployState(), apk: await apkState(), build_sha: BUILD_SHA }));
 
 // ---------- التقارير: شهر أو مدى، إجماليات وتصنيفات ومقارنة، وتصدير xlsx/csv ----------
 // الخصوصية زي شاشة «شهري» بالظبط: المالك بيشوف مصروفات البيت كله، والعضو بيشوف مصروفاته هو،

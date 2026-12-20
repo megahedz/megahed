@@ -191,6 +191,8 @@ log "بنبني APK لـ $short_target ($(git log -1 --pretty=%s "$target" | cut
 fail() {
   local msg=$1
   printf '%s %s\n' "$(ts)" "$msg" > "$ERROR_FILE"
+  # نسخة في مجلد البناء نفسه: ده اللي التطبيق بيقراه (مش عنده وصول لمجلد الحالة)
+  mkdir -p "$OUT_DIR" 2>/dev/null && printf '%s %s\n' "$(ts)" "$msg" > "$OUT_DIR/build-error.txt" 2>/dev/null || true
   log "فشل APK: $msg"
   write_index
   exit 1
@@ -226,6 +228,6 @@ printf '{"file":"%s","sha":"%s","code":%s,"size":%s,"cert":"%s","built_at":"%s"}
 
 printf '%s' "$tree" > "$TREE_FILE"
 printf '%s' "$target" > "$COMMIT_FILE"
-rm -f "$ERROR_FILE"
+rm -f "$ERROR_FILE" "$OUT_DIR/build-error.txt"
 write_index
 log "تم: $(basename "$built") ($(stat -c %s "$OUT_DIR/$(basename "$built")") بايت) من $short_target"
