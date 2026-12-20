@@ -1094,13 +1094,14 @@ route('GET', '/api/recipes/suggest', {}, async ({ user, query }) => {
   }).filter((d) => d.total && d.have > 0)
     .sort((a, b) => (b.have / b.total) - (a.have / a.total) || b.have - a.have);
   // مكتبة البرنامج: نفس المطابقة بالمرادفات، والترتيب باللي بيستخدم مكوناته أكتر
-  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, licence FROM dish_library');
+  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, licence, tier FROM dish_library');
   const library = lib.map((d) => {
     const list = (Array.isArray(d.ingredients) ? d.ingredients : []).filter(Boolean);
     const got = list.filter((x) => want.some((w) => rec.sameName(x, w)));
-    return { id: Number(d.id), title: d.title, have: got.length, total: list.length, got, missing: list.filter((x) => !got.includes(x)), minutes: d.minutes, servings: d.servings, source: d.source, url: d.url, video: d.video, licence: d.licence };
+    return { id: Number(d.id), title: d.title, have: got.length, total: list.length, got, missing: list.filter((x) => !got.includes(x)), minutes: d.minutes, servings: d.servings, source: d.source, url: d.url, video: d.video, licence: d.licence, tier: d.tier };
   }).filter((d) => d.total && d.have > 0)
-    .sort((a, b) => b.have - a.have || (b.have / b.total) - (a.have / a.total));
+    // مكوناته الأول، وبعدين المصري قبل باقي العربي، وبعدين نسبة اللي عنده
+    .sort((a, b) => b.have - a.have || a.tier - b.tier || (b.have / b.total) - (a.have / a.total));
   const r = await rec.byIngredients(ing);
   return { ingredients: ing, dishes: matches.slice(0, 8), library: library.slice(0, 10), recipes: r };
 });
@@ -1261,7 +1262,7 @@ route('GET', '/api/meals', {}, async ({ user, query }) => {
   const start = weekStart(mealDay(query.week));
   const dishes = await all(`SELECT id, name, ingredients, notes, favourite FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, name`, user.household_id);
   const today = cairo();
-  const library = await all('SELECT id, title, ingredients, minutes, servings, source, url, video FROM dish_library ORDER BY title');
+  const library = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library ORDER BY tier, title');
   return { today, start, days: await mealsWeek(user, start), dishes: dishes.map((d) => ({ ...d, ingredients: d.ingredients || [] })), library, slots: MEAL_SLOTS };
 });
 

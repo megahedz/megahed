@@ -47,10 +47,16 @@ const dishRow = (x) => `<div class="row flat"><div>
       <div class="sub">عندك <b>${nf.format(x.have)}</b> من <b>${nf.format(x.total)}</b>${x.missing.length ? ` · ناقص: ${x.missing.slice(0, 4).map(esc).join('، ')}` : ''}</div>
     </div>${x.missing.length ? '' : '<span class="pill">كله عندك</span>'}</div>`;
 
+// اسم المصدر في السطر: بعض المصادر عناوين كتب طويلة، فبنقصّرها بدل ما تاخد سطرين
+const srcLabel = (x) => {
+  const t = String(x.source || '');
+  return t.length > 24 ? t.slice(0, 22).trim() + '…' : t;
+};
+
 // طبق من مكتبة البرنامج: نفس الشكل، ومعاه لينكه (فيديو أو صفحة الوصفة) ومصدره
 const libRow = (x) => `<div class="row flat"><div>
       <div class="t">${esc(x.title)}</div>
-      <div class="m">${[x.minutes ? `${nf.format(x.minutes)} دقيقة` : '', x.servings ? `${nf.format(x.servings)} أفراد` : ''].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="m">${[x.minutes ? `${nf.format(x.minutes)} دقيقة` : '', x.servings ? `${nf.format(x.servings)} أفراد` : '', srcLabel(x)].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="sub">عندك <b>${nf.format(x.have)}</b> من <b>${nf.format(x.total)}</b>${x.missing.length ? ` · ناقص: ${x.missing.slice(0, 4).map(esc).join('، ')}` : ''}</div>
     </div>${x.url && !/^https?:\/\/(www\.)?cookwala\.ai/i.test(x.url)
       ? `<a class="pill gold" href="${esc(x.url)}" target="_blank" rel="noopener">${x.video ? 'فيديو' : 'الوصفة'}</a>`
@@ -122,7 +128,7 @@ export async function categoryView(id) {
       </section>` : '';
   const libCard = shown && shown.library && shown.library.length ? `<section class="card"><h2>من مكتبة البرنامج (${nf.format(shown.library.length)})</h2>
         ${shown.library.map(libRow).join('')}
-        <div class="sub note3">المكتبة دي جاية مع البرنامج من ${esc((shown.library[0] && shown.library[0].source) || 'Cookwala')} — كل طبق بمصدره ولينكه، ومفيش طبق مكتوب من عندنا.</div>
+        <div class="sub note3">المكتبة دي جاية مع البرنامج من وصفات منشورة (فتافيت، Cookwala، كتب طبخ) — كل طبق مكتوب عليه مصدره ولينكه، ومفيش طبق مكتوب من عندنا.</div>
       </section>` : '';
   const hintCard = shown && !shown.dishes.length ? `<section class="card">
         <div class="sub">مكتبتك انت لسه مفيش فيها طبق بالمكونات دي. تحب تضيف أطباقك؟
