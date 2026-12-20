@@ -142,9 +142,9 @@ try {
   const { srv, base } = await startServer(db.url, port, { N8N_MONITOR_URL: n8nUrl, N8N_MONITOR_TOKEN: 'secret', LIVE_INTERVAL_MINUTES: '0', MONITOR_CACHE_MS: '0' });
   const him = client(base), her = client(base);
   try {
-    await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@x.com', name: 'محمد', password: 'password1' });
+    await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@x.com', name: 'محمد', password: 'Home-megahed1' });
     const { code } = (await him('POST', '/api/invite')).body;
-    await her('POST', '/api/register', { invite: code, email: 'her@x.com', name: 'بسنت', password: 'password1' });
+    await her('POST', '/api/register', { invite: code, email: 'her@x.com', name: 'بسنت', password: 'Home-megahed1' });
 
     const live = (await him('GET', '/api/server')).body;
     assert.equal(live.ok, true);

@@ -47,13 +47,13 @@ try {
   ok('sslmode=disable connects without TLS on a dotted hostname (pg_stat_ssl ssl=false)');
 
   assert.equal((await anon('GET', '/api/me')).status, 401); ok('anonymous is rejected');
-  assert.equal((await anon('POST', '/api/setup', { code: 'wrong', email: 'a@b.c', name: 'x', password: 'password1' })).status, 403); ok('setup needs the setup code');
-  assert.equal((await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@x.com', name: 'محمد', password: 'password1' })).status, 200); ok('first account is the owner');
-  assert.equal((await anon('POST', '/api/setup', { code: 'setup-secret-1', email: 'z@x.com', name: 'z', password: 'password1' })).status, 403); ok('setup closes after the first account');
-  assert.equal((await her('POST', '/api/register', { invite: 'NOPE', email: 'her@x.com', name: 'بسنت', password: 'password1' })).status, 403); ok('register needs a valid invite');
+  assert.equal((await anon('POST', '/api/setup', { code: 'wrong', email: 'a@b.c', name: 'x', password: 'Home-megahed1' })).status, 403); ok('setup needs the setup code');
+  assert.equal((await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@x.com', name: 'محمد', password: 'Home-megahed1' })).status, 200); ok('first account is the owner');
+  assert.equal((await anon('POST', '/api/setup', { code: 'setup-secret-1', email: 'z@x.com', name: 'z', password: 'Home-megahed1' })).status, 403); ok('setup closes after the first account');
+  assert.equal((await her('POST', '/api/register', { invite: 'NOPE', email: 'her@x.com', name: 'بسنت', password: 'Home-megahed1' })).status, 403); ok('register needs a valid invite');
   const { code } = (await him('POST', '/api/invite')).body;
-  assert.equal((await her('POST', '/api/register', { invite: code, email: 'her@x.com', name: 'بسنت', password: 'password1' })).status, 200); ok('wife registers with the invite');
-  assert.equal((await anon('POST', '/api/register', { invite: code, email: 'e@x.com', name: 'e', password: 'password1' })).status, 403); ok('invite works once');
+  assert.equal((await her('POST', '/api/register', { invite: code, email: 'her@x.com', name: 'بسنت', password: 'Home-megahed1' })).status, 200); ok('wife registers with the invite');
+  assert.equal((await anon('POST', '/api/register', { invite: code, email: 'e@x.com', name: 'e', password: 'Home-megahed1' })).status, 403); ok('invite works once');
   assert.equal((await her('POST', '/api/invite')).status, 403); ok('wife cannot invite');
   assert.equal((await anon('POST', '/api/login', { email: 'him@x.com', password: 'bad' })).status, 401); ok('wrong password rejected');
 
@@ -203,10 +203,10 @@ try {
   // --- a second household in the same database: it must not see or touch the first ---
   const bdb = new pg.Client({ connectionString: db.url, ssl: false }); await bdb.connect();
   const hb = await bdb.query("INSERT INTO households (name) VALUES ('بيت تاني') RETURNING id");
-  await bdb.query("INSERT INTO users (household_id,email,name,pass,role) VALUES ($1,'other@x.com','حد تاني',$2,'owner')", [hb.rows[0].id, hash('password1')]);
+  await bdb.query("INSERT INTO users (household_id,email,name,pass,role) VALUES ($1,'other@x.com','حد تاني',$2,'owner')", [hb.rows[0].id, hash('Home-megahed1')]);
   await bdb.query("INSERT INTO needs (household_id,month,title,est,added_by) VALUES ($1,$2,'حاجة بتاعتهم',50,2)", [hb.rows[0].id, month]);
   const other = client(base);
-  assert.equal((await other('POST', '/api/login', { email: 'other@x.com', password: 'password1' })).status, 200);
+  assert.equal((await other('POST', '/api/login', { email: 'other@x.com', password: 'Home-megahed1' })).status, 200);
   const otherMsgs = (await other('GET', '/api/messages')).body.messages;
   assert.equal(otherMsgs.length, 0, 'the other household chat is empty for them');
   assert.ok(!JSON.stringify(otherMsgs).includes('جبتي'), 'his chat never reaches the other household');

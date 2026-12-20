@@ -27,6 +27,7 @@ import { seedLibrary } from './lib/library.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import * as billfetch from './lib/billfetch.js';
+import { policyError } from './lib/pass.js';
 import { hashPass, checkPass } from './lib/pass.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -136,7 +137,7 @@ route('POST', '/api/setup', { auth: false }, async ({ req, body, res, ip }) => {
   const given = Buffer.from(String(body.code || '')); const want = Buffer.from(SETUP_CODE);
   if (!SETUP_CODE || given.length !== want.length || !crypto.timingSafeEqual(given, want)) { noteFail('setup:' + ip); throw new HttpError(403, 'كود الإعداد غلط'); }
   const email = str(body.email).toLowerCase(); const name = str(body.name, 60); const pw = String(body.password || '');
-  if (pw.length < 8) throw bad('الباسورد لازم يبقى ٨ حروف على الأقل');
+  { const perr = policyError(pw, { email, name }); if (perr) throw bad(perr); }
   const uid = await tx(async (t) => {
     const h = await t.one('INSERT INTO households (name) VALUES ($1) RETURNING id', "Megahed's Home");
     const u = await t.one('INSERT INTO users (household_id,email,name,pass,role) VALUES ($1,$2,$3,$4,$5) RETURNING id', h.id, email, name, hashPass(pw), 'owner');
@@ -150,7 +151,7 @@ route('POST', '/api/register', { auth: false }, async ({ req, body, res, ip }) =
   const inv = await one('SELECT * FROM invites WHERE code=$1 AND used_by IS NULL AND expires_at > now()', String(body.invite || '').trim().toUpperCase());
   if (!inv) { noteFail('reg:' + ip); throw new HttpError(403, 'كود الدعوة غلط أو اتستخدم أو انتهى'); }
   const email = str(body.email).toLowerCase(); const name = str(body.name, 60); const pw = String(body.password || '');
-  if (pw.length < 8) throw bad('الباسورد لازم يبقى ٨ حروف على الأقل');
+  { const perr = policyError(pw, { email, name }); if (perr) throw bad(perr); }
   if (await one('SELECT 1 x FROM users WHERE email=$1', email)) throw bad('الإيميل ده مسجل قبل كده');
   const uid = await tx(async (t) => {
     const u = await t.one('INSERT INTO users (household_id,email,name,pass,role) VALUES ($1,$2,$3,$4,$5) RETURNING id', inv.household_id, email, name, hashPass(pw), 'member');
@@ -252,7 +253,7 @@ route('POST', '/api/password', {}, async ({ user, body }) => {
   const old = String(body.old || body.current || '');
   const next = String(body.new || body.password || '');
   if (!checkPass(old, user.pass)) throw bad('الباسورد القديم غلط');
-  if (next.length < 8) throw bad('الباسورد الجديد لازم يبقى ٨ حروف على الأقل');
+  { const perr = policyError(next, { email: user.email, name: user.name, phone: user.phone }); if (perr) throw bad(perr); }
   if (next === old) throw bad('الباسورد الجديد هو نفسه القديم');
   await q('UPDATE users SET pass=$1, weak_password_ok=false WHERE id=$2', hashPass(next), user.id);
   // الأجهزة التانية بتخرج: باسورد اتغيّر معناه إن أي توكن قديم مابقاش موثوق

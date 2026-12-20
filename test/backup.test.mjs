@@ -18,7 +18,7 @@ try {
   ({ srv: srvA } = await startServer(a.url, 3800));
   const base = 'http://127.0.0.1:3800';
   const him = client(base), her = client(base);
-  await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@x.com', name: 'محمد', password: 'password1' });
+  await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@x.com', name: 'محمد', password: 'Home-megahed1' });
   const inv = (await him('POST', '/api/invite')).body.code;
   await her('POST', '/api/register', { invite: inv, email: 'her@x.com', name: 'بسنت', password: 'password2' });
   const acc = (await him('POST', '/api/accounts', { name: 'البنك الأهلي', kind: 'bank', balance: '1000' })).body.id;
@@ -60,7 +60,7 @@ try {
   ({ srv: srvB } = await startServer(b.url, 3801));
   const b2 = 'http://127.0.0.1:3801';
   const him2 = client(b2), her2 = client(b2);
-  assert.equal((await him2('POST', '/api/login', { email: 'him@x.com', password: 'password1' })).status, 200);
+  assert.equal((await him2('POST', '/api/login', { email: 'him@x.com', password: 'Home-megahed1' })).status, 200);
   assert.equal((await her2('POST', '/api/login', { email: 'her@x.com', password: 'password2' })).status, 200);
   const after = { money: (await him2('GET', `/api/money?month=${month}`)).body, needs: (await her2('GET', '/api/needs')).body, chat: (await her2('GET', '/api/messages')).body.messages, habits: (await him2('GET', '/api/habits')).body };
   assert.deepEqual(after.money, before.money);

@@ -1033,3 +1033,7 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .coffeecard2 .cfoot{display:flex;justify-content:space-between;gap:8px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line);font-size:12px;color:var(--ink2)}
 .coffeecard2 .cfoot b{color:var(--ink);font-weight:800}
 .coffeecard2 .cwarn{margin-top:7px;font-size:12px;color:var(--bad,#c0392b);font-weight:700}
+
+/* زر خطر: بيتسأل قبل أي أمر بيمس السيرفر */
+.btn.danger{background:var(--bad,#c0392b);color:#fff;border-color:transparent;box-shadow:none}
+.btn.danger:active{transform:scale(.97)}

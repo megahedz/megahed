@@ -43,6 +43,29 @@ async function call(method, url, body) {
 
 const fmtDate = (s) => (s ? String(s).replace(' ', ' · ') : '—');
 
+
+// تأكيد قبل أي أمر بيمس السيرفر. البرنامج مفتوح على النت من الفانل، فالأوامر دي مش بتتنفذ
+// بدوسة واحدة: الشيت بيقول اللي هيحصل بالظبط، وأخطر أمر (تنويم السيرفر) بيتطلب كتابة الكلمة.
+function confirmDanger({ title, what, ok, word }) {
+  return new Promise((resolve) => {
+    const s = sheet(`<div class="f"><h2>${esc(title)}</h2>
+      <div class="sub">${what}</div>
+      ${word ? `<input name="c" placeholder="اكتب «${esc(word)}» للتأكيد" aria-label="تأكيد" autocomplete="off">` : ''}
+      <button class="btn danger" id="dyes">${esc(ok || 'أيوه، نفّذ')}</button>
+      <button class="btn ghost" id="dno" type="button">لأ، رجوع</button></div>`);
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; closeSheet(); resolve(v); };
+    s.querySelector('#dno').onclick = () => finish(false);
+    s.querySelector('#dyes').onclick = () => {
+      if (word) {
+        const typed = String(s.querySelector('[name=c]').value || '').trim();
+        if (typed !== word) { toast(`اكتب «${word}» زي ما هي عشان تأكد`); return; }
+      }
+      finish(true);
+    };
+  });
+}
+
 export async function controlView() {
   const st = await api('GET', '/api/control/state', undefined, grant ? { 'x-mh-grant': grant } : {});
   const locked = !grant;
@@ -79,8 +102,17 @@ export async function controlView() {
   document.querySelectorAll('[data-c]').forEach((row) => {
     const name = row.dataset.c;
     row.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => act(async () => {
-      const r = await call('POST', `/api/control/containers/${encodeURIComponent(name)}/${b.dataset.act}`);
-      toast(r.ok ? `${b.dataset.act} ${name}: تم` : (r.why || 'ماحصلش'));
+      const act2 = b.dataset.act;
+      const ok = await confirmDanger({
+        title: `${act2 === 'stop' ? 'توقيف' : act2 === 'restart' ? 'ريستارت' : act2} «${name}»`,
+        what: act2 === 'stop'
+          ? `الحاوية «${name}» هتقف. أي حاجة شغالة عليها هتقطع لحد ما ترجعها.`
+          : `الحاوية «${name}» هترجع من الأول. أي حاجة جواها هتقف شوية.`,
+        ok: act2 === 'stop' ? 'أيوه، وقّفها' : 'أيوه، اعمل ريستارت',
+      });
+      if (!ok) return;
+      const r = await call('POST', `/api/control/containers/${encodeURIComponent(name)}/${act2}`);
+      toast(r.ok ? `${act2} ${name}: تم` : (r.why || 'ماحصلش'));
       render();
     }); });
     const lg = row.querySelector('[data-logs]');
@@ -98,11 +130,17 @@ export async function controlView() {
   const dl = document.getElementById('dls'); if (dl) dl.onclick = () => act(async () => show(await call('GET', '/api/control/downloads')));
   const sl = document.getElementById('sleep'); if (sl) sl.onclick = () => act(async () => {
     const m = String(document.getElementById('mins').value || '').trim();
-    if (!confirm(`السيرفر هينام${m ? ' ' + m + ' دقيقة' : ' ساعة'}. البرنامج والتيليجرام مش هيشتغلوا لحد ما يصحى. أكمل؟`)) return;
+    const ok = await confirmDanger({
+      title: 'تنويم السيرفر',
+      what: `السيرفر هينام${m ? ' ' + esc(m) + ' دقيقة' : ' ساعة'}. البرنامج والتيليجرام والتنبيهات كلها هتقف، ومش هتقدر تصحّيه من هنا — بيصحى لوحده في الوقت، أو بزرار الباور.`,
+      ok: 'أيوه، نيّم السيرفر', word: 'نوم',
+    });
+    if (!ok) return;
     show(await call('POST', '/api/control/suspend', m ? { minutes: Number(m) } : {}));
   });
   const rs = document.getElementById('restart'); if (rs) rs.onclick = () => act(async () => {
-    if (!confirm('ريستارت البرنامج: هيقف شوية ويرجع لوحده. أكمل؟')) return;
+    const ok = await confirmDanger({ title: 'ريستارت البرنامج', what: 'البرنامج هيقف شوية ويرجع لوحده. أي حد فاتح الشاشة دلوقتي هيتقطع عنه.', ok: 'أيوه، ريستارت' });
+    if (!ok) return;
     show(await call('POST', '/api/control/restart'));
   });
 
