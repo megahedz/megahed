@@ -65,16 +65,24 @@ export async function docsView() {
   }
   const sp = d.space;
   const full = sp && sp.pct >= 80;
+  // المفتاح: لو على نفس السيرفر، بنقوله بصراحة مع زرار نسخ. لو في .env، بنطمنه في سطر.
+  const keyCard = d.key_mode === 'file' ? `<section class="card keycard">
+    <h2>مفتاح التشفير</h2>
+    <div class="sub">${esc(d.key_warning || '')}</div>
+    <button class="btn alt sm mt10" id="copykey">انسخ المفتاح</button>
+    <div class="sub mt8" id="keyout"></div>
+  </section>` : `<div class="sub note2">مفتاح التشفير في <span class="iso" dir="ltr">.env</span> (بره السيرفر). خد نسخة منه في مدير باسوردات.</div>`;
   shell('docs', `
   <div class="mnav"><b>ورق البيت</b><span class="sub">${d.documents.length ? `${nf.format(d.documents.length)} مستند · ${kb(d.documents.reduce((s, x) => s + x.size, 0))}` : ''}</span></div>
   <button class="btn addbtn" id="adddoc">+ ورق جديد</button>
+  ${keyCard}
   ${full ? `<div class="warnbox">مساحة الورق قربت تتملى (${nf.format(sp.pct)}٪ من ${kb(sp.total)}). نزّل نسخة من المهم وامسح اللي مش محتاجه.</div>` : ''}
   <section class="card">
     <input id="dq" placeholder="دوّر بالاسم أو التاج" aria-label="بحث">
     <div class="chips" id="dtypes"><button class="chip on" data-t="">الكل</button>${d.types.map((t) => `<button class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}<button class="chip" id="dexp">بتنتهي قريب</button></div>
   </section>
   <section class="card"><div class="dgrid" id="dgrid">${d.documents.length ? d.documents.map(docCard).join('') : '<div class="empty">لسه مفيش ورق. صوّر الضمان أو الفاتورة وارفعها من هنا.</div>'}</div></section>
-  <div class="sub note2">الملفات مشفّرة على السيرفر بمفتاح في <span class="iso" dir="ltr">.env</span>. خد نسخة من المفتاح بره السيرفر: ضياعه معناه إن المستندات بقت مش مقروءة.</div>`);
+  <div class="sub note2">الملفات مشفّرة على السيرفر. ${d.key_mode === 'file' ? 'المفتاح على نفس السيرفر دلوقتي (فوق)، ولو ضاع مفيش طريقة ترجّع المستندات.' : 'المفتاح في <span class="iso" dir="ltr">.env</span> بره الملفات، وخد نسخة منه في مدير باسوردات.'}</div>`);
 
   let filterType = '';
   let onlyExpiring = false;
@@ -98,6 +106,15 @@ export async function docsView() {
   document.getElementById('dexp').onclick = (e) => { onlyExpiring = !onlyExpiring; e.currentTarget.classList.toggle('on', onlyExpiring); draw(); };
   wireCards(d.documents);
   document.getElementById('adddoc').onclick = () => pickFiles(d);
+  const copy = document.getElementById('copykey');
+  if (copy) copy.onclick = () => act(async () => {
+    const k = await api('GET', '/api/docs/key');
+    const out = document.getElementById('keyout');
+    let copied = false;
+    try { await navigator.clipboard.writeText(k.key); copied = true; } catch { copied = false; }
+    if (out) out.innerHTML = `${copied ? 'اتنسخ.' : 'النسخ التلقائي مش شغال هنا، انسخه بإيدك:'}
+      <div class="keybox" dir="ltr">${esc(k.key || '')}</div><div class="sub">${esc(k.warning || '')}</div>`;
+  });
 }
 
 // اختيار الملفات: كاميرا أو معرض أو PDF، وبعدها بيانات المستند، وبعدها الرفع صفحة صفحة

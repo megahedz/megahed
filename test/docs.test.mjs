@@ -88,22 +88,39 @@ try {
   assert.ok(data.documents.every((d) => !('path' in d)), 'المسار على الديسك مش في النسخة، بس الصف');
   ok('النسخة الاحتياطية: المستندات وملفاتها داخلين');
 
-  // 7. من غير مفتاح: بتقول إزاي يتظبط
+  // 7. من غير DOCS_KEY: الخزنة بتشتغل عادي، والمفتاح بيتحفظ جنب الملفات بصلاحيات ٦٠٠، والشاشة بتحذّر
   const db2 = await scratchDb();
   const port2 = port + 1;
-  const noKey = await startServer(db2.url, port2, { DOCS_KEY: '', DOCS_DIR: DIR, PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0' });
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'mhdocs2-'));
+  const noKey = await startServer(db2.url, port2, { DOCS_KEY: '', DOCS_DIR: dir2, PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0' });
   try {
     const c = client(noKey.base);
     await c('POST', '/api/setup', { code: 'setup-secret-1', email: 'x@example.com', name: 'محمد', password: 'passpass1' });
     const st = (await c('GET', '/api/docs')).body;
-    assert.equal(st.configured, false, 'الشاشة عارفة إن الخزنة مش متظبطة');
-    assert.match(st.setup.cmd, /openssl rand -hex 32/, 'ومعاها أمر توليد المفتاح');
-    assert.ok(st.setup.steps.some((s2) => s2.includes('DOCS_KEY')), 'وسطور .env');
-    const r = await fetch(noKey.base + '/api/docs?title=x', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', cookie: c.cookie() }, body: Buffer.from('x') });
-    assert.equal(r.status, 503, 'والرفع مرفوض');
-    assert.match((await r.json()).error, /DOCS_KEY/);
-  } finally { noKey.srv.kill(); await db2.drop(); }
-  ok('من غير DOCS_KEY: الخزنة بتقول إزاي تتظبط، والرفع مرفوض (مفيش مفتاح مخترع)');
+    assert.equal(st.configured, true, 'الخزنة شغالة من غير أي تظبيط');
+    assert.equal(st.key_mode, 'file', 'والمفتاح بقى في ملف جنب المستندات');
+    assert.match(st.key_warning, /نفس السيرفر/, 'والشاشة بتحذّر إن المفتاح على نفس الجهاز');
+    const up2 = await fetch(noKey.base + '/api/docs?title=' + encodeURIComponent('ورق'), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', cookie: c.cookie() }, body: crypto.randomBytes(600) });
+    assert.equal(up2.status, 200, 'والرفع شغال من غير سطر في .env');
+    const keyFile = path.join(dir2, '.docs-key');
+    assert.ok(fs.existsSync(keyFile), 'ملف المفتاح اتعمل');
+    assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600, 'بصلاحيات ٦٠٠');
+    assert.match(fs.readFileSync(keyFile, 'utf8').trim(), /^[0-9a-f]{64}$/, 'ومفتاح ٣٢ بايت hex');
+    const k = (await c('GET', '/api/docs/key')).body;
+    assert.equal(k.mode, 'file', 'والشاشة تقدر تعرضه للنسخ');
+    assert.equal(k.key, fs.readFileSync(keyFile, 'utf8').trim(), 'ونفس اللي في الملف');
+    // والملف اللي اترفع بيتقرا بالمفتاح ده
+    const list = (await c('GET', '/api/docs')).body;
+    const got = await fetch(noKey.base + `/api/docs/${list.documents[0].id}/file/1`, { headers: { cookie: c.cookie() } });
+    assert.equal(got.status, 200, 'والقراءة شغالة بالمفتاح اللي اتولد');
+  } finally { noKey.srv.kill(); await db2.drop(); fs.rmSync(dir2, { recursive: true, force: true }); }
+  ok('من غير DOCS_KEY: مفتاح بيتولد ويتحفظ ٦٠٠، الخزنة شغالة، والشاشة بتحذّر إن المفتاح على نفس الجهاز');
+
+  // 8. مع DOCS_KEY: هو اللي يمشي، ومفيش مفتاح بيرجع من الشاشة
+  const envKey = (await him('GET', '/api/docs/key')).body;
+  assert.equal(envKey.mode, 'env', 'الوضع من .env');
+  assert.equal(envKey.key, null, 'ومفيش مفتاح بيتعرض (هو في .env بره الملفات)');
+  ok('مع DOCS_KEY: المفتاح من .env، والشاشة مابتخزنش ولا بتعرض مفتاح');
 } finally {
   srv.kill(); await db.drop();
   fs.rmSync(DIR, { recursive: true, force: true });

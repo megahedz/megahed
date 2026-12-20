@@ -938,3 +938,5 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .cbar.warn i{background:linear-gradient(90deg,#e0b877,var(--gold))}
 .cbar.bad i{background:var(--red)}
 .cfuel{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.keycard{border-color:var(--accent-line)}
+.keybox{margin-top:8px;padding:10px;border-radius:12px;background:var(--field);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;user-select:all;-webkit-user-select:all}

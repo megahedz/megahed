@@ -1072,13 +1072,19 @@ route('GET', '/api/docs', {}, async ({ user }) => {
       links: await all('SELECT kind, ref_id FROM doc_links WHERE document_id=$1', d.id),
     });
   }
-  return { configured: docs.configured(), types: docTypes(), setup: docs.SETUP, max_bytes: docs.MAX_BYTES, space: await docs.space(), documents: out };
+  return {
+    configured: docs.configured(), key_mode: await docs.keyMode(), types: docTypes(), setup: docs.SETUP,
+    max_bytes: docs.MAX_BYTES, space: await docs.space(), documents: out,
+    // تحذير الشاشة لما المفتاح على نفس الجهاز: أي حد ياخد السيرفر ياخد الاتنين
+    key_warning: (await docs.keyMode()) === 'file'
+      ? 'المفتاح ده متحفظ على نفس السيرفر جنب الملفات، يعني اللي ياخد الجهاز ياخد المفتاح والمستندات مع بعض. انسخه في مدير باسوردات دلوقتي. ولو حبيت يبقى بره السيرفر، حط DOCS_KEY في .env والبرنامج هيستخدمه هو.'
+      : null,
+  };
 });
 
 // الرفع: الجسم هو الملف نفسه (octet-stream) والبيانات في الـquery، عشان ١٥ ميجا ماتتحولش base64.
 // صفحة أولى من غير id بتعمل مستند جديد، وصفحات بعده بتيجي بـid وposition.
 route('POST', '/api/docs', { maxBytes: docs.MAX_BYTES + 1024, raw: true }, async ({ user, body, query }) => {
-  if (!docs.configured()) throw new HttpError(503, 'خزنة المستندات مش متظبطة: DOCS_KEY مش موجود في .env. الخطوات في الشاشة وفي README.');
   if (!Buffer.isBuffer(body) || !body.length) throw bad('مفيش ملف في الطلب');
   const idRaw = String(query.id || '').trim();
   const title = String(query.title || '').trim().slice(0, 120);
@@ -1132,6 +1138,15 @@ route('PATCH', '/api/docs/:id', {}, async ({ user, params, body }) => {
   const priv = body.private === undefined ? d.private : (body.private === true || body.private === '1');
   await q('UPDATE documents SET title=$2, type=$3, expiry=$4, notes=$5, tags=$6, private=$7 WHERE id=$1', d.id, title, type, expiry, notes, tags, priv);
   return { ok: true };
+});
+
+// المفتاح نفسه: بيتعرض للمالك عشان ينسخه في مدير باسوردات. في وضع .env مفيش مفتاح بيرجع من هنا.
+route('GET', '/api/docs/key', { owner: true }, async () => {
+  const mode = await docs.keyMode();
+  const hex = await docs.fileKeyHex();
+  return { mode, key: hex, warning: mode === 'file'
+    ? 'المفتاح ده على نفس السيرفر جنب المستندات. انسخه في مدير باسوردات: لو ضاع، المستندات مش هتتقرا تاني.'
+    : 'المفتاح في .env بره الملفات. النسخة اللي في مدير الباسوردات هي الأمان بتاعك.' };
 });
 
 // ربط المستند بحاجة في البيت: فاتورة أو احتياج. الربط مالوش ملف، بس صف في doc_links.
