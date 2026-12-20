@@ -26,6 +26,7 @@ import * as rec from './lib/recipes.js';
 import { seedLibrary } from './lib/library.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
+import * as billfetch from './lib/billfetch.js';
 import { hashPass, checkPass } from './lib/pass.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -2003,6 +2004,85 @@ route('DELETE', '/api/bills/:id/pay/:period', {}, async ({ user, params }) => {
 });
 
 // اللي داخل في «النهارده»: متأخر، أو مستحق خلال ٣ أيام
+// ── الفواتير أونلاين: حسابات البيت في بوابات الشركات ────────────────────────────
+// الرقم بيتحفظ في الداتابيز وبس ومابيرجعش للواجهة. الاستعلام HTTP عادي من السيرفر (مفيش
+// متصفح)؛ لو البوابة رفضت، الحالة بتقول كده ومفيش رقم بيتخترع ولا صفر بيتكتب مكان مجهول.
+const BILL_ACCOUNTS = [
+  { provider: 'elec', label: 'كهرباء البيت', note: '' },
+  { provider: 'elec', label: 'كهرباء المخزن', note: '' },
+  { provider: 'water', label: 'مياه العداد العمومي', note: 'البوابة بتطلب تحديث بياناتك مرة واحدة برقمك القومي وموبايلك. الخطوة دي عندك انت، ومابنحفظش رقمك القومي.' },
+  { provider: 'water', label: 'مياه عداد محمد', note: '' },
+  { provider: 'water', label: 'مياه عداد محمود', note: '' },
+  { provider: 'gas', label: 'غاز البيت', note: '' },
+];
+
+async function billAccountsFor(user) {
+  for (const a of BILL_ACCOUNTS) {
+    await q(`INSERT INTO bill_accounts (household_id, provider, label, note) VALUES ($1,$2,$3,$4)
+             ON CONFLICT (household_id, provider, label) DO NOTHING`, user.household_id, a.provider, a.label, a.note);
+  }
+  return all('SELECT * FROM bill_accounts WHERE household_id=$1 ORDER BY id', user.household_id);
+}
+
+const accountOut = (a) => ({
+  id: a.id, provider: a.provider, label: a.label, note: a.note || '',
+  has_ref: !!a.ref,
+  state: !a.ref ? (a.note ? 'blocked' : 'need_ref') : (a.error ? 'error' : a.data ? 'ok' : 'ready'),
+  data: a.data || null, fetched_at: a.fetched_at || null, error: a.error || '',
+});
+
+async function refreshAccount(user, a) {
+  if (!a.ref) return accountOut(a);
+  let data = null, error = '';
+  try {
+    data = await billfetch.PROVIDERS[a.provider](a.ref);
+  } catch (e) {
+    error = e instanceof billfetch.BillError ? e.message : 'مش قادر أقرا رد البوابة';
+  }
+  const row = await one(`UPDATE bill_accounts SET data=$2::jsonb, error=$3, fetched_at=CASE WHEN $2::jsonb IS NULL THEN fetched_at ELSE now() END,
+      checked_at=now() WHERE id=$1 RETURNING *`, a.id, data ? JSON.stringify(data) : null, error);
+  return accountOut(row);
+}
+
+route('GET', '/api/bills/accounts', {}, async ({ user }) => ({ accounts: (await billAccountsFor(user)).map(accountOut) }));
+
+route('POST', '/api/bills/accounts/:id/ref', {}, async ({ user, params, body }) => {
+  const digits = String(body.ref || '').replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 20) throw bad('الرقم مش مظبوط');
+  const a = await one('SELECT * FROM bill_accounts WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!a) throw bad('الحساب مش موجود');
+  await q('UPDATE bill_accounts SET ref=$2, note=$3, error=$4 WHERE id=$1', a.id, digits, a.note && a.provider === 'water' && a.note.includes('القومي') ? a.note : '', '');
+  const fresh = await one('SELECT * FROM bill_accounts WHERE id=$1', a.id);
+  return refreshAccount(user, fresh);
+});
+
+route('DELETE', '/api/bills/accounts/:id/ref', {}, async ({ user, params }) => {
+  await q('DELETE FROM bill_accounts WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  return { ok: true };
+});
+
+route('POST', '/api/bills/accounts/:id/refresh', {}, async ({ user, params }) => {
+  const a = await one('SELECT * FROM bill_accounts WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!a) throw bad('الحساب مش موجود');
+  return { account: await refreshAccount(user, a) };
+});
+
+route('POST', '/api/bills/accounts/refresh', {}, async ({ user }) => {
+  const out = [];
+  for (const a of await billAccountsFor(user)) out.push(await refreshAccount(user, a));
+  return { accounts: out };
+});
+
+async function billsPass() {
+  const houses = await all('SELECT DISTINCT household_id FROM bill_accounts WHERE ref IS NOT NULL');
+  for (const h of houses) {
+    const rows = await all('SELECT * FROM bill_accounts WHERE household_id=$1 AND ref IS NOT NULL', h.household_id);
+    for (const a of rows) {
+      try { await refreshAccount({ household_id: h.household_id }, a); } catch (e) { console.error('bill refresh failed:', e.message); }
+    }
+  }
+}
+
 async function billsSoon(user) {
   const today = cairo(); const month = thisMonth();
   const out = [];
@@ -3359,6 +3439,13 @@ migrate()
       const every = Math.max(1, Number(process.env.ALERTS_INTERVAL_MINUTES || 2)) * 60e3;
       setTimeout(() => alertPass().catch((e) => console.error('alert pass failed:', e.message)), 12000).unref();
       setInterval(() => alertPass().catch((e) => console.error('alert pass failed:', e.message)), every).unref();
+    }
+    // استعلام الفواتير بيشتغل لوحده مرتين في اليوم (كل ١٢ ساعة): بيحدّث الأرقام اللي بتتغير بس،
+    // وبيسكت خالص لو كل حاجة زي ما هي — مفيش إشعار ومفيش متصفح دايم.
+    if (process.env.BILLS_INTERVAL_MINUTES !== '0') {
+      const every = Math.max(30, Number(process.env.BILLS_INTERVAL_MINUTES || 720)) * 60e3;
+      setTimeout(() => billsPass().catch((e) => console.error('bills pass failed:', e.message)), 20000).unref();
+      setInterval(() => billsPass().catch((e) => console.error('bills pass failed:', e.message)), every).unref();
     }
     if (process.env.PUSH_INTERVAL_MINUTES !== '0') {
       const every = Math.max(1, Number(process.env.PUSH_INTERVAL_MINUTES || 1)) * 60e3;

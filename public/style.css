@@ -998,3 +998,16 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .qtile span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qtile:active{transform:scale(.97)}
 @media (max-width:340px){.qgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* الفواتير أونلاين: مربعات الحسابات */
+.accts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 8px}
+.acct{border:1px solid var(--line);border-radius:12px;padding:9px 10px;cursor:pointer;background:var(--card2,transparent)}
+.acct .ahead{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.acct .ahead .t{font-weight:700;font-size:13.5px;line-height:1.3}
+.acct .chip{font-size:10.5px;padding:2px 6px;border-radius:999px;white-space:nowrap;flex:0 0 auto}
+.acct .amt{font-size:19px;font-weight:800;margin-top:4px;letter-spacing:-.2px}
+.acct .m{font-size:12px;color:var(--muted);line-height:1.5;margin-top:2px}
+.acct .alines{margin-top:5px}
+.acct .aline{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px;line-height:1.7}
+.acct .aline span{color:var(--muted)}
+.acct .aline b{font-size:13.5px;font-weight:700;white-space:nowrap}

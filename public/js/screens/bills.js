@@ -47,10 +47,13 @@ const daysFrom = (date) => Math.round((Date.parse(String(date) + 'T00:00:00Z') -
 
 export async function billsView() {
   const d = await api('GET', '/api/bills');
+  const acc = await api('GET', '/api/bills/accounts').catch(() => ({ accounts: [] }));
+  const accounts = acc.accounts || [];
   const total = d.totals;
   shell('bills', `
   <div class="mnav"><b>الفواتير</b><span class="sub">${esc(monthName(d.month))}</span></div>
   <button class="btn addbtn" id="addbill">+ فاتورة جديدة</button>
+  ${accountsCard(accounts)}
   <section class="card"><h2>الشهر ده</h2>
     <div class="grid3"><div><div class="n">${nf.format(total.expected)}</div><div class="l">المتوقع</div></div>
       <div><div class="n">${nf.format(total.paid)}</div><div class="l">اتدفع</div></div>
@@ -63,6 +66,9 @@ export async function billsView() {
   <div class="sub note2">التنبيه بييجي الساعة ٩ صباحًا: قبل المعاد بـ${nf.format(2)} أيام (أو اللي تحدده)، ويوم المعاد، وصباح اليوم اللي بعده لو لسه مادفعتهاش.</div>`);
 
   document.getElementById('addbill').onclick = () => billForm();
+  const all = document.getElementById('refreshall');
+  if (all) all.onclick = () => act(async () => { await api('POST', '/api/bills/accounts/refresh'); toast('حدّثت اللي عرفت أوصله'); render(); });
+  document.querySelectorAll('[data-acct]').forEach((el) => { el.onclick = () => { const a = accounts.find((x) => String(x.id) === el.dataset.acct); accountSheet(a); }; });
   document.querySelectorAll('[data-pay]').forEach((btn) => { btn.onclick = () => { const b = d.bills.find((x) => String(x.id) === btn.dataset.pay); paySheet(b); }; });
   document.querySelectorAll('[data-unpay]').forEach((btn) => { btn.onclick = () => act(async () => {
     const b = d.bills.find((x) => String(x.id) === btn.dataset.unpay);
@@ -128,4 +134,74 @@ function billDetail(b) {
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#bedit').onclick = () => { closeSheet(); billForm(b); };
   s.querySelector('#bdel').onclick = () => { if (!confirm('تمسح الفاتورة وسجلها كله؟')) return; act(async () => { await api('DELETE', `/api/bills/${b.id}`); closeSheet(); toast('اتمسحت'); render(); }); };
+}
+
+// ── الفواتير أونلاين ────────────────────────────────────────────────────────────
+// كل حساب بيتعرض بحالته الحقيقية: المبلغ اللي البوابة قالته، أو سبب إنها مارجعتش حاجة.
+// مفيش «صفر» مكان مجهول، ومفيش تاريخ استحقاق مخترع.
+const piastres = (v) => (v == null ? null : egp(v / 100)); // البوابة بالجنيه، والمخزّن بالقروش
+const monthTxt = (m) => {
+  if (!m) return '';
+  const [y, mo] = String(m).split('-');
+  return y && mo ? monthName(`${y}-${mo}`) : '';
+};
+
+function acctBody(a) {
+  const d = a.data || {};
+  if (a.state === 'ok') {
+    if (a.provider === 'water') {
+      return `<div class="alines"><div class="aline"><span>قيمة الإيصال</span><b>${piastres(d.receipt) ?? '—'}</b></div>
+        <div class="aline"><span>الرصيد السابق</span><b>${piastres(d.previous) ?? '—'}</b></div>
+        <div class="aline"><span>المستحق</span><b>${piastres(d.due) ?? '—'}</b></div></div>`;
+    }
+    const amount = d.due ?? d.total;
+    const bits = [monthTxt(d.month), d.consumption ? `استهلاك ${nf.format(d.consumption)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="amt">${amount == null ? (d.noAmount ? 'البوابة عرفت الرقم بس مفيش مبلغ معروض' : 'مفيش مبلغ معروض') : piastres(amount)}</div>
+      ${bits ? `<div class="m">${esc(bits)}</div>` : ''}`;
+  }
+  if (a.state === 'need_ref') return '<div class="m">محتاج رقم الحساب مرة واحدة، وبيتحفظ ومابيظهرش تاني</div>';
+  if (a.state === 'blocked') return `<div class="m">${esc(a.note)}</div>`;
+  if (a.state === 'error') return `<div class="m">${esc(a.error || 'البوابة مارجعتش حاجة')}</div>`;
+  return '<div class="m">جاهز للاستعلام</div>';
+}
+
+const CHIPA = { ok: '', ready: '', need_ref: 'warn', blocked: 'warn', error: 'bad' };
+const STATETXT = { ok: 'من البوابة', ready: 'لسه', need_ref: 'محتاج رقم', blocked: 'محتاج خطوة منك', error: 'مارجعش' };
+
+function accountsCard(accounts) {
+  if (!accounts.length) return '';
+  const fresh = accounts.filter((a) => a.fetched_at).sort((x, y) => String(y.fetched_at).localeCompare(String(x.fetched_at)))[0];
+  return `<section class="card"><h2>الفواتير أونلاين
+      <button class="link fs13" id="refreshall">حدّث الكل</button></h2>
+    <div class="accts">${accounts.map((a) => `<div class="acct" data-acct="${a.id}">
+      <div class="ahead"><div class="t">${esc(a.label)}</div><div class="chip ${CHIPA[a.state] || ''}">${STATETXT[a.state] || ''}</div></div>
+      ${acctBody(a)}
+    </div>`).join('')}</div>
+    <div class="sub note2">${fresh ? `آخر استعلام من بوابة حقيقية: ${esc(new Date(fresh.fetched_at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'لسه مفيش استعلام'}</div>
+  </section>`;
+}
+
+function accountSheet(a) {
+  const d = a.data || {};
+  const rows = a.provider === 'water'
+    ? [['قيمة الإيصال', piastres(d.receipt)], ['الرصيد السابق', piastres(d.previous)], ['المستحق', piastres(d.due)]]
+    : [['المبلغ المطلوب', piastres(d.due ?? d.total)], ['الشهر', monthTxt(d.month)], ['الاستهلاك', d.consumption ? nf.format(d.consumption) : ''], ['رقم الفاتورة', d.invoice || ''], ['رقم العداد', d.meter || '']];
+  const s = sheet(`<div class="f"><h2>${esc(a.label)}</h2>
+    <div class="sub">${esc(a.state === 'ok' ? (d.name || '') : (a.note || a.error || ''))}</div>
+    ${rows.filter(([, v]) => v).map(([k, v]) => `<div class="row flat"><div><div class="t">${esc(k)}</div></div><div class="m">${esc(v)}</div></div>`).join('')}
+    <div class="sub note2">${a.fetched_at ? `آخر استعلام: ${esc(new Date(a.fetched_at).toLocaleString('ar-EG'))}` : 'لسه ماستعلمتش'}</div>
+    <button class="btn" id="arefresh">${a.has_ref ? 'استعلم دلوقتي' : 'حط رقم الحساب'}</button>
+    ${a.has_ref ? '<button class="btn alt" id="achange">غيّر الرقم</button>' : ''}
+    <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  s.querySelector('#arefresh').onclick = () => { if (a.has_ref) { act(async () => { closeSheet(); const r = await api('POST', `/api/bills/accounts/${a.id}/refresh`); toast(r.account.state === 'ok' ? 'وصلت الفاتورة' : (r.account.error || 'البوابة مارجعتش حاجة')); render(); }); } else refSheet(a); };
+  if (a.has_ref) s.querySelector('#achange').onclick = () => refSheet(a);
+}
+
+function refSheet(a) {
+  formSheet({
+    title: `رقم ${a.label}`, submit: 'احفظ واستعلم',
+    fields: [{ name: 'ref', placeholder: a.provider === 'gas' ? 'رقم المشترك (١٦ رقم)' : 'رقم الحساب زي ما هو على الفاتورة', required: true, inputmode: 'numeric', wide: true }],
+    onSubmit: (v) => api('POST', `/api/bills/accounts/${a.id}/ref`, { ref: v.ref }),
+  });
 }
