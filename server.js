@@ -15,6 +15,7 @@ import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfi
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
+import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -205,6 +206,8 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
   throttle(key); throttle(`acct:${acctKey}`);
   const u = await accountFor(who);
   if (!u) { noteFail(key); noteFail(`acct:${acctKey}`); throw new HttpError(401, 'الإيميل/الرقم أو الباسورد غلط'); }
+  // حساب مقفول من شاشة «الحسابات»: الباسورد الصح نفسه مابيدخلش، وبيقوله ليه
+  if (u.locked) throw new HttpError(403, 'الحساب ده مقفول من صاحب البيت. كلّمه يفتحه من شاشة الحسابات.');
 
   // القفل بيتقرا من الداتابيز، فإعادة تشغيل السيرفر مابتفتحش الباب من جديد
   const lock = await lockState(u.id);
@@ -1513,6 +1516,196 @@ route('GET', '/api/export', { owner: true }, async ({ user, res }) => {
   return data;
 });
 
+// ---------- التحكم في السيرفر (المالك بس، من البيت أو تيلسكيل، وبالباسورد) ----------
+// تصريح الباسورد: التوكن موقّع وبيشيل وقته، ومابيتخزنش في الداتابيز — ٥ دقايق وبعدها يتكتب تاني.
+const GRANT_TTL_S = 300;
+const grantSig = (uid, exp) => crypto.createHmac('sha256', secret).update(`grant:${uid}:${exp}`).digest('base64url');
+const makeGrant = (uid) => { const exp = Math.floor(Date.now() / 1000) + GRANT_TTL_S; return `${uid}.${exp}.${grantSig(uid, exp)}`; };
+function grantOk(uid, g) {
+  const m = /^(\d{1,9})\.(\d{1,12})\.([A-Za-z0-9_-]{40,})$/.exec(String(g || ''));
+  if (!m) return false;
+  if (Number(m[1]) !== Number(uid)) return false;
+  const exp = Number(m[2]);
+  if (!exp || exp * 1000 < Date.now()) return false;
+  const want = Buffer.from(grantSig(uid, exp)), got = Buffer.from(m[3]);
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+const fromFunnel = (req) => !!req.headers['tailscale-funnel-request'];
+/** البوابة اللي كل أمر تحكم بيعدي عليها: مالك، مش من الفانل، وبتصريح باسورد ساري */
+function controlGate(req, user) {
+  if (user.role !== 'owner') throw new HttpError(403, 'ده للمالك بس');
+  if (fromFunnel(req)) throw new HttpError(403, 'التحكم مابيشتغلش من بره البيت (فانل). افتح التطبيق على تيلسكيل أو شبكة البيت.');
+  if (!grantOk(user.id, req.headers['x-mh-grant'])) throw new HttpError(401, 'الباسورد مطلوب تاني (صالح ٥ دقايق). اكتبه من شاشة التحكم.');
+}
+async function audit(user, action, target, result, ip) {
+  try {
+    await q(`INSERT INTO audit_log (household_id,user_id,who,action,target,result,ip) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      user.household_id, user.id, user.name || '', action, String(target || '').slice(0, 80), String(result || '').slice(0, 300), String(ip || '').slice(0, 60));
+  } catch (e) { console.error('audit', e.message); }
+}
+
+route('POST', '/api/control/unlock', { owner: true }, async ({ req, user, body, ip }) => {
+  if (fromFunnel(req)) throw new HttpError(403, 'التحكم مابيشتغلش من بره البيت (فانل).');
+  throttle('control:' + user.id);
+  if (!checkPass(String(body.password || ''), user.pass)) {
+    noteFail('control:' + user.id);
+    await audit(user, 'unlock', '', 'باسورد غلط', ip);
+    throw new HttpError(401, 'الباسورد غلط');
+  }
+  await audit(user, 'unlock', '', 'اتفتح', ip);
+  return { grant: makeGrant(user.id), expires_in: GRANT_TTL_S };
+});
+
+route('GET', '/api/control/state', { owner: true }, async ({ req, user }) => {
+  if (fromFunnel(req)) throw new HttpError(403, 'التحكم مابيشتغلش من بره البيت (فانل).');
+  const c = await control.call('list');
+  return { configured: control.configured(), allowed: control.ALLOWED, grant_ok: grantOk(user.id, req.headers['x-mh-grant']), ...c };
+});
+
+route('GET', '/api/control/containers', { owner: true }, async ({ req, user }) => {
+  controlGate(req, user);
+  return control.call('list');
+});
+
+route('POST', '/api/control/containers/:name/:action', { owner: true }, async ({ req, user, params, ip }) => {
+  controlGate(req, user);
+  const act = String(params.action);
+  if (!['start', 'stop', 'restart'].includes(act)) throw bad('أمر مش معروف');
+  const name = String(params.name);
+  if (!control.allowed(name)) throw bad(`الحاوية «${name}» مش في قايمة المسموح`);
+  throttle('control:' + user.id);
+  const r = await control.call(act, { target: name });
+  await audit(user, act, name, r.ok ? 'تم' : (r.why || 'فشل'), ip);
+  return r;
+});
+
+route('GET', '/api/control/containers/:name/logs', { owner: true }, async ({ req, user, params }) => {
+  controlGate(req, user);
+  const name = String(params.name);
+  if (!control.allowed(name)) throw bad(`الحاوية «${name}» مش في قايمة المسموح`);
+  return control.call('logs', { target: name, lines: 200 });
+});
+
+route('GET', '/api/control/disk', { owner: true }, async ({ req, user }) => { controlGate(req, user); return control.call('disk'); });
+route('GET', '/api/control/downloads', { owner: true }, async ({ req, user }) => { controlGate(req, user); return control.call('downloads'); });
+
+// «نيّم السيرفر»: الوقت بالدقايق، وبحد أقصى ١٢ ساعة — ومن غير رقم، ساعة.
+route('POST', '/api/control/suspend', { owner: true }, async ({ req, user, body, ip }) => {
+  controlGate(req, user);
+  // من غير رقم = ساعة. صفر أو سالب مرفوض (مش معناه «ساعة»)
+  const raw = body.minutes;
+  const minutes = raw === undefined || raw === null || raw === '' ? 60 : Math.round(Number(raw));
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 12 * 60) throw bad('المدة لازم تكون من دقيقة لـ١٢ ساعة');
+  throttle('control:' + user.id);
+  const r = await control.call('suspend', { minutes });
+  await audit(user, 'suspend', String(minutes) + ' دقيقة', r.ok ? 'تم' : (r.why || 'فشل'), ip);
+  return r;
+});
+
+route('POST', '/api/control/restart', { owner: true }, async ({ req, user, ip }) => {
+  controlGate(req, user);
+  throttle('control:' + user.id);
+  const r = await control.call('restart');
+  await audit(user, 'restart', 'السيرفر', r.ok ? 'تم' : (r.why || 'فشل'), ip);
+  return r;
+});
+
+// ---------- إدارة الحسابات (المالك بس، بنفس بوابة التحكم) ----------
+// القفل بيلغي الجلسات والتوكنات، والحذف مابيخليش بيانات حد يتيمة: لو الحساب ليه أي صف في
+// البيت (فلوس، احتياجات، شات، مواعيد، ورد، ملفات) الحذف بيترفض ويقول «اقفله بدل ما تحذفه».
+// كل جدول فيه صفوف لصاحب الحساب: [الجدول، العمود، الاسم اللي بيظهر]
+const USER_DATA_TABLES = [
+  ['accounts', 'user_id', 'حسابات فلوس'], ['salaries', 'user_id', 'مرتبات'], ['expenses', 'user_id', 'مصروفات'],
+  ['needs', 'added_by', 'احتياجات'], ['messages', 'user_id', 'رسايل شات'], ['schedules', 'user_id', 'مواعيد'],
+  ['routines', 'user_id', 'ورد وعادات'], ['files', 'owner_id', 'ملفات'], ['coffee', 'user_id', 'عداد القهوة'],
+  ['push_subs', 'user_id', 'أجهزة تنبيه'], ['device_tokens', 'user_id', 'أجهزة داخلة'],
+];
+
+route('GET', '/api/users', { owner: true }, async ({ req, user }) => {
+  if (fromFunnel(req)) throw new HttpError(403, 'إدارة الحسابات مابيشتغلش من بره البيت (فانل).');
+  const rows = await all(`SELECT u.id, u.name, u.email, u.phone, u.role, u.weak_password_ok, u.locked,
+      to_char(u.locked_at,'YYYY-MM-DD HH24:MI') AS locked_at,
+      to_char(u.created_at,'YYYY-MM-DD') AS since,
+      (SELECT count(*)::int FROM device_tokens d WHERE d.user_id=u.id AND d.expires_at > now()) AS devices,
+      (SELECT to_char(max(d.last_used),'YYYY-MM-DD HH24:MI') FROM device_tokens d WHERE d.user_id=u.id) AS seen,
+      (SELECT count(*)::int FROM login_fails f WHERE f.user_id=u.id) AS fails
+    FROM users u WHERE u.household_id=$1 ORDER BY u.id`, user.household_id);
+  return { users: rows.map((r) => ({ ...r, weak_password_ok: !!r.weak_password_ok, locked: !!r.locked, self: r.id === user.id })) };
+});
+
+route('POST', '/api/users', { owner: true }, async ({ req, user, body, ip }) => {
+  controlGate(req, user);
+  const name = str(body.name, 60);
+  const phone = normalisePhone(body.phone);
+  if (!phone) throw bad('رقم التليفون مش مفهوم (اكتبه 01xxxxxxxxx)');
+  const pass = String(body.password || '');
+  if (pass.length < 4) throw bad('الباسورد قصير أوي');
+  if (await one('SELECT 1 x FROM users WHERE phone=$1', phone)) throw bad('فيه حساب بالرقم ده خلاص');
+  const weak = pass.length < 8;
+  const r = await one(`INSERT INTO users (household_id,email,name,pass,role,phone,weak_password_ok)
+                       VALUES ($1,$2,$3,$4,'member',$5,$6) RETURNING id`,
+    user.household_id, `${phone.replace('+', '')}@phone.local`, name, hashPass(pass), phone, weak);
+  await audit(user, 'user_add', name + ' ' + phone, weak ? 'اتضاف (باسورد ضعيف)' : 'اتضاف', ip);
+  return { id: r.id, weak };
+});
+
+route('POST', '/api/users/:id/lock', { owner: true }, async ({ req, user, params, ip }) => {
+  controlGate(req, user);
+  const id = Number(params.id);
+  if (id === user.id) throw bad('مش هتقفل حسابك انت');
+  const target = await one('SELECT * FROM users WHERE id=$1 AND household_id=$2', id, user.household_id);
+  if (!target) throw new HttpError(404, 'الحساب مش موجود');
+  await q('UPDATE users SET locked=true, locked_at=now() WHERE id=$1', id);
+  // القفل معناه إن كل جهاز داخل بحسابه يخرج: التوكنات بتتمسح، والجلسات بترفض من العمود
+  await q('DELETE FROM device_tokens WHERE user_id=$1', id);
+  await q('DELETE FROM login_locks WHERE user_id=$1', id);
+  await audit(user, 'user_lock', target.name, 'اتقفل', ip);
+  return { ok: true };
+});
+
+route('POST', '/api/users/:id/unlock', { owner: true }, async ({ req, user, params, ip }) => {
+  controlGate(req, user);
+  const id = Number(params.id);
+  const target = await one('SELECT * FROM users WHERE id=$1 AND household_id=$2', id, user.household_id);
+  if (!target) throw new HttpError(404, 'الحساب مش موجود');
+  await q('UPDATE users SET locked=false, locked_at=NULL WHERE id=$1', id);
+  await q('DELETE FROM login_locks WHERE user_id=$1', id);
+  await audit(user, 'user_unlock', target.name, 'اتفتح', ip);
+  return { ok: true };
+});
+
+route('DELETE', '/api/users/:id', { owner: true }, async ({ req, user, params, ip }) => {
+  controlGate(req, user);
+  const id = Number(params.id);
+  if (id === user.id) throw bad('مش هتحذف حسابك انت');
+  const target = await one('SELECT * FROM users WHERE id=$1 AND household_id=$2', id, user.household_id);
+  if (!target) throw new HttpError(404, 'الحساب مش موجود');
+  // بيانات البيت مش بتتمسح عشان حساب: لو فيه أي صف ليه، الحذف بيترفض
+  const has = [];
+  for (const [table, col, label] of USER_DATA_TABLES) {
+    const c = await one(`SELECT count(*)::int c FROM ${table} WHERE ${col}=$1`, id);
+    if (c.c > 0) has.push(`${label} (${c.c})`);
+  }
+  if (has.length) {
+    await audit(user, 'user_delete', target.name, 'مرفوض: عنده بيانات', ip);
+    throw new HttpError(409, `الحساب ده عنده بيانات في البيت: ${has.join('، ')}. اقفله بدل ما تحذفه — القفل بيوقف الدخول ومابيضيّعش حاجة.`);
+  }
+  await q('DELETE FROM device_tokens WHERE user_id=$1', id);
+  await q('DELETE FROM users WHERE id=$1', id);
+  await audit(user, 'user_delete', target.name, 'اتحذف (مفيش له بيانات)', ip);
+  return { ok: true };
+});
+
+// سجل المراجعة: قراءة بس، لآخر الأوامر
+route('GET', '/api/audit', { owner: true }, async ({ req, user, query }) => {
+  if (fromFunnel(req)) throw new HttpError(403, 'التحكم مابيشتغلش من بره البيت (فانل).');
+  const limit = Math.min(200, Math.max(1, Number(query.limit) || 50));
+  return {
+    entries: await all(`SELECT id, who, action, target, result, ip, to_char(at,'YYYY-MM-DD HH24:MI') AS at
+      FROM audit_log WHERE household_id=$1 ORDER BY at DESC, id DESC LIMIT $2`, user.household_id, limit),
+  };
+});
+
 // ---------- static + PWA ----------
 const PUB = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -1603,6 +1796,8 @@ const server = http.createServer(async (req, res) => {
     let user = null;
     if (r.x.opts.auth !== false) {
       const uid = readToken(cookie(req, 'mh')); user = uid ? await one('SELECT * FROM users WHERE id=$1', uid) : null;
+      // الحساب المقفول: الجلسة القديمة والتوكن القديم مابيشتغلوش، من غير ما نمسح حاجة من بياناته
+      if (user && user.locked) user = null;
       if (!user) {
         // the Android shell carries a device token of its own: as a header, or in the cookie the
         // shell plants from its own preferences at every launch, so a WebView that forgets its
@@ -1610,7 +1805,7 @@ const server = http.createServer(async (req, res) => {
         const h = String(req.headers.authorization || '');
         const tok = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
         if (tok) {
-          user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1 AND d.expires_at > now()', sha256(tok));
+          user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1 AND d.expires_at > now() AND NOT u.locked', sha256(tok));
           if (user) await q('UPDATE device_tokens SET last_used=now(), expires_at=now() + interval \'180 days\' WHERE token=$1', sha256(tok));
         }
       }

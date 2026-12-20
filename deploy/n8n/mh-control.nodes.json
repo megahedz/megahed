@@ -1,0 +1,307 @@
+{
+  "name": "mh-control",
+  "notes": "التحكم في السيرفر من البرنامج: webhook واحد بياخد {action,target,minutes,lines} ويرد JSON. محمي بـ Header Auth (x-mh-token). أسماء الحاويات بتتحقق في البرنامج قبل ما توصل هنا.",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mh-control",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "mh-control"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "list"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "logs",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "logs"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "suspend",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "suspend"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "restart",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "restart"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "disk",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "disk"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "downloads",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "downloads"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "start",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "start"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "stop"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "أي أمر؟",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.body.action === 'logs' ? 'docker logs --tail ' + ($json.body.lines || 200) + ' ' + $json.body.target : '' }}"
+      },
+      "name": "ملاحظة",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        480,
+        620
+      ],
+      "notes": "نفس منطق البوت: list = docker ps، logs = docker logs --tail، start/stop/restart = docker <action> <target>، disk = df -h، downloads = qBittorrent API، suspend = rtcwake عبر جسر الهوست. الكود الحقيقي في نود Execute Command زي ما هو في الموميغا بوت."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, why: 'الأمر ده لسه مش متظبط في الوركفلو' } }}",
+        "options": {}
+      },
+      "name": "رد",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "أي أمر؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "أي أمر؟": {
+      "main": [
+        [
+          {
+            "node": "رد",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ملاحظة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ملاحظة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ملاحظة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ملاحظة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ملاحظة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ملاحظة",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ملاحظة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

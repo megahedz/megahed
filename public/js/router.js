@@ -3,6 +3,7 @@
 import { authView } from './auth.js';
 import { $app, ICON, api, cairoNow, closeSheet, esc, formSheet, go, handTokenToShell, norm, sheet, state } from './core.js';
 import { accountView } from './screens/account.js';
+import { controlView, usersView } from './screens/control.js';
 import { adhkarView } from './screens/adhkar.js';
 import { appointmentForm, appointmentsView } from './screens/appointments.js';
 import { chatView } from './screens/chat.js';
@@ -52,7 +53,7 @@ export async function render() {
     if (!state.me) { try { state.me = await api('GET', '/api/me'); } catch { state.me = null; } }
     if (!state.me) return authView('login');
     if (name === 'login' || name === '') return go('#/today');
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, news: newsView, server: serverView }[name] || todayView)();
+    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, news: newsView, server: serverView, control: controlView, users: usersView }[name] || todayView)();
     handTokenToShell();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
 }
