@@ -27,7 +27,7 @@ import { seedLibrary } from './lib/library.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import * as serverctl from './lib/serverctl.js';
-import { VEGETABLES, CARBS, UNITS, buildWords, planUse } from './lib/fridge.js';
+import { CATEGORIES, VEG_COOK, VEG_SALAD, CARBS, LEGUMES, PROTEINS, VEGETABLES, UNITS, buildWords, planUse } from './lib/fridge.js';
 import * as billfetch from './lib/billfetch.js';
 import { policyError } from './lib/pass.js';
 import * as totp from './lib/totp.js';
@@ -1585,7 +1585,9 @@ route('POST', '/api/meals', {}, async ({ user, body }) => {
   let dish = null;
   if (libraryId) dish = await one('SELECT title, ingredients, amounts FROM dish_library WHERE id=$1', libraryId);
   else if (dishId) dish = await one('SELECT name AS title, ingredients, \'{}\'::jsonb AS amounts FROM dishes WHERE id=$1', dishId);
-  const fridge = await useFromFridge(user, dish);
+  // لو الشاشة بعتت الكميات اللي هو قالها، بنخصمها هي؛ وإلا بنرجع لكميات الوصفة
+  const stated = Array.isArray(body.used) ? body.used : null;
+  const fridge = stated && stated.length ? await useStated(user, stated) : await useFromFridge(user, dish);
   return { ok: true, fridge };
 });
 route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
@@ -1602,8 +1604,18 @@ route('GET', '/api/fridge', {}, async ({ user }) => {
   const items = (await all('SELECT * FROM fridge_items WHERE household_id=$1 ORDER BY kind, id', user.household_id)).map(fridgeOut);
   const saved = await one('SELECT month, items FROM fridge_stock WHERE household_id=$1 AND month=$2', user.household_id, month);
   const prev = await one('SELECT month, items FROM fridge_stock WHERE household_id=$1 AND month<$2 ORDER BY month DESC LIMIT 1', user.household_id, month);
+  // قايمة الأقسام: قسم أول، وتحت كل قسم قايمته. البروتين من التلاجة (+ الشايع)،
+  // وأرديحي = أطباق جاهزة من غير بروتين من مكتبته
+  const vegReady = (await all('SELECT title, ingredients FROM dish_library ORDER BY tier, title'))
+    .filter((d) => rec.isVegetarian(d)).map((d) => d.title).slice(0, 40);
+  const proteinNames = [...new Set([...items.filter((x) => x.kind === 'protein').map((x) => x.name), ...PROTEINS])];
+  const options = {
+    protein: proteinNames, veg_cook: VEG_COOK, veg_salad: VEG_SALAD,
+    carb: CARBS, legume: LEGUMES, ready: vegReady,
+  };
   return {
-    items, vegetables: VEGETABLES, carbs: CARBS, units: UNITS,
+    items, units: UNITS, categories: CATEGORIES.map((c) => ({ ...c, options: options[c.key] || [] })),
+    vegetables: VEGETABLES, carbs: CARBS,
     // استوك الشهر: لو الشهر ده لسه مابدأش، بنعرض اللي فات بنفس كمياته عشان يعدّل ويحفظ
     restock: { month, done: !!saved, due: !saved, from: prev ? prev.month : null, items: (prev && Array.isArray(prev.items)) ? prev.items : (saved ? null : items) },
   };
@@ -1630,7 +1642,7 @@ route('POST', '/api/fridge/restock', {}, async ({ user, body }) => {
 route('POST', '/api/fridge', {}, async ({ user, body }) => {
   const name = str(body.name, 60);
   if (!name) throw bad('اسم الحاجة فاضي');
-  const kind = ['protein', 'veg', 'other'].includes(body.kind) ? body.kind : 'protein';
+  const kind = CATEGORIES.some((c) => c.key === body.kind) || body.kind === 'other' ? body.kind : 'protein';
   const qty = Number(body.qty);
   const unit = str(body.unit, 20) || 'كيلو';
   if (!Number.isFinite(qty) || qty <= 0) throw bad('الكمية لازم تكون رقم أكبر من صفر');
@@ -1657,6 +1669,24 @@ route('DELETE', '/api/fridge/:id', {}, async ({ user, params }) => {
   return { ok: true };
 });
 
+// الخصم بالكمية اللي هو قالها بنفسه: «هعمل نص كيلو من اللحمة» معناها نص كيلو، مش الكيلو كله
+async function useStated(user, used) {
+  const takes = [];
+  for (const u of used) {
+    const name = String(u && u.name || '').trim();
+    const qty = Number(u && u.qty);
+    if (!name || !(qty > 0)) continue;
+    const row = await one('SELECT * FROM fridge_items WHERE household_id=$1 AND name=$2', user.household_id, name);
+    if (!row) continue;
+    const have = Number(row.qty) || 0;
+    const take = Math.min(qty, have);
+    const left = Math.max(0, Math.round((have - take) * 100) / 100);
+    await q('UPDATE fridge_items SET qty=$1, updated_at=now() WHERE id=$2', left, row.id);
+    takes.push({ id: row.id, name: row.name, take: Math.round(take * 100) / 100, unit: row.unit, left });
+  }
+  return { takes, notes: takes.filter((t) => t.left === 0).map((t) => `«${t.name}» خلص من التلاجة`) };
+}
+
 // اللي الوجبة استهلكته من التلاجة: بنخصم بنفس وحدة اللي هو كتبها، وبنقف عند صفر،
 // وبنقول اللي مش واضح بدل ما نخمّن في السكوت.
 async function useFromFridge(user, dish) {
@@ -1674,12 +1704,33 @@ async function useFromFridge(user, dish) {
 // البروتين واحد، والخضار ممكن تبقى واحدة أو أكتر (مسقعة = باذنجان وطماطم وفلفل)، والنشويات أكتر من واحد.
 // بنقبل الاتنين من الأول عشان لو قرر يعلّم على أكتر من خضار ماحتجش نغيّر الـAPI.
 const asList = (v, max = 4) => (Array.isArray(v) ? v : [v]).map((x) => (x == null ? '' : str(x, 60))).filter(Boolean).slice(0, max);
+// الاختيارات بقت من قوايم أقسام: كل اختيار باسمه وقسمه والكمية اللي هيعملها
+// (نص كيلو من اللحمة، فرخة من الاتنين). لو الكمية مش مبعوتة، بناخد كمية الوصفة.
+const CORE_CATS = new Set(['protein', 'veg_cook', 'veg_salad']);
 const buildBody = (body) => {
-  const protein = body.protein == null ? '' : str(body.protein, 60);
-  const vegs = asList(body.veg, 4);
-  const carbs = asList(body.carbs, 4);
-  if (!protein && !vegs.length && !carbs.length) throw bad('اختار حاجة من التلاجة الأول');
-  return { protein, veg: vegs[0] || '', vegs, carbs, words: buildWords(protein, vegs.join(' '), carbs) };
+  // الحقول الفاضية بتتفلتر، مش بتترمي كخطأ: الشاشة بتبعت '' للحاجات اللي مش مختارة
+  const picks = (Array.isArray(body.picks) ? body.picks : []).map((p) => ({
+    name: p && p.name ? str(p.name, 60) : '',
+    cat: p && CATEGORIES.some((c) => c.key === p.cat) ? p.cat : 'other',
+    qty: p && Number(p.qty) > 0 ? Number(p.qty) : null,
+    unit: p && p.unit ? str(p.unit, 20) : '',
+  })).filter((p) => p.name).slice(0, 8);
+  const ready = body.ready ? str(body.ready, 80) : '';
+  // الشكل القديم لسه شغال (protein/veg/carbs) عشان أي شاشة قديمة ماتقعش
+  if (!picks.length) {
+    const protein = body.protein == null ? '' : str(body.protein, 60);
+    const vegs = asList(body.veg, 4);
+    const carbs = asList(body.carbs, 4);
+    if (protein) picks.push({ name: protein, cat: 'protein', qty: null, unit: '' });
+    for (const v of vegs) picks.push({ name: v, cat: 'veg_cook', qty: null, unit: '' });
+    for (const c of carbs) picks.push({ name: c, cat: 'carb', qty: null, unit: '' });
+  }
+  if (!picks.length && !ready) throw bad('اختار حاجة من التلاجة الأول');
+  const names = picks.map((p) => p.name);
+  const core = picks.filter((p) => CORE_CATS.has(p.cat)).map((p) => p.name);
+  const extra = picks.filter((p) => !CORE_CATS.has(p.cat)).map((p) => p.name);
+  return { picks, ready, protein: picks.find((p) => p.cat === 'protein')?.name || '', core, extra,
+    words: [...new Set([...(ready ? [ready] : []), ...names])] };
 };
 route('POST', '/api/meals/build', {}, async ({ user, body }) => {
   const b = buildBody(body);
@@ -1689,20 +1740,21 @@ route('POST', '/api/meals/build', {}, async ({ user, body }) => {
     ...mine.map((d) => ({ dish_id: d.id, title: d.name, ingredients: d.ingredients || [], minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 })),
     ...lib.map((d) => ({ library_id: d.id, title: d.title, ingredients: d.ingredients || [], minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier || 0 })),
   ];
-  // البروتين والخضار أساسيين، والنشويات (رز/مكرونة/عدس) بتتقدم مع الطبق: وجودها بيرجّح،
+  // البروتين والخضار أساسيين، والنشويات والبقوليات بتتقدم مع الطبق: وجودها بيرجّح،
   // وغيابها مش بيخلي الطبق غلط — الرز مش مكوّن في الشوربة ولا في صينية الفراخ.
-  const core = [b.protein, ...b.vegs].filter(Boolean);
-  const r = rec.rankCoverage(rows, b.words, { core, extra: b.carbs });
+  // «أرديحي» مالوش بروتين أصلاً، فالكلمة اللي اختارها هي الأساسي.
+  const core = b.ready ? [b.ready] : b.core;
+  const r = rec.rankCoverage(rows, b.words, { core, extra: b.extra });
   // الطبق اللي مش فيه البروتين اللي هو اختاره مش إجابة: سمك بالبتنجان مش اقتراح لحد عايز لحمة.
   // لو مفيش حاجة فيها البروتين، بنرجّع فاضي والشاشة تروح للنت.
-  const pool = b.protein ? r.items.filter((x) => (x.coveredWords || []).includes(b.protein)) : r.items;
+  const pool = b.protein && !b.ready ? r.items.filter((x) => (x.coveredWords || []).includes(b.protein)) : r.items;
   const items = pool.slice(0, 8).map((x) => ({
     library_id: x.library_id || null, dish_id: x.dish_id || null, title: x.title,
     covered: x.covered, cov: x.cov, extra: x.extra, core_total: r.coreTotal, covered_words: x.coveredWords || [],
     have: x.have, total: x.total, missing_words: x.missingWords || [],
     minutes: x.minutes, source: x.source, url: x.url, video: x.video, ingredients: x.ingredients, origin: 'library',
   }));
-  return { words: b.words, protein: b.protein, veg: b.veg, vegs: b.vegs, carbs: b.carbs, core, items,
+  return { words: b.words, protein: b.protein, picks: b.picks, ready: b.ready, core, items,
     partial: r.partial || pool.length !== r.items.length, best: r.best, core_total: r.coreTotal,
     // مفيش طبق في مكتبته فيه البروتين والخضار اللي اختارهم: الشاشة تروح للنت بدل «أقرب حاجة»
     need_web: items.length === 0 || r.partial };
@@ -1821,7 +1873,8 @@ route('POST', '/api/meals/from-web', {}, async ({ user, body }) => {
   await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,library_id,title) VALUES ($1,$2::date,$3,NULL,$4,$5)
     ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=NULL, library_id=excluded.library_id, title=excluded.title`,
     user.household_id, day, slot, row.id, title);
-  const fridge = await useFromFridge(user, { title, ingredients: ings, amounts: [] });
+  const stated = Array.isArray(body.used) ? body.used : null;
+  const fridge = stated && stated.length ? await useStated(user, stated) : await useFromFridge(user, { title, ingredients: ings, amounts: [] });
   return { ok: true, library_id: row.id, fridge };
 });
 

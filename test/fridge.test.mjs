@@ -15,7 +15,9 @@ try {
   const f = (await him('GET', '/api/fridge')).body;
   assert.ok(f.vegetables.includes('باذنجان') && f.vegetables.includes('ورق عنب') && f.vegetables.includes('كرنبيت'), 'قايمة الخضار فيها اللي قاله');
   assert.ok(f.vegetables.includes('ملوخية') && f.vegetables.length > 20, 'وفيها اللي المطبخ المصري فيه كله');
-  assert.ok(f.carbs.includes('عدس أصفر') && f.carbs.includes('فاصوليا ناشفة'), 'والنشويات');
+  const cat = (k) => (f.categories || []).find((c) => c.key === k) || { options: [] };
+  assert.ok(cat('legume').options.includes('عدس أصفر') && cat('legume').options.includes('فاصوليا ناشفة'), 'والبقوليات');
+  assert.ok(cat('carb').options.includes('رز') && cat('carb').options.includes('مكرونة'), 'والنشويات');
   assert.ok(f.vegetables.includes('فاصوليا خضراء') && !f.vegetables.includes('فاصوليا ناشفة'), 'الفاصوليا الخضراء في الخضار مش النشويات');
   ok('قوايم الخضار والنشويات كاملة، والفاصوليا متفرّقة');
 
@@ -53,6 +55,30 @@ try {
   assert.equal(noVeg.need_web, true, 'مفيش طبق فيه الاتنين: يروح للنت');
   assert.ok(noVeg.items.every((x) => (x.covered_words || []).includes('لحمة')), 'واللي بيتعرض فيه اللحمة، مش سمك بالبتنجان');
   ok('لما المكتبة مافيهاش الاختيار بيروح للنت، ومابيعرضش طبق من غير البروتين');
+
+  // الأقسام الجديدة: قايمة أول وتحت كل قسم قايمته، وأرديحي أطباق من غير بروتين
+  const cats = (await him('GET', '/api/fridge')).body.categories;
+  const keys = cats.map((c) => c.key);
+  assert.deepEqual(keys, ['protein', 'veg_cook', 'veg_salad', 'carb', 'legume', 'ready'], 'الأقسام الستة');
+  const ready = cats.find((c) => c.key === 'ready');
+  assert.ok(ready.options.length > 0, 'أرديحي فيه أطباق جاهزة');
+  assert.ok(!ready.options.some((t) => /فراخ|لحم|سمك|دجاج/.test(t)), 'ومفيش ولا طبق فيه بروتين');
+  ok('الأقسام: بروتين/خضار طبيخ/خضار سلطة/نشويات/بقوليات/أرديحي، والأرديحي من غير بروتين');
+
+  const readyPick = (await him('POST', '/api/meals/build', { ready: ready.options[0] })).body;
+  assert.ok(readyPick.items.length > 0, 'اختيار طبق أرديحي بيرجّع اقتراح');
+  assert.equal(readyPick.core_total, 1, 'والمطلوب منه كلمة واحدة');
+  ok('طبق أرديحي بيقترح من غير ما يطلب بروتين');
+
+  // الكمية اللي هو قالها هي اللي بتتخصم: نص كيلو من اللحمة مش الكيلو كله
+  const meatBefore = (await him('GET', '/api/fridge')).body.items.find((x) => x.name === 'لحمة');
+  const day2 = (await him('GET', '/api/meals')).body.today;
+  const lib2 = (await him('GET', '/api/meals')).body.library.find((x) => (x.ingredients || []).some((i) => /لحم/.test(i)));
+  const saved2 = (await him('POST', '/api/meals', { day: day2, slot: 'dinner', library_id: lib2.id, used: [{ name: 'لحمة', qty: 0.5, unit: 'كيلو' }] })).body;
+  assert.equal(saved2.fridge.takes[0].take, 0.5, 'خصم نص كيلو بس');
+  const after2 = (await him('GET', '/api/fridge')).body.items.find((x) => x.name === 'لحمة');
+  assert.equal(Number(after2.qty), Number(meatBefore.qty) - 0.5, 'والكمية قلت بنص كيلو');
+  ok('الكمية اللي بيقولها هي اللي بتتخصم، مش الوصفة ولا التلاجة كلها');
 
   const none = (await him('POST', '/api/meals/build', {})).body;
   assert.ok(none.error, 'من غير اختيار: بيقول اختار حاجة');
