@@ -1429,12 +1429,13 @@ async function moneyCleanup(only = null) {
         ON CONFLICT (household_id,key) DO UPDATE SET value=excluded.value, updated_at=now()`, hid, key + '_dump', JSON.stringify(dump));
     }
     const note = { at: dump.at, cutoff: MONEY_CUTOFF, expenses: exp.length, plan_months: months.length, plan_items: items.length, file };
-    await q(`INSERT INTO settings (household_id,key,value) VALUES ($1,$2,$3)
-      ON CONFLICT (household_id,key) DO UPDATE SET value=excluded.value, updated_at=now()`, hid, key, JSON.stringify(note));
+    // العلامة والمسح في ترانزاكشن واحد: لو المسح وقع، مابيتعلّمش إنه خلص (وإلا يفضل مأجّل للأبد)
     await tx(async (t) => {
       if (items.length) await t.q('DELETE FROM plan_items WHERE id = ANY($1::int[])', [items.map((i) => i.id)]);
       if (months.length) await t.q('DELETE FROM plan_months WHERE id = ANY($1::int[])', [months.map((m) => m.id)]);
       if (exp.length) await t.q('DELETE FROM expenses WHERE id = ANY($1::int[])', [exp.map((e) => e.id)]);
+      await t.q(`INSERT INTO settings (household_id,key,value) VALUES ($1,$2,$3)
+        ON CONFLICT (household_id,key) DO UPDATE SET value=excluded.value, updated_at=now()`, hid, key, JSON.stringify(note));
     });
     console.log(`money cleanup قبل ${MONEY_CUTOFF}: ${exp.length} مصروف، ${months.length} شهر خطة، ${items.length} بند${file ? ' — نسخة في ' + file : ' — نسخة في settings'}`);
     out.push({ household_id: hid, ...note });
@@ -1570,8 +1571,14 @@ async function webFind(words) {
 route('GET', '/api/meals/web', {}, async ({ query }) => {
   const words = splitQuery(query.q);
   if (!words.length) return { ok: true, words, items: [], partial: false, best: 0 };
-  try { return { ok: true, words, ...(await webFind(words)) }; }
+  let r;
+  try { r = await webFind(words); }
   catch (e) { return { ok: false, words, items: [], reason: e.message || 'مش قادر أوصل لوصفات النت دلوقتي' }; }
+  // اللي هو أصلًا في مكتبته مابيتعرضش تاني كأنه جديد: نفس الطبق مرة واحدة بس
+  const libTitles = (await all('SELECT title FROM dish_library')).map((x) => x.title);
+  const same = (a, b) => rec.normAr(a) === rec.normAr(b) || rec.sameName(a, b);
+  const items = r.items.filter((it) => !libTitles.some((t) => same(t, it.title)));
+  return { ok: true, words, ...r, items, hidden_dupes: r.items.length - items.length };
 });
 
 // طبق من النت اتختار: بيتحفظ في المكتبة معلَّم إنه من بره (source_id بـweb: وtier ٩)، وبعدها
