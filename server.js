@@ -13,7 +13,7 @@ import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js'
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload, carPayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload, rotationPayload, carPayload, mealPayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
 import * as docs from './lib/docs.js';
@@ -421,6 +421,7 @@ route('GET', '/api/today', {}, async ({ user }) => {
     open_needs: (await one('SELECT count(*)::int c FROM needs WHERE household_id=$1 AND month=$2 AND NOT bought', hid, month)).c,
     bills: await billsSoon(user),
     car: await carSoon(user),
+    meals: await mealToday(user),
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread };
   if (user.role === 'owner') {
@@ -624,6 +625,14 @@ route('PUT', '/api/prefs', {}, async ({ user, body }) => {
   if (key === 'coffee_limit') { const n = Number(body.value); if (!Number.isInteger(n) || n < 1 || n > 20) throw bad('الحد لازم يكون من ١ لـ ٢٠'); await setPref(user.id, key, n); return { key, value: n }; }
   if (key === 'share_private') { const v = body.value === true || body.value === '1' || body.value === 'true'; await setPref(user.id, key, v ? '1' : '0'); return { key, value: v }; }
   if (key === 'prayer_remind') { const v = body.value === true || body.value === '1' || body.value === 'true'; await setPref(user.id, key, v ? '1' : '0'); return { key, value: v }; }
+  if (key === 'meal_remind') {
+    const v = String(body.value || '').trim();
+    if (v === '') { await setPref(user.id, key, ''); return { key, value: '' }; }
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(v);
+    if (!m) throw bad('وقت تنبيه الأكل لازم يكون زي 13:00، أو فاضي عشان تقفله');
+    await setPref(user.id, key, v);
+    return { key, value: v };
+  }
   if (key === 'prayer_lead') { const n = Math.trunc(Number(body.value)); if (!Number.isFinite(n) || n < 0 || n > 30) throw bad('التنبيه قبل الصلاة بدقايق؟ من ٠ لـ ٣٠'); await setPref(user.id, key, n); return { key, value: n }; }
   throw bad('مفتاح مش معروف');
 });
@@ -734,6 +743,125 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
+
+// ---------- نطبخ إيه: مكتبة أطباق البيت وخطة الأسبوع ----------
+// المكتبة هي اللي البيت بيكتبه، مفيش أي سحب من مواقع وصفات. والخطة أسبوع بيتنقّل، والنهارده
+// بيتعرض في الرئيسية. «ضيف المكونات للمشتريات» بيدمج بالاسم مع اللي موجود، ومابيكررش حاجة.
+const MEAL_SLOTS = { breakfast: 'فطار', lunch: 'غدا', dinner: 'عشا' };
+const mealDay = (v) => (okDate(v) ? v : cairo());
+const weekStart = (iso) => shiftDate(iso, -((new Date(Date.parse(iso + 'T00:00:00Z')).getUTCDay() + 1) % 7)); // السبت أول الأسبوع
+const mealOut = (r) => ({ id: r.id, day: r.day, slot: r.slot, dish_id: r.dish_id, title: r.title, ingredients: r.ingredients || [] });
+
+async function mealsWeek(user, start) {
+  const days = Array.from({ length: 7 }, (_, i) => shiftDate(start, i));
+  const rows = await all(`SELECT to_char(m.day,'YYYY-MM-DD') AS day, m.slot, m.dish_id, m.title, d.ingredients
+    FROM meal_plan m LEFT JOIN dishes d ON d.id = m.dish_id
+    WHERE m.household_id=$1 AND m.day BETWEEN $2::date AND $3::date`, user.household_id, days[0], days[6]);
+  const byDay = {};
+  for (const d of days) byDay[d] = { breakfast: null, lunch: null, dinner: null };
+  for (const r of rows) byDay[r.day][r.slot] = mealOut(r);
+  return days.map((d) => ({ day: d, meals: byDay[d] }));
+}
+
+route('GET', '/api/meals', {}, async ({ user, query }) => {
+  const start = weekStart(mealDay(query.week));
+  const dishes = await all(`SELECT id, name, ingredients, notes, favourite FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, name`, user.household_id);
+  const today = cairo();
+  return { today, start, days: await mealsWeek(user, start), dishes: dishes.map((d) => ({ ...d, ingredients: d.ingredients || [] })), slots: MEAL_SLOTS };
+});
+
+route('POST', '/api/meals', {}, async ({ user, body }) => {
+  const day = mealDay(body.day);
+  const slot = MEAL_SLOTS[String(body.slot)] ? String(body.slot) : null;
+  if (!slot) throw bad('الوقت لازم يكون فطار أو غدا أو عشا');
+  const dishId = body.dish_id ? Number(body.dish_id) : null;
+  let title = String(body.title || '').trim().slice(0, 80);
+  if (dishId) {
+    const d = await one('SELECT name FROM dishes WHERE id=$1 AND household_id=$2', dishId, user.household_id);
+    if (!d) throw new HttpError(404, 'الطبق مش موجود');
+    title = d.name;
+  }
+  if (!dishId && !title) throw bad('اختار طبق أو اكتب اسم الأكل');
+  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,title) VALUES ($1,$2::date,$3,$4,$5)
+    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=excluded.dish_id, title=excluded.title`, user.household_id, day, slot, dishId, title);
+  return { ok: true };
+});
+route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
+  await q('DELETE FROM meal_plan WHERE household_id=$1 AND day=$2::date AND slot=$3', user.household_id, mealDay(params.day), String(params.slot));
+  return { ok: true };
+});
+
+// «اقترح لي»: طبق من المكتبة مش متخطّط في آخر ٧ أيام، ولو كله متخطّط بيرجع أقدم واحد اتخطّط
+route('GET', '/api/meals/suggest', {}, async ({ user, query }) => {
+  const day = mealDay(query.day);
+  const dishes = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, id', user.household_id);
+  if (!dishes.length) return { dish: null, why: 'مكتبة الأطباق فاضية. ضيف أطباق البيت الأول.' };
+  const recent = await all(`SELECT dish_id FROM meal_plan WHERE household_id=$1 AND day BETWEEN $2::date AND $3::date AND dish_id IS NOT NULL`,
+    user.household_id, shiftDate(day, -7), day);
+  const used = new Set(recent.map((r) => Number(r.dish_id)));
+  const free = dishes.filter((d) => !used.has(Number(d.id)));
+  const pick = (free.length ? free : dishes)[Math.floor(Math.random() * (free.length || dishes.length))];
+  return { dish: { id: pick.id, name: pick.name, ingredients: pick.ingredients || [] }, why: free.length ? null : 'كل الأطباق اتخططت الأسبوع ده، ده أقدمهم.' };
+});
+
+route('POST', '/api/dishes', {}, async ({ user, body }) => {
+  const name = String(body.name || '').trim().slice(0, 80);
+  if (!name) throw bad('اسم الطبق لازم يكون مكتوب');
+  const ing = (Array.isArray(body.ingredients) ? body.ingredients : String(body.ingredients || '').split(/[،,]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+  const r = await one('INSERT INTO dishes (household_id,name,ingredients,notes,favourite) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+    user.household_id, name, ing, String(body.notes || '').slice(0, 300), body.favourite === true || body.favourite === '1');
+  return { id: r.id };
+});
+const dishOf = async (user, id) => {
+  const d = await one('SELECT * FROM dishes WHERE id=$1 AND household_id=$2', Number(id), user.household_id);
+  if (!d) throw new HttpError(404, 'الطبق مش موجود');
+  return d;
+};
+route('PATCH', '/api/dishes/:id', {}, async ({ user, params, body }) => {
+  const d = await dishOf(user, params.id);
+  const name = body.name === undefined ? d.name : String(body.name).trim().slice(0, 80);
+  if (!name) throw bad('اسم الطبق لازم يكون مكتوب');
+  const ing = body.ingredients === undefined ? d.ingredients
+    : (Array.isArray(body.ingredients) ? body.ingredients : String(body.ingredients).split(/[،,]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+  await q('UPDATE dishes SET name=$2, ingredients=$3, notes=$4, favourite=$5 WHERE id=$1', d.id, name, ing,
+    body.notes === undefined ? d.notes : String(body.notes).slice(0, 300),
+    body.favourite === undefined ? d.favourite : (body.favourite === true || body.favourite === '1' || body.favourite === 'true'));
+  return { ok: true };
+});
+route('DELETE', '/api/dishes/:id', {}, async ({ user, params }) => { const d = await dishOf(user, params.id); await q('DELETE FROM dishes WHERE id=$1', d.id); return { ok: true }; });
+
+// «ضيف المكونات للمشتريات»: مكونات أطباق الأسبوع كلها على احتياجات الشهر الحالي،
+// مدمجة بالاسم، ومش بتتكرر لو موجودة، وبتتسجل كحاجة صغيرة من غير تمن.
+route('POST', '/api/meals/shopping', {}, async ({ user, body }) => {
+  const start = weekStart(mealDay(body.week));
+  const month = thisMonth();
+  await ensureMonth(user.household_id, month, user.id);
+  const rows = await all(`SELECT d.ingredients FROM meal_plan m JOIN dishes d ON d.id = m.dish_id
+    WHERE m.household_id=$1 AND m.day BETWEEN $2::date AND $3::date`, user.household_id, start, shiftDate(start, 6));
+  const wanted = [];
+  for (const r of rows) for (const ing of (r.ingredients || [])) {
+    const name = String(ing).trim();
+    if (name && !wanted.some((w) => w.toLowerCase() === name.toLowerCase())) wanted.push(name);
+  }
+  const existing = await all('SELECT title FROM needs WHERE household_id=$1 AND month=$2', user.household_id, month);
+  const have = new Set(existing.map((n) => String(n.title).trim().toLowerCase()));
+  let added = 0, skipped = 0;
+  for (const name of wanted) {
+    if (have.has(name.toLowerCase())) { skipped += 1; continue; }
+    await q(`INSERT INTO needs (household_id,month,title,est,added_by,small) VALUES ($1,$2,$3,0,$4,true)`, user.household_id, month, name, user.id);
+    have.add(name.toLowerCase());
+    added += 1;
+  }
+  return { added, skipped, month, total: wanted.length };
+});
+
+// تنبيه يومي اختياري: «النهارده هنطبخ …» في الساعة اللي هو يحددها
+async function mealToday(user) {
+  const rows = await all(`SELECT m.slot, m.title FROM meal_plan m WHERE m.household_id=$1 AND m.day=$2::date`, user.household_id, cairo());
+  const out = {};
+  for (const r of rows) out[r.slot] = r.title;
+  return out;
+}
 
 // ---------- العربية: العداد، والحاجات اللي بتتغير، والبنزين ----------
 // «الجاي» بيتحسب من آخر مرة اتعملت: بالكيلو (آخر كيلو + المدة) أو بالمدة (آخر تاريخ + الشهور).
@@ -2140,6 +2268,17 @@ async function dueFor(user, ctx = {}) {
       } else if (it.left_km != null && it.left_km <= 500) {
         items.push({ key: `car:${it.id}:k${it.due_km}`, day, ...carPayload(v.name, it.title, null, null, it.left_km) });
       }
+    }
+  }
+
+  // نطبخ إيه: تنبيه يومي اختياري في الساعة اللي هو حددها، وبيقوله أكل النهارده
+  const mealAt = String(await pref(user.id, 'meal_remind', '') || '');
+  if (mealAt) {
+    const target = hhmmMin(mealAt);
+    if (nowMin >= target && nowMin < target + 180) {
+      const mt = await mealToday(user);
+      const line = [mt.lunch ? `الغدا: ${mt.lunch}` : '', mt.dinner ? `العشا: ${mt.dinner}` : ''].filter(Boolean).join(' · ');
+      if (line) items.push({ key: 'meal:' + day, day, ...mealPayload(line) });
     }
   }
 

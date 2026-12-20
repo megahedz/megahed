@@ -940,3 +940,23 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .cfuel{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .keycard{border-color:var(--accent-line)}
 .keybox{margin-top:8px;padding:10px;border-radius:12px;background:var(--field);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;user-select:all;-webkit-user-select:all}
+
+/* ---------- نطبخ إيه ---------- */
+.mweek{display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px}
+.mday{padding:10px 0;border-top:1px solid var(--line)}
+.mday:first-child{border-top:0}
+.mday.today .mdh{color:var(--accent)}
+.mday .mdh{font-weight:700;font-size:14px;margin-bottom:6px}
+.mslots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mslot{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:start;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:8px;cursor:pointer;color:inherit;font:inherit;min-height:56px}
+.mslot.filled{border-color:var(--accent-line);background:var(--accent-soft)}
+.mslot .msl{font-size:11px;color:var(--ink2)}
+.mslot .msv{font-size:12.5px;font-weight:600;line-height:1.35}
+.dishrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.dishrow:first-of-type{border-top:0}
+.dishrow .dn{font-weight:600;font-size:14px}
+.dishrow .dm{flex:1;font-size:12px;color:var(--ink2);min-width:120px}
+.dpick{display:flex;flex-wrap:wrap;gap:6px;max-height:34vh;overflow:auto}
+.mealcard .mchead{display:flex;align-items:center;justify-content:space-between}
+.mealcard .mchead b{font-size:15px}
+.mealcard .mcline{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin-top:6px}

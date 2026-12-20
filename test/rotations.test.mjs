@@ -51,6 +51,9 @@ try {
 
   // 3. الخاصة: هو بيشوفها وهي لأ
   const priv = (await him('POST', '/api/rotations', { name: 'جمعية سرية', share: '1000', participants: 4, start_date: TODAY, slots: '1', private: true })).body.id;
+  // واحدة بتبدأ بكرة كمان: عشان التذكير الجاي يبقى في الـ٢٤ ساعة دايمًا، مهما كان الوقت دلوقتي
+  const TOMORROW = new Date(Date.parse(TODAY + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+  await him('POST', '/api/rotations', { name: 'جمعية بكرة', share: '250', participants: 5, start_date: TOMORROW, slots: '1', private: true });
   assert.ok((await him('GET', '/api/rotations')).body.rotations.some((x) => x.id === priv), 'صاحبها بيشوفها');
   assert.ok(!(await her('GET', '/api/rotations')).body.rotations.some((x) => x.id === priv), 'والمدام مابتشوفهاش');
   assert.equal((await her('POST', `/api/rotations/${priv}/pay`, { cycle: 1, kind: 'pay' })).status, 404, 'ولا بتعلّم أدوارها');

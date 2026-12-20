@@ -120,6 +120,11 @@ export async function todayView() {
       ${b.amount == null ? '' : `<span class="bv">${egp(b.amount)}</span>`}</a>`).join('')}
   </section>` : ''}
 
+  ${(t.meals && (t.meals.lunch || t.meals.dinner)) ? `<a class="card mealcard" href="#/meals">
+    <div class="mchead"><b>النهارده هنطبخ</b><i class="chev">‹</i></div>
+    <div class="mcline">${t.meals.lunch ? `<span>غدا · ${esc(t.meals.lunch)}</span>` : ''}${t.meals.dinner ? `<span>عشا · ${esc(t.meals.dinner)}</span>` : ''}</div>
+  </a>` : ''}
+
   <section class="card mcard">
     <h2>الباقي من مصروف البيت</h2>
     ${h.budget == null
