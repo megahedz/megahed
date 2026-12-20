@@ -491,9 +491,19 @@ route('GET', '/api/messages', {}, async ({ user, query }) => {
   const rows = after
     ? await all('SELECT m.*, n.title need_title FROM messages m LEFT JOIN needs n ON n.id=m.need_id WHERE m.household_id=$1 AND m.id>$2 ORDER BY m.id', hid, after)
     : await all('SELECT * FROM (SELECT m.*, n.title need_title FROM messages m LEFT JOIN needs n ON n.id=m.need_id WHERE m.household_id=$1 ORDER BY m.id DESC LIMIT 100) s ORDER BY id', hid);
-  // reading the chat is the signal: whatever is in front of him now does not need a notification
-  if (rows.length) await setPref(user.id, 'chat_seen', rows[rows.length - 1].id);
+  // قراءة الشات مش بتتسجّل هنا: الشات بيسأل كل ٥ ثواني حتى وهو في الخلفية، ولو ده اللي بيسكّت
+  // الإشعار يبقى أي رسالة بتوصل وبرنامج البيت في الخلفية مش هتنبّه أبدًا. الشات نفسه بيقول
+  // «قريت» لما يكون مفتوح وبيبان (POST /api/messages/read).
   return { messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, body: m.body, ts: m.ts, need_id: m.need_id, need_title: m.need_title })), people: await userMap(hid) };
+});
+// «قريت لحد هنا»: بينادى من شاشة الشات لما تكون مفتوحة وبيبان — مش من أي سؤال في الخلفية
+route('POST', '/api/messages/read', {}, async ({ user, body }) => {
+  const id = Number(body.id) || 0;
+  if (id > 0) {
+    const cur = Number(await pref(user.id, 'chat_seen', 0)) || 0;
+    if (id > cur) await setPref(user.id, 'chat_seen', id);
+  }
+  return { ok: true, seen: Number(await pref(user.id, 'chat_seen', 0)) || 0 };
 });
 route('POST', '/api/messages', {}, async ({ user, body }) => {
   let needId = null; if (body.need_id) { const n = await one('SELECT id FROM needs WHERE id=$1 AND household_id=$2', Number(body.need_id), user.household_id); needId = n ? n.id : null; }
@@ -3404,9 +3414,13 @@ async function dueFor(user, ctx = {}) {
   // a message from the other side, one per message: the shell remembers what it already showed, and
   // opening the chat moves chat_seen past it, so nothing repeats and nothing arrives for an open chat
   const seen = Number(await pref(user.id, 'chat_seen', 0)) || 0;
-  const unread = await one(`SELECT m.id, m.body, u.name AS who FROM messages m JOIN users u ON u.id = m.user_id
-    WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3 ORDER BY m.id DESC LIMIT 1`, user.household_id, user.id, seen);
-  if (unread) items.push({ key: 'msg:' + unread.id, day, ...messagePayload(unread.who, unread.body) });
+  // كل رسالة ليها إشعارها: مش واحدة بس لأحدث رسالة. اللي هو كتبه عمره ما بينبّه (user_id <> $2)،
+  // واللينك فيه رقم الرسالة عشان إشعارين مختلفين مايدوبوش في بعض.
+  const unread = await all(`SELECT m.id, m.body, u.name AS who FROM messages m JOIN users u ON u.id = m.user_id
+    WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3 ORDER BY m.id LIMIT 5`, user.household_id, user.id, seen);
+  for (const m of unread) {
+    items.push({ key: 'msg:' + m.id, day, ...messagePayload(m.who, m.body), url: '/#/chat?m=' + m.id });
+  }
 
   // الفواتير: الساعة ٩ بتوقيت القاهرة، قبل المعاد ويومه وصباح اللي بعده لو لسه مادفعتهاش
   const billDay = cairo();

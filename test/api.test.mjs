@@ -105,8 +105,11 @@ try {
   // نقطة الشات في الهيدر: عدد رسايل الطرف التاني اللي لسه ما اتقريتش، وبتتصفّر أول ما يفتح الشات
   const unreadNow = (await him('GET', '/api/today')).body.unread;
   assert.ok(unreadNow >= 1, 'a message from her shows as unread for him: ' + unreadNow);
-  await him('GET', '/api/messages');
-  assert.equal((await him('GET', '/api/today')).body.unread, 0, 'opening the chat clears the dot');
+  const readUpTo = (await him('GET', '/api/messages')).body.messages.slice(-1)[0].id;
+  // النقطة بتتصفّر بـ«قريت» من شاشة الشات نفسها، مش بمجرد سؤال في الخلفية (ده اللي كان بيسكّت الإشعارات)
+  assert.ok((await him('GET', '/api/today')).body.unread >= 1, 'polling alone does not clear the dot');
+  await him('POST', '/api/messages/read', { id: readUpTo });
+  assert.equal((await him('GET', '/api/today')).body.unread, 0, 'reading the chat clears the dot');
   ok('chat shared, can point at a need, supports polling after an id, and carries an unread count');
 
   // --- phase 2: appointments, routines, coffee, and her private screen ---
@@ -366,13 +369,27 @@ try {
   const first = await dueMsgs(him);
   assert.equal(first.length, 1, 'her message raises one notification');
   assert.equal(first[0].key, 'msg:' + herMsg, 'and it is keyed by the message, so it cannot repeat');
-  assert.equal(first[0].url, '/#/chat', 'and it opens the chat');
+  assert.equal(first[0].url, '/#/chat?m=' + herMsg, 'and it opens the chat, برقم الرسالة عشان إشعارين مايدوبوش في بعض');
+  // هي قريت الشات قبل كده، فمفيش حاجة قديمة مستنية لها — والرسالة اللي كتبتها هي نفسها مش بتنبهها
+  const herSeen = (await her('GET', '/api/messages')).body.messages.slice(-1)[0].id;
+  await her('POST', '/api/messages/read', { id: herSeen });
   assert.deepEqual(await dueMsgs(her), [], 'her own message never notifies her');
-  await him('GET', '/api/messages');                       // he opens the chat
-  assert.deepEqual(await dueMsgs(him), [], 'opening the chat stops it for that message');
-  const nextMsg = (await her('POST', '/api/messages', { body: 'وخلّصت الفاتورة' })).body.id;
-  assert.deepEqual((await dueMsgs(him)).map((i) => i.key), ['msg:' + nextMsg], 'the next message is its own notification');
-  ok('chat: a message from the other side notifies once, and never for his own words');
+  // الشات بيسأل كل ٥ ثواني وهو في الخلفية كمان: السؤال لوحده مابقاش يسكّت الإشعار
+  await him('GET', '/api/messages');
+  assert.equal((await dueMsgs(him)).length, 1, 'polling the chat in the background does not silence the notification');
+  // «قريت» هو اللي بيسكّت، ولما الشات مفتوح وبيبان
+  await him('POST', '/api/messages/read', { id: herMsg });
+  assert.deepEqual(await dueMsgs(him), [], 'reading the chat stops it for that message');
+  const m2 = (await her('POST', '/api/messages', { body: 'وخلّصت الفاتورة' })).body.id;
+  const m3 = (await her('POST', '/api/messages', { body: 'وهات عيش' })).body.id;
+  assert.deepEqual((await dueMsgs(him)).map((i) => i.key), ['msg:' + m2, 'msg:' + m3], 'كل رسالة ليها إشعارها، مش واحدة بس');
+  assert.equal(new Set((await dueMsgs(him)).map((i) => i.url)).size, 2, 'ولكل واحدة لينك مختلف');
+  const own = (await him('POST', '/api/messages', { body: 'تمام' })).body.id;
+  assert.ok(!(await dueMsgs(him)).some((i) => i.key === 'msg:' + own), 'وكلامه هو عمره ما بينبّهه');
+  assert.deepEqual((await dueMsgs(him)).map((i) => i.key), ['msg:' + m2, 'msg:' + m3], 'والقديم مابيتكررش');
+  await him('POST', '/api/messages/read', { id: m3 });
+  assert.deepEqual(await dueMsgs(him), [], 'وقريت خلاص');
+  ok('chat: كل رسالة إشعارها، ولا يتكرر، ومش لكلامه، ومش وهو فاتح الشات');
 
   // --- شهري واحد للبيت: نفس الصفوف للحسابين، وأي تعديل من واحد بيبان للتاني ---
   const herMonth = (await her('GET', '/api/me')).body.month;
