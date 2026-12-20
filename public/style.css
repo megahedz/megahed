@@ -1010,8 +1010,26 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .acct.done{opacity:.72}
 .acct .amis{font-size:11.5px;color:var(--warn,#b4741a);line-height:1.5;margin-top:5px}
 .acct .asettle{margin-top:7px;width:100%;padding:5px 0;font-size:12.5px}
-.owedline{margin:2px 0 6px}
+.owedline{margin:0 0 9px;font-size:13px;color:var(--ink2)}
 .acct .alines{margin-top:5px}
 .acct .aline{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px;line-height:1.7}
 .acct .aline span{color:var(--muted)}
 .acct .aline b{font-size:13.5px;font-weight:700;white-space:nowrap}
+
+/* كارت القهوة: أربع مشروبات وأربع كوبايات لكل واحد */
+.coffeecard2{padding:13px 14px 11px}
+.coffeecard2 .chead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.coffeecard2 .chead b{font-size:15px;font-weight:800;color:var(--ink)}
+.coffeecard2 .chead span{font-size:12px;color:var(--ink2)}
+.coffeecard2 .crow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0}
+.coffeecard2 .cname{display:flex;flex-direction:column;line-height:1.35}
+.coffeecard2 .cname b{font-size:13.5px;font-weight:700;color:var(--ink)}
+.coffeecard2 .cname span{font-size:10.5px;color:var(--ink2)}
+.coffeecard2 .cups{display:flex;gap:6px}
+.coffeecard2 .cup{width:34px;height:34px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer;border-radius:9px;transition:transform .08s}
+.coffeecard2 .cup svg{width:26px;height:26px;fill:none;stroke:var(--ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.34;transition:opacity .12s,stroke .12s}
+.coffeecard2 .cup.on svg{stroke:var(--accent);opacity:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.14))}
+.coffeecard2 .cup:active{transform:scale(.9)}
+.coffeecard2 .cfoot{display:flex;justify-content:space-between;gap:8px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line);font-size:12px;color:var(--ink2)}
+.coffeecard2 .cfoot b{color:var(--ink);font-weight:800}
+.coffeecard2 .cwarn{margin-top:7px;font-size:12px;color:var(--bad,#c0392b);font-weight:700}

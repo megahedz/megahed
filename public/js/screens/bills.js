@@ -144,7 +144,13 @@ function billDetail(b) {
 // ── الفواتير أونلاين ────────────────────────────────────────────────────────────
 // كل حساب بيتعرض بحالته الحقيقية: المبلغ اللي البوابة قالته، أو سبب إنها مارجعتش حاجة.
 // مفيش «صفر» مكان مجهول، ومفيش تاريخ استحقاق مخترع.
-const piastres = (v) => (v == null ? null : egp(v / 100)); // البوابة بالجنيه، والمخزّن بالقروش
+// البوابة بالجنيه والمخزّن بالقروش. الفلوس بتتعرض زي ما هو بيكتبها: ٢٩٠.٨٠ و٣.٠٠٩
+const billsMoney = (p) => {
+  if (p == null) return null;
+  const v = Number(p) / 100;
+  const f = Number.isInteger(v) ? nf : new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return f.format(v) + ' ج';
+};
 const monthTxt = (m) => {
   if (!m) return '';
   const [y, mo] = String(m).split('-');
@@ -155,13 +161,14 @@ function acctBody(a) {
   const d = a.data || {};
   if (a.state === 'ok') {
     if (a.provider === 'water') {
-      return `<div class="alines"><div class="aline"><span>قيمة الإيصال</span><b>${piastres(d.receipt) ?? '—'}</b></div>
-        <div class="aline"><span>الرصيد السابق</span><b>${piastres(d.previous) ?? '—'}</b></div>
-        <div class="aline"><span>المستحق</span><b>${piastres(d.due) ?? '—'}</b></div></div>`;
+      return `<div class="alines"><div class="aline"><span>قيمة الإيصال</span><b>${billsMoney(d.receipt) ?? '—'}</b></div>
+        <div class="aline"><span>الرصيد السابق</span><b>${billsMoney(d.previous) ?? '—'}</b></div>
+        <div class="aline"><span>المستحق</span><b>${billsMoney(d.due) ?? '—'}</b></div></div>`;
     }
     const amount = d.due ?? d.total;
+    if (d.noAmount) return `<div class="m">البوابة عرفت الرقم${d.name ? ` (${esc(d.name)})` : ''}، بس مفيش مبلغ معروض${d.month ? ` لشهر ${esc(monthTxt(d.month))}` : ''}. ده مش «مفيش فاتورة» ولا صفر — البوابة مابتقولش المبلغ.</div>`;
     const bits = [monthTxt(d.month), d.consumption ? `استهلاك ${nf.format(d.consumption)}` : ''].filter(Boolean).join(' · ');
-    return `<div class="amt">${amount == null ? (d.noAmount ? 'البوابة عرفت الرقم بس مفيش مبلغ معروض' : 'مفيش مبلغ معروض') : piastres(amount)}</div>
+    return `<div class="amt">${amount == null ? (d.noAmount ? 'البوابة عرفت الرقم بس مفيش مبلغ معروض' : 'مفيش مبلغ معروض') : billsMoney(amount)}</div>
       ${bits ? `<div class="m">${esc(bits)}</div>` : ''}`;
   }
   if (a.state === 'need_ref') return '<div class="m">محتاج رقم الحساب مرة واحدة، وبيتحفظ ومابيظهرش تاني</div>';
@@ -179,17 +186,18 @@ function accountsCard(accounts) {
   const fresh = accounts.filter((a) => a.fetched_at).sort((x, y) => String(y.fetched_at).localeCompare(String(x.fetched_at)))[0];
   return `<section class="card"><h2>الفواتير أونلاين
       <button class="link fs13" id="refreshall">حدّث الكل</button></h2>
+    ${(() => { const owed = accounts.filter((a) => a.due != null && !a.settled).reduce((t, a) => t + Number(a.due), 0);
+      return owed > 0 ? `<div class="owedline">المطلوب سداده: <b>${billsMoney(owed)}</b></div>` : ''; })()}
+
     <div class="accts">${accounts.map((a) => {
       const [cls, txt] = chipOf(a);
-      const owed = a.amount != null && !a.settled;
+      const owed = a.due != null && Number(a.due) > 0 && !a.settled;
       return `<div class="acct${a.settled ? ' done' : ''}" data-acct="${a.id}">
       <div class="ahead"><div class="t">${esc(a.label)}</div><div class="chip ${cls}">${txt}</div></div>
       ${acctBody(a)}
       ${a.mismatch ? '<div class="amis">قلت سددت، بس البوابة لسه بتقول فيه مبلغ — بص عليه</div>' : ''}
       ${owed ? `<button class="btn alt sm asettle" data-settle="${a.id}">سددت</button>` : ''}
     </div>`; }).join('')}</div>
-    ${(() => { const owed = accounts.filter((a) => a.amount != null && !a.settled).reduce((t, a) => t + Number(a.amount), 0);
-      return owed > 0 ? `<div class="sub owedline">المطلوب سداده: <b>${egp(owed / 100)}</b></div>` : ''; })()}
     <div class="sub note2">${fresh ? `آخر استعلام من بوابة حقيقية: ${esc(new Date(fresh.fetched_at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'لسه مفيش استعلام'}</div>
   </section>`;
 }
@@ -197,13 +205,13 @@ function accountsCard(accounts) {
 function accountSheet(a) {
   const d = a.data || {};
   const rows = a.provider === 'water'
-    ? [['قيمة الإيصال', piastres(d.receipt)], ['الرصيد السابق', piastres(d.previous)], ['المستحق', piastres(d.due)]]
-    : [['المبلغ المطلوب', piastres(d.due ?? d.total)], ['الشهر', monthTxt(d.month)], ['الاستهلاك', d.consumption ? nf.format(d.consumption) : ''], ['رقم الفاتورة', d.invoice || ''], ['رقم العداد', d.meter || '']];
+    ? [['قيمة الإيصال', billsMoney(d.receipt)], ['الرصيد السابق', billsMoney(d.previous)], ['المستحق', billsMoney(d.due)]]
+    : [['المبلغ المطلوب', billsMoney(d.due ?? d.total)], ['الشهر', monthTxt(d.month)], ['الاستهلاك', d.consumption ? nf.format(d.consumption) : ''], ['رقم الفاتورة', d.invoice || ''], ['رقم العداد', d.meter || '']];
   const s = sheet(`<div class="f"><h2>${esc(a.label)}</h2>
     <div class="sub">${esc(a.state === 'ok' ? (d.name || '') : (a.note || a.error || ''))}</div>
     ${rows.filter(([, v]) => v).map(([k, v]) => `<div class="row flat"><div><div class="t">${esc(k)}</div></div><div class="m">${esc(v)}</div></div>`).join('')}
     <div class="sub note2">${a.fetched_at ? `آخر استعلام: ${esc(new Date(a.fetched_at).toLocaleString('ar-EG'))}` : 'لسه ماستعلمتش'}</div>
-    ${a.amount != null && !a.settled ? '<button class="btn" id="asettle">سددت</button>' : ''}
+    ${a.due != null && Number(a.due) > 0 && !a.settled ? '<button class="btn" id="asettle">سددت</button>' : ''}
     ${a.settled || a.mismatch ? '<button class="btn alt" id="aundo">رجّع «مسددة»</button>' : ''}
     <button class="btn${a.amount != null && !a.settled ? ' alt' : ''}" id="arefresh">${a.has_ref ? 'استعلم دلوقتي' : 'حط رقم الحساب'}</button>
     ${a.has_ref ? '<button class="btn alt" id="achange">غيّر الرقم</button>' : ''}

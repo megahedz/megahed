@@ -535,13 +535,14 @@ async function habitData(user, day) {
     }
     routines.push(routineOut(r, day, dk));
   }
-  const coffee = await one('SELECT cups FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
+  const coffee = await one('SELECT cups, drinks FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
   const limit = Number(await pref(user.id, 'coffee_limit', '4'));
+  const coffeeData = coffeeOut(coffee);
   return {
     day, day_key: dk, day_name: DAY_AR[dk] || dk,
     schedules: schedules.filter((x) => scheduleOn(x, day, weekdayKey(day))).map(scheduleOut),
     all_schedules: schedules.map(scheduleOut),
-    routines, coffee: { cups: coffee ? coffee.cups : 0, limit },
+    routines, coffee: { ...coffeeData, old_limit: limit },
     adhkar: adhkarPart(), adhkar_total: ADHKAR[adhkarPart()].length, share_private: (await pref(user.id, 'share_private')) === '1',
     people: await userMap(hid), days: DAY_AR,
   };
@@ -621,6 +622,22 @@ route('POST', '/api/schedules/:id/tick', {}, async ({ user, params, body }) => {
   return { ok: true, done };
 });
 
+// كافايين تقديري لكل كوب — في مكان واحد، وبيتبعت للواجهة من هنا عشان الرقم مايتكررش.
+const COFFEE_DRINKS = [
+  { key: 'espresso', name: 'اسبريسو', mg: 63 },
+  { key: 'macchiato', name: 'ماكياتو', mg: 75 },
+  { key: 'nescafe', name: 'نسكافيه بالحليب', mg: 50 },
+  { key: 'tea', name: 'شاي', mg: 40 },
+];
+const CAFFEINE_LIMIT = 400;
+const coffeeOut = (row) => {
+  const drinks = {};
+  for (const d of COFFEE_DRINKS) drinks[d.key] = Math.max(0, Math.min(12, Number((row && row.drinks && row.drinks[d.key]) || 0)));
+  const cups = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key], 0);
+  const mg = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key] * d.mg, 0);
+  return { drinks, cups, mg, limit: CAFFEINE_LIMIT, left: Math.max(0, CAFFEINE_LIMIT - mg), over: mg > CAFFEINE_LIMIT, menu: COFFEE_DRINKS };
+};
+
 route('POST', '/api/coffee', {}, async ({ user, body }) => {
   const day = okDate(body.day) ? body.day : cairo();
   const delta = body.delta === undefined ? null : Math.trunc(Number(body.delta));
@@ -630,6 +647,22 @@ route('POST', '/api/coffee', {}, async ({ user, body }) => {
   await q('INSERT INTO coffee (user_id,day,cups) VALUES ($1,$2,$3) ON CONFLICT (user_id,day) DO UPDATE SET cups=excluded.cups', user.id, day, cups);
   const limit = Number(await pref(user.id, 'coffee_limit', '4'));
   return { day, cups, limit, over: cups >= limit };
+});
+
+// كوباية من نوع معين: بتولّع، وبتدوس تاني بتطفي. cups بيتحسب مجموع الأنواع.
+route('POST', '/api/coffee/drink', {}, async ({ user, body }) => {
+  const day = okDate(body.day) ? body.day : cairo();
+  const key = String(body.drink || '');
+  if (!COFFEE_DRINKS.some((d) => d.key === key)) throw bad('المشروب مش معروف');
+  const row = await one('SELECT cups, drinks FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
+  const cur = coffeeOut(row);
+  const next = Math.max(0, Math.min(12, cur.drinks[key] + (body.set != null ? Number(body.set) - cur.drinks[key] : (body.delta === -1 ? -1 : 1))));
+  const drinks = { ...cur.drinks, [key]: next };
+  const cups = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key], 0);
+  await q(`INSERT INTO coffee (user_id,day,cups,drinks) VALUES ($1,$2,$3,$4::jsonb)
+           ON CONFLICT (user_id,day) DO UPDATE SET cups=excluded.cups, drinks=excluded.drinks`,
+    user.id, day, cups, JSON.stringify(drinks));
+  return { day, ...coffeeOut({ drinks }) };
 });
 route('PUT', '/api/prefs', {}, async ({ user, body }) => {
   const key = String(body.key || '');
@@ -2028,8 +2061,7 @@ async function billAccountsFor(user) {
 // (لأن المستحق فيها بيساوي صفر لما يبقى فيه رصيد داين، وده مش معناه إن مفيش فاتورة).
 const amountOf = (provider, d) => {
   if (!d) return null;
-  if (provider === 'water') return d.receipt ?? null;
-  return d.due ?? d.total ?? null;
+  return d.due ?? d.total ?? null; // المستحق اللي البوابة بتقوله — مش قيمة الإيصال ولا الرصيد
 };
 
 const accountOut = (a) => {
@@ -2038,7 +2070,7 @@ const accountOut = (a) => {
   const settled = !!a.settled_at;
   return {
     id: a.id, provider: a.provider, label: a.label, note: a.note || '',
-    has_ref: !!a.ref, amount, data,
+    has_ref: !!a.ref, amount, due: amount, receipt: data ? (data.receipt ?? null) : null, data,
     state: !a.ref ? (a.note ? 'blocked' : 'need_ref') : (a.error ? 'error' : data ? 'ok' : 'ready'),
     settled_at: a.settled_at || null, mismatch: !!a.mismatch,
     settled: settled && !a.mismatch && amount != null && Number(a.settled_amount) === Number(amount),
