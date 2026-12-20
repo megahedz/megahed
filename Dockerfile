@@ -5,6 +5,8 @@ RUN npm ci --omit=dev
 COPY server.js ./
 COPY lib ./lib
 COPY public ./public
+# قاموس المكونات: data/ مستثنى من git إلا الملف ده، والحاوية لازم تشيله
+COPY data ./data
 COPY scripts ./scripts
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000

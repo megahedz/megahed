@@ -2,6 +2,7 @@
 // على المصدر، ولو المصدر وقع بنعرض المتكاش بعمره بدل شاشة فاضية.
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
 
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 
@@ -127,5 +128,14 @@ try {
   const strict = R.match([{ name: 'لحمة مفرومة' }], ['لحمة']);
   assert.equal(strict.have, 0, 'مابنوسّعش المطابقة عشان وصفة تبان جاهزة وهي مش جاهزة');
   ok('المطابقة: عدّ صحيح، والناقص باسمه، ومفيش تمديد كداب');
+  // 10. القاموس لازم يدخل الصورة: الحاوية من غيره كل مكوّن بيطلع إنجليزي بعلامة «مش مترجم»
+  const dict = JSON.parse(fs.readFileSync(new URL('../data/ingredients-ar.json', import.meta.url), 'utf8'));
+  assert.ok(Object.keys(dict).length >= 250, `القاموس فيه ${Object.keys(dict).length} مفتاح`);
+  assert.equal(dict.shallots, 'بصل صغير', 'ومفردات المطبخ اللي كانت إنجليزي جواه');
+  const docker = fs.readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+  assert.match(docker, /COPY data \.\/data/, 'الصورة بتشيل data/');
+  assert.ok(!/^data$/m.test(fs.readFileSync(new URL('../.dockerignore', import.meta.url), 'utf8')), '.dockerignore مش بيستثني data');
+  assert.match(fs.readFileSync(new URL('../.gitignore', import.meta.url), 'utf8'), /!data\/ingredients-ar\.json/, 'والقاموس نفسه متتبَّع في git');
+  ok('القاموس بيدخل الصورة: COPY في Dockerfile، ومفيش استثناء في .dockerignore أو .gitignore');
 } finally { srv.close(); }
 console.log(`\nall ${n} checks passed`);
