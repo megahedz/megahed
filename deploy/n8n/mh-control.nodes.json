@@ -1,6 +1,5 @@
 {
   "name": "mh-control",
-  "notes": "التحكم في السيرفر من البرنامج: webhook واحد بياخد {action,target,minutes,lines} ويرد JSON. محمي بـ Header Auth (x-mh-token). أسماء الحاويات بتتحقق في البرنامج قبل ما توصل هنا.",
   "nodes": [
     {
       "parameters": {
@@ -53,7 +52,7 @@
                 "conditions": [
                   {
                     "leftValue": "={{ $json.body.action }}",
-                    "rightValue": "logs",
+                    "rightValue": "start",
                     "operator": {
                       "type": "string",
                       "operation": "equals"
@@ -63,7 +62,7 @@
                 "combinator": "and"
               },
               "renameOutput": true,
-              "outputKey": "logs"
+              "outputKey": "start"
             },
             {
               "conditions": {
@@ -74,7 +73,7 @@
                 "conditions": [
                   {
                     "leftValue": "={{ $json.body.action }}",
-                    "rightValue": "suspend",
+                    "rightValue": "stop",
                     "operator": {
                       "type": "string",
                       "operation": "equals"
@@ -84,7 +83,7 @@
                 "combinator": "and"
               },
               "renameOutput": true,
-              "outputKey": "suspend"
+              "outputKey": "stop"
             },
             {
               "conditions": {
@@ -106,6 +105,27 @@
               },
               "renameOutput": true,
               "outputKey": "restart"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "logs",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "logs"
             },
             {
               "conditions": {
@@ -158,7 +178,7 @@
                 "conditions": [
                   {
                     "leftValue": "={{ $json.body.action }}",
-                    "rightValue": "start",
+                    "rightValue": "suspend",
                     "operator": {
                       "type": "string",
                       "operation": "equals"
@@ -168,28 +188,7 @@
                 "combinator": "and"
               },
               "renameOutput": true,
-              "outputKey": "start"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.body.action }}",
-                    "rightValue": "stop",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "stop"
+              "outputKey": "suspend"
             }
           ]
         },
@@ -199,35 +198,202 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
       "position": [
-        240,
+        220,
         0
       ]
     },
     {
       "parameters": {
-        "command": "={{ $json.body.action === 'logs' ? 'docker logs --tail ' + ($json.body.lines || 200) + ' ' + $json.body.target : '' }}"
+        "jsCode": "const DOCKER = 'http://docker-proxy:2375';\n\n// القايمة زي ما البوت بيعملها: docker-proxy على 2375، GET /containers/json?all=true\nconst r = await this.helpers.httpRequest({\n  method: 'GET', url: DOCKER + '/containers/json?all=true',\n  json: true, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 15000,\n});\nif (r.statusCode !== 200 || !Array.isArray(r.body)) {\n  return [{ json: { ok: false, why: 'docker-proxy رد بكود ' + r.statusCode } }];\n}\nconst cname = (c) => (c.Names && c.Names[0] ? c.Names[0].replace(/^\\//, '') : c.Id.slice(0, 12));\nreturn [{ json: { ok: true, containers: r.body.map((c) => ({\n  name: cname(c), id: c.Id, state: c.State, status: c.Status, image: c.Image,\n})) } }];\n"
       },
-      "name": "ملاحظة",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "name": "Docker: الحاويات",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        480,
-        620
-      ],
-      "notes": "نفس منطق البوت: list = docker ps، logs = docker logs --tail، start/stop/restart = docker <action> <target>، disk = df -h، downloads = qBittorrent API، suspend = rtcwake عبر جسر الهوست. الكود الحقيقي في نود Execute Command زي ما هو في الموميغا بوت."
+        460,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const DOCKER = 'http://docker-proxy:2375';\n\n// start / stop / restart لحاوية واحدة، بالاسم (مش بالـid) — والاسم أصلاً اتأكد في البرنامج\nconst body = $('Webhook').first().json.body || {};\nconst action = String(body.action || '');\nconst target = String(body.target || '');\nconst r = await this.helpers.httpRequest({\n  method: 'GET', url: DOCKER + '/containers/json?all=true',\n  json: true, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 15000,\n});\nif (r.statusCode !== 200 || !Array.isArray(r.body)) {\n  return [{ json: { ok: false, why: 'docker-proxy رد بكود ' + r.statusCode } }];\n}\nconst cname = (c) => (c.Names && c.Names[0] ? c.Names[0].replace(/^\\//, '') : '');\nconst hit = r.body.find((c) => cname(c) === target) || r.body.find((c) => cname(c).toLowerCase().includes(target.toLowerCase()));\nif (!hit) return [{ json: { ok: false, why: 'مفيش حاوية بالاسم ده: ' + target } }];\nconst q = action === 'start' ? '' : '?t=10';\nconst res = await this.helpers.httpRequest({\n  method: 'POST', url: DOCKER + '/containers/' + hit.Id + '/' + action + q,\n  returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 30000,\n});\nconst ok = res.statusCode === 204 || res.statusCode === 304;\nreturn [{ json: { ok, done: action, target: cname(hit), code: res.statusCode, why: ok ? '' : 'docker رد بكود ' + res.statusCode } }];\n"
+      },
+      "name": "Docker: أمر",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const DOCKER = 'http://docker-proxy:2375';\n\n// آخر N سطر من اللوج. Docker بيرجع ستريم فيه هيدر ٨ بايت لكل جزء، فبنشيلهم هنا.\nconst body = $('Webhook').first().json.body || {};\nconst target = String(body.target || '');\nconst lines = Math.min(2000, Math.max(20, Number(body.lines) || 200));\nconst list = await this.helpers.httpRequest({\n  method: 'GET', url: DOCKER + '/containers/json?all=true',\n  json: true, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 15000,\n});\nif (list.statusCode !== 200 || !Array.isArray(list.body)) return [{ json: { ok: false, why: 'docker-proxy رد بكود ' + list.statusCode } }];\nconst cname = (c) => (c.Names && c.Names[0] ? c.Names[0].replace(/^\\//, '') : '');\nconst hit = list.body.find((c) => cname(c) === target);\nif (!hit) return [{ json: { ok: false, why: 'مفيش حاوية بالاسم ده: ' + target } }];\nconst res = await this.helpers.httpRequest({\n  method: 'GET', url: DOCKER + '/containers/' + hit.Id + '/logs?stdout=1&stderr=1&tail=' + lines,\n  encoding: 'arraybuffer', returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 20000,\n});\nconst buf = Buffer.from(res.body || []);\nconst parts = [];\nlet i = 0;\nwhile (i + 8 <= buf.length) {\n  const size = buf.readUInt32BE(i + 4);\n  parts.push(buf.slice(i + 8, i + 8 + size).toString('utf8'));\n  i += 8 + size;\n}\nconst text = parts.length ? parts.join('') : buf.toString('utf8');\nreturn [{ json: { ok: true, target: cname(hit), lines: text.split('\\n').slice(-lines) } }];\n"
+      },
+      "name": "Docker: لوج",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// نفس اللي البوت بيعمله: statfs على / وعلى اللي مربوط من الهوست\nconst fs = require('fs');\nconst gb = (n) => (n / 1073741824);\nconst one = (p) => {\n  try {\n    const s = fs.statfsSync(p);\n    const total = gb(s.blocks * s.bsize), free = gb(s.bavail * s.bsize);\n    return { path: p, total_gb: Number(total.toFixed(1)), free_gb: Number(free.toFixed(1)), used_pct: total > 0 ? Number((((total - free) / total) * 100).toFixed(1)) : 0 };\n  } catch (e) { return null; }\n};\nconst disks = [one('/')].filter(Boolean);\n['/host/mnt', '/mnt', '/media/megahed'].forEach((base) => {\n  try {\n    if (!fs.existsSync(base)) return;\n    fs.readdirSync(base).forEach((d) => { const x = one(base + '/' + d); if (x) disks.push(x); });\n  } catch (e) {}\n});\nreturn [{ json: { ok: true, disks } }];\n"
+      },
+      "name": "Docker: مساحة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// نفس اللي البوت بيعمله: login على qBittorrent وبياخد SID\nconst envGet = (k, fb) => { try { return (typeof $env !== 'undefined' && $env[k]) ? $env[k] : fb; } catch (e) { return fb; } };\nconst QB = envGet('QB_URL', 'http://192.168.100.8:8080');\nconst QB_USER = envGet('QB_USER', '');\nconst QB_PASS = envGet('QB_PASS', '');\nif (!QB_USER || !QB_PASS) {\n  return [{ json: { ok: false, why: 'QB_USER و QB_PASS مش متظبطين في متغيرات بيئة n8n' } }];\n}\nconst res = await this.helpers.httpRequest({\n  method: 'POST', url: QB + '/api/v2/auth/login',\n  headers: { Referer: QB, Origin: QB, 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'username=' + encodeURIComponent(QB_USER) + '&password=' + encodeURIComponent(QB_PASS),\n  returnFullResponse: true, ignoreHttpStatusErrors: true, json: false, timeout: 10000,\n});\nconst setCookie = [].concat(res.headers['set-cookie'] || []);\nconst sid = setCookie.map((c) => c.split(';')[0]).find((c) => /^(SID|QBT_SID[^=]*)=/.test(c));\nif (res.statusCode !== 200 || !sid) {\n  return [{ json: { ok: false, why: 'تسجيل الدخول على qBittorrent فشل (كود ' + res.statusCode + ')' } }];\n}\nreturn [{ json: { ok: true, cookie: sid, qbUrl: QB } }];\n"
+      },
+      "name": "qB: دخول",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst a = $input.first().json;\nif (a.ok === false) return [{ json: a }];\nconst res = await this.helpers.httpRequest({\n  method: 'GET', url: a.qbUrl + '/api/v2/torrents/info',\n  headers: { Cookie: a.cookie, Referer: a.qbUrl },\n  json: true, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 15000,\n});\nif (res.statusCode !== 200 || !Array.isArray(res.body)) return [{ json: { ok: false, why: 'qBittorrent رد بكود ' + res.statusCode } }];\nconst items = res.body.map((t) => ({\n  name: t.name, progress: Math.round((t.progress || 0) * 100), state: t.state,\n  size_gb: Number(((t.size || 0) / 1073741824).toFixed(2)),\n  speed_mb: Number((((t.dlspeed || 0)) / 1048576).toFixed(2)),\n  eta_min: t.eta && t.eta < 8640000 ? Math.round(t.eta / 60) : null,\n}));\nreturn [{ json: { ok: true, items } }];\n"
+      },
+      "name": "qB: التورنت",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// نفس مسار البوت بالحرف: كتابة المدة في الملف اللي جسر الهوست بيراقبه، وهو اللي بينيّم الجهاز.\n// الحدود من البوت: ٥ دقايق لـ٤ ساعات.\nconst fs = require('fs');\nconst body = $('Webhook').first().json.body || {};\nlet mins = parseInt(body.minutes, 10);\nif (!Number.isFinite(mins)) mins = 60;\nmins = Math.min(240, Math.max(5, mins));\nfs.writeFileSync('/home/node/.n8n/rest-request', String(mins) + '\\n');\nreturn [{ json: { ok: true, minutes: mins, note: 'الجسر على الهوست هيقرا الملف وينيّم الجهاز' } }];\n"
+      },
+      "name": "نوّم السيرفر",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const DOCKER = 'http://docker-proxy:2375';\n\n// «ريستارت البرنامج»: الحاوية بتاعة megaheds-home نفسها. مفيش أمر ريستارت للجهاز كله في بوت n8n،\n// فمش هخترع واحد: إعادة تشغيل الجهاز = «نيّم السيرفر» وبعدين زرار الباور (زي ما هو بيعمل).\nconst r = await this.helpers.httpRequest({\n  method: 'GET', url: DOCKER + '/containers/json?all=true',\n  json: true, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 15000,\n});\nif (r.statusCode !== 200 || !Array.isArray(r.body)) return [{ json: { ok: false, why: 'docker-proxy رد بكود ' + r.statusCode } }];\nconst cname = (c) => (c.Names && c.Names[0] ? c.Names[0].replace(/^\\//, '') : '');\nconst hit = r.body.find((c) => /megaheds-home/.test(cname(c)));\nif (!hit) return [{ json: { ok: false, why: 'مفيش حاوية megaheds-home' } }];\nconst res = await this.helpers.httpRequest({\n  method: 'POST', url: DOCKER + '/containers/' + hit.Id + '/restart?t=10',\n  returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 60000,\n});\nreturn [{ json: { ok: res.statusCode === 204, done: 'restart', target: cname(hit), code: res.statusCode } }];\n"
+      },
+      "name": "ريستارت البرنامج",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        480
+      ]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { ok: false, why: 'الأمر ده لسه مش متظبط في الوركفلو' } }}",
+        "responseBody": "={{ $json }}",
         "options": {}
       },
-      "name": "رد",
+      "name": "رد الحاويات",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        720,
-        0
+        960,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "رد الأمر",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        960,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "رد اللوج",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        960,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "رد المساحة",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        960,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "رد التورنت",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        960,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "رد النوم",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        960,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "رد الريستارت",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        960,
+        480
       ]
     }
   ],
@@ -247,61 +413,156 @@
       "main": [
         [
           {
-            "node": "رد",
+            "node": "Docker: الحاويات",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "ملاحظة",
+            "node": "Docker: أمر",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "ملاحظة",
+            "node": "Docker: أمر",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "ملاحظة",
+            "node": "ريستارت البرنامج",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "ملاحظة",
+            "node": "Docker: لوج",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "ملاحظة",
+            "node": "Docker: مساحة",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "ملاحظة",
+            "node": "qB: دخول",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "ملاحظة",
+            "node": "نوّم السيرفر",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Docker: الحاويات": {
+      "main": [
+        [
+          {
+            "node": "رد الحاويات",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Docker: أمر": {
+      "main": [
+        [
+          {
+            "node": "رد الأمر",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Docker: لوج": {
+      "main": [
+        [
+          {
+            "node": "رد اللوج",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Docker: مساحة": {
+      "main": [
+        [
+          {
+            "node": "رد المساحة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "qB: التورنت": {
+      "main": [
+        [
+          {
+            "node": "رد التورنت",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "نوّم السيرفر": {
+      "main": [
+        [
+          {
+            "node": "رد النوم",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ريستارت البرنامج": {
+      "main": [
+        [
+          {
+            "node": "رد الريستارت",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "qB: دخول": {
+      "main": [
+        [
+          {
+            "node": "qB: التورنت",
             "type": "main",
             "index": 0
           }
         ]
       ]
     }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "notes": "التحكم في السيرفر من تطبيق Megahed's Home. الأوامر مأخوذة من بوت الموميغا بتاعه: docker-proxy على 2375، وملف /home/node/.n8n/rest-request للنوم، وqBittorrent /api/v2. الحماية: Header Auth على الـwebhook (x-mh-token)، والبرنامج بيتحقق من المالك والباسورد قبل ما يبعت أي أمر."
   }
 }

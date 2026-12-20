@@ -67,9 +67,9 @@ export async function controlView() {
   </section>
   <section class="card"><h2>السيرفر</h2>
     <div class="f two"><button class="btn alt sm" id="disk">المساحة</button><button class="btn alt sm" id="dls">التحميلات</button></div>
-    <div class="sub mt10">«نيّم السيرفر» بيوقف الجهاز والبرنامج والتيليجرام لحد ما الوقت يخلص. مش هتقدر توقّظه من هنا.</div>
+    <div class="sub mt10">«نيّم السيرفر» بيوقف الجهاز والبرنامج والتيليجرام لحد ما الوقت يخلص. مش هتقدر توقّظه من هنا — بتصحّى لوحدها في الوقت، أو بزرار الباور.</div>
     <div class="f two mt8"><input id="mins" inputmode="numeric" placeholder="دقايق (افتراضي ٦٠)" dir="auto"><button class="btn ghost" id="sleep">نيّم السيرفر</button></div>
-    <button class="btn ghost mt10" id="restart">ريستارت للسيرفر</button>
+    <button class="btn ghost mt10" id="restart">ريستارت البرنامج</button>
     <div id="ctlout" class="sub mt10"></div>
   </section>
   <section class="card"><h2>آخر الأوامر</h2><div id="audit" class="sub">بيجيب…</div></section>`);
@@ -102,7 +102,7 @@ export async function controlView() {
     show(await call('POST', '/api/control/suspend', m ? { minutes: Number(m) } : {}));
   });
   const rs = document.getElementById('restart'); if (rs) rs.onclick = () => act(async () => {
-    if (!confirm('ريستارت للسيرفر: البرنامج هيقف شوية ويرجع. أكمل؟')) return;
+    if (!confirm('ريستارت البرنامج: هيقف شوية ويرجع لوحده. أكمل؟')) return;
     show(await call('POST', '/api/control/restart'));
   });
 

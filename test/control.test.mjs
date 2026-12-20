@@ -1,5 +1,6 @@
 // التحكم في السيرفر وإدارة الحسابات: مالك بس، مش من الفانل، وبالباسورد، وكل أمر في audit_log.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import pg from 'pg';
 import { scratchDb, startServer, client } from './lib.mjs';
 import { fakeControl } from './fake-control.mjs';
@@ -125,5 +126,26 @@ try {
   }
   ok('سجل الحسابات: الإضافة والقفل والفتح والحذف كلهم متسجّلين');
 
-  console.log(`\nall ${n} checks passed`);
+  // 10. وركفلو n8n نفسه: أوامر حقيقية من بوت الموميغا، مش مخترعة
+  const wf = JSON.parse(fs.readFileSync(new URL('../deploy/n8n/mh-control.nodes.json', import.meta.url), 'utf8'));
+  const js = wf.nodes.map((x) => x.parameters?.jsCode || '').join('\n');
+  assert.ok(js.includes('docker-proxy:2375'), 'بيكلم docker-proxy زي البوت');
+  assert.ok(js.includes("/containers/json?all=true"), 'وقايمة الحاويات من Docker API');
+  assert.ok(js.includes("'?t=10'"), 'والأوامر بنفس مهلة الإيقاف اللي في البوت (t=10)');
+  assert.ok(js.includes("'/containers/' + hit.Id + '/' + action"), 'والأمر بيتنفّذ على الحاوية نفسها بالـid');
+  assert.ok(js.includes('/home/node/.n8n/rest-request'), 'والنوم عن طريق ملف الجسر اللي جسر الهوست بيراقبه');
+  assert.ok(js.includes("Math.min(240, Math.max(5, mins))"), 'وبحدود البوت نفسه: ٥ دقايق لـ٤ ساعات');
+  assert.ok(js.includes('/api/v2/auth/login') && js.includes('/api/v2/torrents/info'), 'وqBittorrent بنفس مساراته');
+  assert.ok(js.includes('QB_USER') && js.includes('QB_PASS'), 'وبياخد بيانات qB من متغيرات بيئة n8n');
+  assert.ok(!/PUT_QB_USERNAME|PUT_QB_PASSWORD/.test(js), 'ومفيش باسورد مزروع في الملف');
+  const webhook = wf.nodes.find((x) => x.type === 'n8n-nodes-base.webhook');
+  assert.equal(webhook.parameters.authentication, 'headerAuth', 'والـwebhook محمي بـHeader Auth');
+  const sw = wf.nodes.find((x) => x.type === 'n8n-nodes-base.switch');
+  const outs = wf.connections['أي أمر؟'].main.length;
+  assert.equal(outs, 8, 'وثمانية أوامر مفرّزة');
+  for (const branch of wf.connections['أي أمر؟'].main) {
+    assert.ok(branch[0] && wf.connections[branch[0].node], `الفرع ${branch[0]?.node} متوصل لمكان`);
+  }
+  ok('وركفلو n8n: نفس أوامر البوت (docker-proxy، ملف النوم، qBittorrent) وكل فرع متوصل برد');
+
 } catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await pgc.end(); srv.kill(); await n8n.close(); await db.drop(); }

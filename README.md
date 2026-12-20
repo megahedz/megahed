@@ -205,9 +205,26 @@ Notifications, schedules, adhkar, wird, coffee counter, her private screen, Next
   إمتى، النتيجة، والعنوان)، وبيتقري من نفس الشاشة (`GET /api/audit`).
 
 **التحكم** (`/api/control/*`): الحاويات (قايمة، بدء، إيقاف، ريستارت، آخر ٢٠٠ سطر لوج)، المساحة،
-تحميلات qBittorrent، «نيّم السيرفر» بمدة (١ دقيقة → ١٢ ساعة)، وريستارت. كل ده بيمشي على webhook
-واحد في n8n اسمه `mh-control` (نودزه في `deploy/n8n/mh-control.nodes.json`) — البرنامج مابيشوفش
-docker socket ولا بيشغّل أوامر. **أسماء الحاويات من `CONTROL_CONTAINERS` في `.env` وبس**، وأي اسم
+تحميلات qBittorrent، «نيّم السيرفر» بمدة (٥ دقايق → ٤ ساعات زي البوت)، و«ريستارت البرنامج». كل ده
+بيمشي على webhook واحد في n8n اسمه `mh-control` — البرنامج مابيشوفش docker socket ولا بيشغّل أوامر.
+
+الوركفلو (`deploy/n8n/mh-control.nodes.json`) مبني على أوامر بوت الموميغا بتاعه نفسه:
+
+| الأمر | بيعمل إيه | منين في البوت |
+| --- | --- | --- |
+| `list` | `GET http://docker-proxy:2375/containers/json?all=true` | `Server Commands` |
+| `start` / `stop` / `restart` | `POST /containers/{id}/start` أو `/stop?t=10` أو `/restart?t=10` | `Server Commands` و`Wake Services` |
+| `logs` | `GET /containers/{id}/logs?stdout=1&stderr=1&tail=N` وبعدها بيتشال هيدر الستريم | جديد (نفس الـAPI) |
+| `disk` | `fs.statfsSync` على `/` وعلى اللي مربوط من الهوست | `buildDiskLines` |
+| `downloads` | `POST /api/v2/auth/login` ثم `GET /api/v2/torrents/info` بالـSID | `qB Auth List` + `Fetch Torrents` |
+| `suspend` | كتابة المدة في `/home/node/.n8n/rest-request` (الجسر على الهوست هو اللي بينيّم) | `Request Suspend` |
+| `restart` | ريستارت حاوية `megaheds-home` | جديد — **مفيش ريستارت للجهاز كله في البوت** |
+
+**اللي ماجاش زي ما هو من بوت n8n، وليه:** فحص المالك بتيليجرام (بقى Header Auth + بوابة البرنامج)،
+ونود Gemini والأسئلة الحرة، وفحص كل ٥ دقايق (شغّال في البوت خلاص)، وقايمة أسماء الخدمات المكتوبة
+في `/restart` (بقت `CONTROL_CONTAINERS` في `.env`)، ووضع «الراحة الخفيف» اللي بيوقف qbittorrent
+وhomepage (الشاشة بتنيّم السيرفر نوم حقيقي بس — إيقاف خدمات من غير ما يطلب مش من شغله)، وأي باسورد
+أو توكن مكتوب في الملف (بيتقرا من متغيرات بيئة n8n). **أسماء الحاويات من `CONTROL_CONTAINERS` في `.env` وبس**، وأي اسم
 مش فيها بيترفض قبل ما يوصل لـ n8n.
 
 **الحسابات** (`/api/users`): كل اللي عندهم حساب — الاسم، التليفون، الدور، آخر استخدام، الأجهزة،

@@ -1606,7 +1606,7 @@ route('POST', '/api/control/restart', { owner: true }, async ({ req, user, ip })
   controlGate(req, user);
   throttle('control:' + user.id);
   const r = await control.call('restart');
-  await audit(user, 'restart', 'السيرفر', r.ok ? 'تم' : (r.why || 'فشل'), ip);
+  await audit(user, 'restart', 'البرنامج', r.ok ? 'تم' : (r.why || 'فشل'), ip);
   return r;
 });
 
