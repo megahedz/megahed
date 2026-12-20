@@ -1048,3 +1048,9 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .coffeecard2 .cask:active{transform:scale(.95)}
 .coffeecard2 .cup{position:relative}
 .coffeecard2 .cup .cmade{position:absolute;top:2px;inset-inline-start:2px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--card,#fff)}
+
+/* شهري ولا مرة واحدة: شيب صغير على كل بند، ودوسة واحدة بتحوّل */
+.reprow{display:flex;justify-content:flex-start;margin:-4px 0 6px}
+.repchip{font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--chip-bg,transparent);color:var(--ink2);cursor:pointer}
+.repchip.once{border-color:var(--accent);color:var(--accent);font-weight:700}
+.repchip:active{transform:scale(.96)}

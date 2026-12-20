@@ -15,6 +15,8 @@ export async function moneyView() {
           <div class="m">${r.kind === 'instalment' ? `ناقص ${nf.format(r.remaining_count ?? 0)} قسط · الباقي ${egp(r.remaining_amount)}` : r.kind === 'group' ? 'مربعات تحت' : ''}</div></div>
         <div class="amt"><b>${egp(r.amount)}</b><button class="link" data-pedit="${r.id}">تعديل</button><button class="link red" data-pcancel="${r.id}">${r.cancelled ? 'رجّع' : 'إلغاء'}</button></div>
       </div>
+      <div class="reprow"><button class="repchip${r.once_only ? ' once' : ''}" data-prec="${r.id}" title="دوس تغيّر">${r.once_only ? 'مرة واحدة' : 'كل شهر'}</button>
+      </div>
       ${r.boxes.length ? `<div class="boxes">${r.boxes.map((b) => `<label class="box"><span>${esc(b.label)}</span><input inputmode="decimal" data-box="${b.id}" value="${b.paid ?? ''}" placeholder="${b.amount ? nf.format(b.amount) : '0'}"></label>`).join('')}</div>` : ''}
     </div>`).join('') : '<div class="empty">مفيش بنود</div>'}
     <button class="btn alt sm addbtn mt10" data-addbtn="${s.key}">+ بند في ${esc(s.label)}</button>
@@ -56,6 +58,17 @@ export async function moneyView() {
       const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.pedit);
       const v = prompt(`المبلغ الجديد لـ ${r.label}`, r.amount); if (v === null) return;
       act(async () => { await api('PATCH', `/api/plan/items/${r.id}`, { amount: norm(v) }); render(); });
+    };
+  });
+  $app.querySelectorAll('[data-prec]').forEach((b) => {
+    b.onclick = () => {
+      const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.prec);
+      const next = !r.once_only;
+      act(async () => {
+        await api('PATCH', `/api/plan/items/${r.id}`, { once_only: next });
+        toast(next ? 'البند ده مرة واحدة — مش هينتقل للشهر الجاي' : 'البند ده كل شهر — هينتقل لوحده');
+        render();
+      });
     };
   });
   $app.querySelectorAll('[data-pcancel]').forEach((b) => {

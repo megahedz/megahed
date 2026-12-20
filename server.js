@@ -2599,7 +2599,8 @@ async function ensurePlan(hid, month) {
   const prev = await one('SELECT * FROM plan_months WHERE household_id=$1 AND month < $2 ORDER BY month DESC LIMIT 1', hid, month);
   if (prev) {
     // a new month starts as a copy of the last one: same lines, nothing paid yet, instalments one down
-    const rows = await all('SELECT * FROM plan_items WHERE plan_id=$1 AND cancelled=false ORDER BY parent_id NULLS FIRST, position, id', prev.id);
+    // البنود اللي اتعلّمت «مرة واحدة» مابتتنقلش للشهر الجديد؛ الباقي بيتنسخ زي ما هو
+    const rows = await all('SELECT * FROM plan_items WHERE plan_id=$1 AND cancelled=false AND once_only=false ORDER BY parent_id NULLS FIRST, position, id', prev.id);
     const map = new Map();
     for (const r of rows) {
       if (r.kind === 'instalment') {
@@ -2664,6 +2665,7 @@ async function planOut(hid, month) {
     const top = items.filter((i) => i.section === key && !i.parent_id);
     const rows = top.map((i) => ({
       id: i.id, label: i.label, amount: fromP(i.amount), kind: i.kind, paid: fromP(i.paid), cancelled: i.cancelled,
+      once_only: !!i.once_only,
       remaining_count: i.remaining_count, remaining_amount: fromP(i.remaining_amount),
       boxes: items.filter((k) => k.parent_id === i.id).map((k) => ({ id: k.id, label: k.label, amount: fromP(k.amount), paid: fromP(k.paid), cancelled: k.cancelled })),
     }));
@@ -2715,6 +2717,7 @@ route('PATCH', '/api/plan/items/:id', {}, async ({ user, params, body }) => {
   if (!it) throw new HttpError(404, 'البند مش موجود');
   if (body.label) await q('UPDATE plan_items SET label=$1 WHERE id=$2', str(body.label, 120), it.id);
   if ('amount' in body) { const a = body.amount === '' || body.amount == null ? 0 : toP(body.amount); if (a == null || a < 0) throw bad('المبلغ مش مظبوط'); await q('UPDATE plan_items SET amount=$1 WHERE id=$2', a, it.id); }
+  if ('once_only' in body) await q('UPDATE plan_items SET once_only=$1 WHERE id=$2', body.once_only === true || body.once_only === 1 || body.once_only === '1', it.id);
   if ('paid' in body) {
     const paid = body.paid === '' || body.paid == null ? null : toP(body.paid);
     if (paid != null && (paid < 0 || paid > 1e11)) throw bad('المبلغ المدفوع مش مظبوط');
