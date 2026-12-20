@@ -1400,12 +1400,17 @@ async function restorePauses() {
 const MEAL_SLOTS = { breakfast: 'فطار', lunch: 'غدا', dinner: 'عشا' };
 const mealDay = (v) => (okDate(v) ? v : cairo());
 const weekStart = (iso) => shiftDate(iso, -((new Date(Date.parse(iso + 'T00:00:00Z')).getUTCDay() + 1) % 7)); // السبت أول الأسبوع
-const mealOut = (r) => ({ id: r.id, day: r.day, slot: r.slot, dish_id: r.dish_id, title: r.title, ingredients: r.ingredients || [] });
+const mealOut = (r) => ({
+  id: r.id, day: r.day, slot: r.slot, dish_id: r.dish_id, library_id: r.library_id || null,
+  title: r.title, ingredients: r.ingredients || [],
+  minutes: r.minutes ?? null, source: r.source || '', url: r.url || '', video: !!r.video,
+});
 
 async function mealsWeek(user, start) {
   const days = Array.from({ length: 7 }, (_, i) => shiftDate(start, i));
-  const rows = await all(`SELECT to_char(m.day,'YYYY-MM-DD') AS day, m.slot, m.dish_id, m.title, d.ingredients
-    FROM meal_plan m LEFT JOIN dishes d ON d.id = m.dish_id
+  const rows = await all(`SELECT to_char(m.day,'YYYY-MM-DD') AS day, m.slot, m.dish_id, m.library_id, m.title,
+      COALESCE(d.ingredients, l.ingredients) AS ingredients, l.minutes, l.source, l.url, l.video
+    FROM meal_plan m LEFT JOIN dishes d ON d.id = m.dish_id LEFT JOIN dish_library l ON l.id = m.library_id
     WHERE m.household_id=$1 AND m.day BETWEEN $2::date AND $3::date`, user.household_id, days[0], days[6]);
   const byDay = {};
   for (const d of days) byDay[d] = { breakfast: null, lunch: null, dinner: null };
@@ -1426,20 +1431,56 @@ route('POST', '/api/meals', {}, async ({ user, body }) => {
   const slot = MEAL_SLOTS[String(body.slot)] ? String(body.slot) : null;
   if (!slot) throw bad('الوقت لازم يكون فطار أو غدا أو عشا');
   const dishId = body.dish_id ? Number(body.dish_id) : null;
+  const libraryId = body.library_id ? Number(body.library_id) : null;
   let title = String(body.title || '').trim().slice(0, 80);
   if (dishId) {
     const d = await one('SELECT name FROM dishes WHERE id=$1 AND household_id=$2', dishId, user.household_id);
     if (!d) throw new HttpError(404, 'الطبق مش موجود');
     title = d.name;
   }
-  if (!dishId && !title) throw bad('اختار طبق أو اكتب اسم الأكل');
-  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,title) VALUES ($1,$2::date,$3,$4,$5)
-    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=excluded.dish_id, title=excluded.title`, user.household_id, day, slot, dishId, title);
+  if (libraryId) {
+    const l = await one('SELECT title FROM dish_library WHERE id=$1', libraryId);
+    if (!l) throw new HttpError(404, 'الطبق مش في المكتبة');
+    title = l.title;
+  }
+  if (!dishId && !libraryId && !title) throw bad('اختار طبق أو اكتب اسم الأكل');
+  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,library_id,title) VALUES ($1,$2::date,$3,$4,$5,$6)
+    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=excluded.dish_id, library_id=excluded.library_id, title=excluded.title`,
+    user.household_id, day, slot, dishId, libraryId, title);
   return { ok: true };
 });
 route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
   await q('DELETE FROM meal_plan WHERE household_id=$1 AND day=$2::date AND slot=$3', user.household_id, mealDay(params.day), String(params.slot));
   return { ok: true };
+});
+
+// «اقترح لي» بالكلام: هو بيكتب «فراخ وبطاطس»، وبنقسّم على واو العطف والفاصلة والمسافات،
+// وبندوّر في مكتبة البرنامج (٥٤٨) وفي أطباق البيت، وبنرجّع اللي مكوناته فيها أكتر حاجة.
+route('GET', '/api/meals/find', {}, async ({ user, query }) => {
+  const raw = String(query.q || '').trim();
+  const words = raw.split(/[,\n]|\s+و\s*|\s+|،/).map((x) => x.trim()).filter((x) => x.length > 1).slice(0, 10);
+  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library');
+  const mine = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1', user.household_id);
+  const score = (ingredients) => {
+    const list = (Array.isArray(ingredients) ? ingredients : []).filter(Boolean);
+    const got = list.filter((x) => words.some((w) => rec.sameName(x, w)));
+    const nameHit = 0;
+    return { list, got, nameHit };
+  };
+  const fromLib = lib.map((d) => {
+    const s = score(d.ingredients);
+    const nameHit = words.some((w) => rec.sameName(d.title, w)) ? 1 : 0;
+    return { library_id: d.id, title: d.title, have: s.got.length, total: s.list.length, got: s.got, nameHit, minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier };
+  });
+  const fromMine = mine.map((d) => {
+    const s = score(d.ingredients);
+    const nameHit = words.some((w) => rec.sameName(d.name, w)) ? 1 : 0;
+    return { dish_id: d.id, title: d.name, have: s.got.length, total: s.list.length, got: s.got, nameHit, minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 };
+  });
+  const all2 = [...fromMine, ...fromLib]
+    .filter((d) => (words.length ? d.nameHit || d.have > 0 : true))
+    .sort((a, b) => b.nameHit - a.nameHit || b.have - a.have || a.tier - b.tier || (b.have / (b.total || 1)) - (a.have / (a.total || 1)));
+  return { words, items: all2.slice(0, 12), total: all2.length };
 });
 
 // «اقترح لي»: طبق من المكتبة مش متخطّط في آخر ٧ أيام، ولو كله متخطّط بيرجع أقدم واحد اتخطّط
@@ -3356,7 +3397,7 @@ route('POST', '/api/control/unlock', { owner: true }, async ({ req, user, body, 
 });
 
 // إعدادات التحكم من الشاشة: العنوان والتوكن وأسماء الحاويات. .env بيبقى الخطة البديلة.
-const CONTROL_KEYS = ['control_url', 'control_token', 'control_containers'];
+const CONTROL_KEYS = ['control_url', 'control_token', 'control_containers', 'control_protected', 'control_header'];
 const controlSettings = async (hid) => {
   const rows = await all('SELECT key, value FROM settings WHERE household_id=$1 AND key = ANY($2::text[])', hid, CONTROL_KEYS);
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
@@ -3367,6 +3408,8 @@ const controlOut = (st) => ({
   token_set: !!st.control_token || !!process.env.N8N_CONTROL_TOKEN || !!process.env.N8N_MONITOR_TOKEN,
   containers: control.ALLOWED,
   defaults: control.DEFAULT_CONTAINERS,
+  protected: control.PROTECTED,
+  header: control.HEADER,
 });
 
 route('GET', '/api/control/settings', { owner: true }, async ({ user }) => controlOut(await controlSettings(user.household_id)));
@@ -3383,12 +3426,23 @@ route('POST', '/api/control/settings', { owner: true }, async ({ user, body, ip 
     if (body.url != null) await put('control_url', url);
     if (token) await put('control_token', token);
     if (containers) await put('control_containers', containers.join(','));
+    if (body.header != null) {
+      const h = String(body.header).trim().toLowerCase();
+      if (h && !/^[a-z0-9-]{2,40}$/.test(h)) throw bad('اسم الهيدر مش مظبوط');
+      await put('control_header', h || 'x-mh-token');
+    }
+    if (body.protected != null) {
+      const prot = (Array.isArray(body.protected) ? body.protected : String(body.protected).split(/[,\n]/)).map((x) => String(x).trim()).filter(Boolean);
+      await put('control_protected', prot.join(','));
+    }
   });
   const st = await controlSettings(user.household_id);
   control.configure({
     url: st.control_url || '',
     token: token === undefined ? undefined : (st.control_token || ''),
     containers: st.control_containers ? st.control_containers.split(',') : undefined,
+    protectedList: st.control_protected ? st.control_protected.split(',') : undefined,
+    header: st.control_header || undefined,
   });
   await audit(user, 'control_settings', 'إعدادات التحكم', 'اتحفظت', ip);
   return controlOut(st);
@@ -3411,6 +3465,7 @@ route('POST', '/api/control/containers/:name/:action', { owner: true }, async ({
   if (!['start', 'stop', 'restart'].includes(act)) throw bad('أمر مش معروف');
   const name = String(params.name);
   if (!control.allowed(name)) throw bad(`الحاوية «${name}» مش في قايمة المسموح`);
+  if (control.isProtected(name)) throw bad(`الحاوية «${name}» محمية — الوركفلو بيرفض يوقفها أو يعملها ريستارت. لو عايزها تبقى متاحة، شيلها من «محمية» في إعدادات التحكم.`);
   throttle('control:' + user.id);
   const r = await control.call(act, { target: name });
   await audit(user, act, name, r.ok ? 'تم' : (r.why || 'فشل'), ip);
@@ -3421,6 +3476,7 @@ route('GET', '/api/control/containers/:name/logs', { owner: true }, async ({ req
   controlGate(req, user);
   const name = String(params.name);
   if (!control.allowed(name)) throw bad(`الحاوية «${name}» مش في قايمة المسموح`);
+  if (control.isProtected(name)) throw bad(`الحاوية «${name}» محمية — الوركفلو بيرفض يوقفها أو يعملها ريستارت. لو عايزها تبقى متاحة، شيلها من «محمية» في إعدادات التحكم.`);
   return control.call('logs', { target: name, lines: 200 });
 });
 
@@ -3700,7 +3756,7 @@ migrate()
       if (row) {
         const st = await all('SELECT key, value FROM settings WHERE household_id=$1 AND key = ANY($2::text[])', row.id, CONTROL_KEYS);
         const map = Object.fromEntries(st.map((r) => [r.key, r.value]));
-        if (map.control_url) control.configure({ url: map.control_url, token: map.control_token || undefined, containers: map.control_containers ? map.control_containers.split(',') : undefined });
+        if (map.control_url) control.configure({ url: map.control_url, token: map.control_token || undefined, containers: map.control_containers ? map.control_containers.split(',') : undefined, protectedList: map.control_protected ? map.control_protected.split(',') : undefined, header: map.control_header || undefined });
       }
     } catch (e) { console.error('control settings not loaded:', e.message); }
   })

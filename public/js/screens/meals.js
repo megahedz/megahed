@@ -59,32 +59,63 @@ export async function mealsView() {
 
 const shiftDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
+// اختيار الوجبة: هو بيكتب «فراخ وبطاطس» ويدوس «اقترح لي»، والاقتراحات بتيجي من مكتبة
+// البرنامج (٥٤٨ طبق) ومن أطباق البيت. اللي بيختاره بيتحفظ في مربع اليوم، والدوس عليه تاني
+// بيفتح الوصفة/الفيديو ويقدر يغيّرها.
 function slotSheet(day, slot, d) {
   const meal = (d.days.find((x) => x.day === day) || { meals: {} }).meals[slot];
-  const s = sheet(`<div class="f"><h2>${esc(d.slots[slot])} · ${esc(day)}</h2>
-    <input name="free" placeholder="اكتب اسم الأكل (أو اختار من المكتبة)" value="${meal && !meal.dish_id ? esc(meal.title) : ''}" aria-label="اسم الأكل">
-    <button class="btn" id="freesave">احفظ الاسم</button>
-    <button class="btn alt" id="suggest">اقترح لي</button>
-    ${d.dishes.length ? `<div class="dpick">${d.dishes.map((x) => `<button class="btn ghost sm" data-dish="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : '<div class="sub">مكتبة الأطباق فاضية.</div>'}
-    ${meal ? '<button class="btn ghost" id="clearmeal">شيل الوجبة</button>' : ''}
+  const head = `<h2>${esc(d.slots[slot])} · ${esc(day)}</h2>`;
+  if (meal) return mealSheet(day, slot, d, meal, head);
+
+  const s = sheet(`<div class="f">${head}
+    <input name="q" placeholder="اكتب اسم الأكل أو مكوناته (فراخ وبطاطس)" aria-label="اسم الأكل">
+    <button class="btn" id="find">اقترح لي</button>
+    <div id="res" class="sub">اكتب وادوس «اقترح لي»، وهتلاقي اقتراحات من مكتبة البرنامج.</div>
+    <button class="btn ghost" id="freesave">احفظ الاسم زي ما كتبته</button>
     <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
+  const box = s.querySelector('#res');
+  const save = async (payload) => { await api('POST', '/api/meals', { day, slot, ...payload }); closeSheet(); toast('اتحفظ'); render(); };
+  const find = () => act(async () => {
+    const q = String(s.querySelector('[name=q]').value || '').trim();
+    box.innerHTML = 'بيدوّر…';
+    const r = await api('GET', `/api/meals/find?q=${encodeURIComponent(q)}`);
+    if (!r.items.length) {
+      box.innerHTML = q ? `مفيش حاجة فيها «${esc(q)}» في المكتبة. جرّب كلمة تانية، أو احفظ الاسم زي ما هو.` : 'المكتبة فيها أطباق كتير — اكتب مكوّن أو اسم طبق.';
+      return;
+    }
+    box.innerHTML = `<div class="sub">${nf.format(r.total)} نتيجة${r.total > r.items.length ? ` · أول ${nf.format(r.items.length)}` : ''}</div>
+      ${r.items.map((x) => `<button class="sug" data-lib="${x.library_id || ''}" data-dish="${x.dish_id || ''}">
+        <b>${esc(x.title)}</b>
+        <span>${x.have ? `${nf.format(x.have)} من ${nf.format(x.total)} مكوّن${x.minutes ? ` · ${nf.format(x.minutes)} دقيقة` : ''}` : (x.source || '')}${x.video ? ' · فيديو' : ''}</span></button>`).join('')}`;
+    box.querySelectorAll('.sug').forEach((b) => { b.onclick = () => act(async () => {
+      if (b.dataset.lib) await save({ library_id: Number(b.dataset.lib) });
+      else await save({ dish_id: Number(b.dataset.dish) });
+    }); });
+  });
+  s.querySelector('#find').onclick = find;
+  s.querySelector('[name=q]').oninput = (e) => { if (e.target.value.length >= 3) find(); };
   s.querySelector('#freesave').onclick = () => act(async () => {
-    await api('POST', '/api/meals', { day, slot, title: s.querySelector('[name=free]').value });
-    closeSheet(); toast('اتحفظ'); render();
+    const t = String(s.querySelector('[name=q]').value || '').trim();
+    if (!t) { toast('اكتب اسم الأكل الأول'); return; }
+    await save({ title: t });
   });
-  s.querySelector('#suggest').onclick = () => act(async () => {
-    const r = await api('GET', `/api/meals/suggest?day=${day}`);
-    if (!r.dish) { toast(r.why || 'مفيش اقتراح'); return; }
-    await api('POST', '/api/meals', { day, slot, dish_id: r.dish.id });
-    closeSheet(); toast(`اقترحت: ${r.dish.name}`); render();
-  });
-  s.querySelectorAll('[data-dish]').forEach((b) => { b.onclick = () => act(async () => {
-    await api('POST', '/api/meals', { day, slot, dish_id: Number(b.dataset.dish) });
-    closeSheet(); toast('اتحفظ'); render();
-  }); });
-  const cl = s.querySelector('#clearmeal');
-  if (cl) cl.onclick = () => act(async () => { await api('DELETE', `/api/meals/${day}/${slot}`); closeSheet(); render(); });
+}
+
+// وجبة محفوظة: الوصفة والفيديو، وتغييرها، وشيلها
+function mealSheet(day, slot, d, meal, head) {
+  const s = sheet(`<div class="f">${head}
+    <div class="mealbig"><b>${esc(meal.title)}</b>
+      <span>${[meal.minutes ? `${nf.format(meal.minutes)} دقيقة` : '', meal.source || '', meal.video ? 'فيديو' : ''].filter(Boolean).join(' · ')}</span></div>
+    ${meal.url ? `<button class="btn" id="recipe">${meal.video ? 'شوف الفيديو' : 'شوف الوصفة'}</button>` : '<div class="sub">الطبق ده مكتوب بالإيد، مفيش وصفة أو فيديو مربوطين بيه.</div>'}
+    <button class="btn alt" id="change">غيّر الوجبة</button>
+    <button class="btn ghost" id="clearmeal">شيل الوجبة</button>
+    <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
+  s.querySelector('#cancelsheet').onclick = closeSheet;
+  const rc = s.querySelector('#recipe');
+  if (rc) rc.onclick = () => { window.open(meal.url, '_blank', 'noopener'); };
+  s.querySelector('#change').onclick = () => { closeSheet(); slotSheet(day, slot, d); };
+  s.querySelector('#clearmeal').onclick = () => act(async () => { await api('DELETE', `/api/meals/${day}/${slot}`); closeSheet(); render(); });
 }
 
 function dishForm(dish, d) {

@@ -70,12 +70,16 @@ export async function controlView() {
   const st = await api('GET', '/api/control/state', undefined, grant ? { 'x-mh-grant': grant } : {});
   const locked = !grant;
   const containers = st.containers || [];
-  const rows = containers.map((c) => `<div class="crow" data-c="${esc(c.name)}">
-      <div class="cn" dir="ltr">${esc(c.name)}</div>
-      <div class="cm">${esc(c.state || '')}${c.status ? ' · ' + esc(String(c.status).slice(0, 40)) : ''}</div>
-      <div class="cbtns"><button class="btn alt sm" data-act="start">شغّل</button><button class="btn alt sm" data-act="stop">وقّف</button>
-      <button class="btn alt sm" data-act="restart">ريستارت</button><button class="link fs13" data-logs="1">اللوج</button></div>
-    </div>`).join('');
+  const prot = new Set(st.protected || []);
+  const rows = containers.map((c) => {
+    const safe = prot.has(c.name);
+    return `<div class="crow" data-c="${esc(c.name)}">
+      <div class="cn" dir="ltr">${esc(c.name)}${safe ? ' <span class="pchip">محمية</span>' : ''}</div>
+      <div class="cm">${esc(c.state || '')}${c.status ? ' · ' + esc(String(c.status).slice(0, 40)) : ''}${safe ? ' · الوركفلو بيرفض يوقفها' : ''}</div>
+      <div class="cbtns">${safe ? '<span class="sub">مفيش أوامر عليها من هنا</span>' : `<button class="btn alt sm" data-act="start">شغّل</button><button class="btn alt sm" data-act="stop">وقّف</button>
+      <button class="btn alt sm" data-act="restart">ريستارت</button>`}<button class="link fs13" data-logs="1">اللوج</button></div>
+    </div>`;
+  }).join('');
 
   const { shell } = await import('../core.js');
   shell('control', `
@@ -223,10 +227,12 @@ async function controlSetup() {
     fields: [
       { name: 'url', placeholder: 'عنوان الـwebhook', wide: true, value: cur.url || '', note: 'العنوان زي ما بتفتحه في المتصفح وبآخره /webhook/mh-control. التوكن هو بتاع Header Auth في n8n. اللي هنا بيكسب على .env.' },
       { name: 'token', placeholder: cur.token_set ? 'التوكن محفوظ — سيبها فاضية' : 'التوكن', wide: true },
+      { name: 'header', placeholder: 'اسم الهيدر', wide: true, value: cur.header || 'x-mh-token', note: 'اسم الهيدر لازم يطابق اللي في Credential الـHeader Auth في n8n. الافتراضي x-mh-token.' },
       { name: 'containers', placeholder: 'أسماء الحاويات بينهم فاصلة', wide: true, value: (cur.containers || []).join(', ') },
+      { name: 'protected', placeholder: 'حاويات محمية (الوركفلو بيرفض يوقفها)', wide: true, value: (cur.protected || []).join(', ') },
     ],
     onSubmit: (v) => api('POST', '/api/control/settings', {
-      url: v.url, containers: v.containers,
+      url: v.url, containers: v.containers, protected: v.protected, header: v.header,
       ...(String(v.token || '').trim() ? { token: String(v.token).trim() } : {}),
     }),
   });

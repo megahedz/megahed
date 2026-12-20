@@ -1054,3 +1054,15 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .repchip{font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--chip-bg,transparent);color:var(--ink2);cursor:pointer}
 .repchip.once{border-color:var(--accent);color:var(--accent);font-weight:700}
 .repchip:active{transform:scale(.96)}
+
+/* اقتراحات الوجبة: سطر لكل طبق، بيتدوس عليه فيتحفظ */
+.sug{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 2px;cursor:pointer;color:var(--ink)}
+.sug b{font-size:14px;font-weight:700}
+.sug span{font-size:11.5px;color:var(--ink2)}
+.sug:active{opacity:.7}
+.mealbig{display:flex;flex-direction:column;gap:2px;margin:6px 0 10px}
+.mealbig b{font-size:19px;font-weight:800;color:var(--ink)}
+.mealbig span{font-size:12px;color:var(--ink2)}
+
+/* حاوية محمية: شيب صغير + سببها، والأوامر مابتظهرش */
+.crow .pchip{font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--ink2);margin-inline-start:6px;vertical-align:middle}
