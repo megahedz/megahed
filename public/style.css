@@ -1025,7 +1025,7 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .coffeecard2 .cname{display:flex;flex-direction:column;line-height:1.35}
 .coffeecard2 .cname b{font-size:13.5px;font-weight:700;color:var(--ink)}
 .coffeecard2 .cname span{font-size:10.5px;color:var(--ink2)}
-.coffeecard2 .cups{display:flex;gap:6px}
+.coffeecard2 .cups{display:flex;gap:6px;margin-inline-start:auto}
 .coffeecard2 .cup{width:34px;height:34px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer;border-radius:9px;transition:transform .08s}
 .coffeecard2 .cup svg{width:26px;height:26px;fill:none;stroke:var(--ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.34;transition:opacity .12s,stroke .12s}
 .coffeecard2 .cup.on svg{stroke:var(--accent);opacity:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.14))}
@@ -1042,3 +1042,9 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .qrbox{display:grid;place-items:center;background:#fff;border-radius:12px;padding:10px;margin:8px 0}
 .qrbox svg{width:190px;height:190px;display:block}
 .keyline.codes{font-size:15px;letter-spacing:.5px;line-height:1.9}
+
+/* زرار الطلب وعلامة الكوباية اللي جات من طلب */
+.coffeecard2 .cask{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.coffeecard2 .cask:active{transform:scale(.95)}
+.coffeecard2 .cup{position:relative}
+.coffeecard2 .cup .cmade{position:absolute;top:2px;inset-inline-start:2px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--card,#fff)}

@@ -616,7 +616,7 @@ async function habitData(user, day) {
     }
     routines.push(routineOut(r, day, dk));
   }
-  const coffee = await one('SELECT cups, drinks FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
+  const coffee = await one('SELECT cups, drinks, request_cups FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
   const limit = Number(await pref(user.id, 'coffee_limit', '4'));
   const coffeeData = coffeeOut(coffee);
   return {
@@ -720,7 +720,12 @@ const coffeeOut = (row) => {
   if (!saved && row && Number(row.cups) > 0) drinks.coffee = Math.min(12, Number(row.cups));
   const cups = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key], 0);
   const mg = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key] * d.mg, 0);
-  return { drinks, cups, mg, limit: CAFFEINE_LIMIT, left: Math.max(0, CAFFEINE_LIMIT - mg), over: mg > CAFFEINE_LIMIT, menu: COFFEE_DRINKS };
+  const requestCups = {};
+  for (const d of COFFEE_DRINKS) {
+    const list = Array.isArray(row && row.request_cups && row.request_cups[d.key]) ? row.request_cups[d.key] : [];
+    requestCups[d.key] = list.map(Number).filter((x) => x >= 1 && x <= 4);
+  }
+  return { drinks, cups, mg, limit: CAFFEINE_LIMIT, left: Math.max(0, CAFFEINE_LIMIT - mg), over: mg > CAFFEINE_LIMIT, menu: COFFEE_DRINKS, request_cups: requestCups };
 };
 
 route('POST', '/api/coffee', {}, async ({ user, body }) => {
@@ -734,20 +739,51 @@ route('POST', '/api/coffee', {}, async ({ user, body }) => {
   return { day, cups, limit, over: cups >= limit };
 });
 
+// «ممكن تعمليلي كوباية»: رسالة في شات البيت بكلامه هو، وبتوصل موبايلها كإشعار،
+// وواحدة كل ١٠ دقايق لكل مشروب. الإشعار بيقول نفس نص الرسالة بالظبط.
+const COFFEE_ASKS = { coffee: 'ممكن تعمليلي كوباية قهوة؟', tea: 'ممكن تعمليلي كوباية شاي؟' };
+
+route('POST', '/api/coffee/request', {}, async ({ user, body }) => {
+  const drink = String(body.drink || '');
+  const words = COFFEE_ASKS[drink];
+  if (!words) throw bad('الطلب ده مش موجود');
+  const last = await one('SELECT at FROM coffee_requests WHERE user_id=$1 AND drink=$2 ORDER BY at DESC LIMIT 1', user.id, drink);
+  if (last) {
+    const left = 10 * 60e3 - (Date.now() - new Date(last.at).getTime());
+    if (left > 0) throw new HttpError(429, `الطلب ده اتبعت خلاص قبل شوية — استنى ${Math.max(1, Math.ceil(left / 60e3))} دقيقة`);
+  }
+  const r = await one('INSERT INTO coffee_requests (household_id,user_id,drink) VALUES ($1,$2,$3) RETURNING id', user.household_id, user.id, drink);
+  await one('INSERT INTO messages (household_id,user_id,body) VALUES ($1,$2,$3) RETURNING id', user.household_id, user.id, words);
+  const others = await all('SELECT id FROM users WHERE household_id=$1 AND id<>$2', user.household_id, user.id);
+  let devices = 0;
+  for (const o of others) devices += await pushTo(o.id, messagePayload(user.name, words));
+  return { ok: true, id: r.id, told: others.length, devices };
+});
+
 // كوباية من نوع معين: بتولّع، وبتدوس تاني بتطفي. cups بيتحسب مجموع الأنواع.
 route('POST', '/api/coffee/drink', {}, async ({ user, body }) => {
   const day = okDate(body.day) ? body.day : cairo();
   const key = String(body.drink || '');
   if (!COFFEE_DRINKS.some((d) => d.key === key)) throw bad('المشروب مش معروف');
-  const row = await one('SELECT cups, drinks FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
+  const row = await one('SELECT cups, drinks, request_cups FROM coffee WHERE user_id=$1 AND day=$2', user.id, day);
   const cur = coffeeOut(row);
   const next = Math.max(0, Math.min(12, cur.drinks[key] + (body.set != null ? Number(body.set) - cur.drinks[key] : (body.delta === -1 ? -1 : 1))));
   const drinks = { ...cur.drinks, [key]: next };
+  const requestCups = { ...cur.request_cups };
+  // أول كوباية بتولّع بعد طلب = هي اللي عملتها. الطلب الواحد بيتحسب مرة واحدة، والكوباية بتتعلم.
+  if (next > cur.drinks[key]) {
+    const pending = await one(`SELECT id FROM coffee_requests WHERE user_id=$1 AND drink=$2 AND made_at IS NULL
+        AND at > now() - interval '3 hours' ORDER BY at DESC LIMIT 1`, user.id, key);
+    if (pending) {
+      await q('UPDATE coffee_requests SET made_at=now() WHERE id=$1', pending.id);
+      requestCups[key] = [...new Set([...(requestCups[key] || []), next])].filter((x) => x <= 4).sort();
+    }
+  }
   const cups = COFFEE_DRINKS.reduce((t, d) => t + drinks[d.key], 0);
-  await q(`INSERT INTO coffee (user_id,day,cups,drinks) VALUES ($1,$2,$3,$4::jsonb)
-           ON CONFLICT (user_id,day) DO UPDATE SET cups=excluded.cups, drinks=excluded.drinks`,
-    user.id, day, cups, JSON.stringify(drinks));
-  return { day, ...coffeeOut({ drinks }) };
+  await q(`INSERT INTO coffee (user_id,day,cups,drinks,request_cups) VALUES ($1,$2,$3,$4::jsonb,$5::jsonb)
+           ON CONFLICT (user_id,day) DO UPDATE SET cups=excluded.cups, drinks=excluded.drinks, request_cups=excluded.request_cups`,
+    user.id, day, cups, JSON.stringify(drinks), JSON.stringify(requestCups));
+  return { day, ...coffeeOut({ drinks, request_cups: requestCups }) };
 });
 route('PUT', '/api/prefs', {}, async ({ user, body }) => {
   const key = String(body.key || '');

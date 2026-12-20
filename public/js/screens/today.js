@@ -195,6 +195,10 @@ export async function todayView() {
     });
   });
   // كوباية كوباية: دوس على كوباية تولّع لحد عندها، ودوس تاني على نفس الكوباية تطفيها
+  $app.querySelectorAll('[data-ask]').forEach((b) => { b.onclick = () => act(async () => {
+    const r = await api('POST', '/api/coffee/request', { drink: b.dataset.ask });
+    toast(r.devices ? 'اتبعتلها، ووصلها إشعار' : 'اتبعتلها في الشات');
+  }); });
   $app.querySelectorAll('[data-cup]').forEach((b) => { b.onclick = () => act(async () => {
     const key = b.dataset.cup; const i = Number(b.dataset.i);
     const cur = Number(hb.coffee.drinks[key] || 0);
@@ -211,6 +215,9 @@ const CUP = {
   nescafe: '<path d="M4.2 6.8h11.2v7.4a5.4 5.4 0 0 1-5.4 5.4h-.4a5.4 5.4 0 0 1-5.4-5.4z"/><path d="M15.4 8.4h1.8a2.6 2.6 0 0 1 0 5.2h-1.8"/><path d="M3.2 21h13.2"/><path d="M7 4.2c0-1 1.4-1 1.4-2M11 4.2c0-1 1.4-1 1.4-2"/>',
   tea: '<path d="M7 4.6h9l-1.1 13.6a2.2 2.2 0 0 1-2.2 2h-2.4a2.2 2.2 0 0 1-2.2-2z"/><path d="M7.5 9.6h8"/><path d="M9.4 2.4c0 .9 1.2.9 1.2 1.8M13 2.4c0 .9 1.2.9 1.2 1.8"/>',
 };
+// المشروبات اللي ليها زرار طلب — الكلام بتاعه هو، زي ما قاله
+const ASK = { coffee: 'ممكن تعمليلي كوباية قهوة؟', tea: 'ممكن تعمليلي كوباية شاي؟' };
+
 function coffeeCard(c) {
   const menu = c.menu || [];
   const left = Number(c.left || 0);
@@ -218,9 +225,11 @@ function coffeeCard(c) {
     <div class="chead"><b>القهوة</b><span>${nf.format(c.mg)} من ${nf.format(c.limit)} مجم كافايين</span></div>
     ${menu.map((d) => {
       const n = Number(c.drinks[d.key] || 0);
-      const cups = [1, 2, 3, 4].map((i) => `<button class="cup${n >= i ? ' on' : ''}" data-cup="${d.key}" data-i="${i}" aria-label="${esc(d.name)} كوباية ${i}" title="${esc(d.name)}">
-        <svg viewBox="0 0 24 24" aria-hidden="true">${CUP[d.key] || CUP.espresso}</svg></button>`).join('');
-      return `<div class="crow"><div class="cname"><b>${esc(d.name)}</b><span>${nf.format(d.mg)} مجم للكوباية</span></div><div class="cups">${cups}</div></div>`;
+      const made = ((c.request_cups || {})[d.key] || []).map(Number);
+      const cups = [1, 2, 3, 4].map((i) => `<button class="cup${n >= i ? ' on' : ''}${made.includes(i) ? ' made' : ''}" data-cup="${d.key}" data-i="${i}" aria-label="${esc(d.name)} كوباية ${i}" title="${esc(d.name)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true">${CUP[d.key] || CUP.espresso}</svg>${made.includes(i) ? '<i class="cmade" aria-hidden="true"></i>' : ''}</button>`).join('');
+      const ask = ASK[d.key] ? `<button class="cask" data-ask="${d.key}" title="اطلب من بسنت">اطلب</button>` : '';
+      return `<div class="crow"><div class="cname"><b>${esc(d.name)}</b><span>${nf.format(d.mg)} مجم للكوباية</span></div><div class="cups">${cups}</div>${ask}</div>`;
     }).join('')}
     <div class="cfoot${c.over ? ' over' : ''}"><span>تقديري النهارده <b>${nf.format(c.mg)} مجم</b></span><span>المرجع ${nf.format(c.limit)}</span><span>فاضل <b>${nf.format(left)}</b></span></div>
     ${c.over ? `<div class="cwarn">عدّيت المرجع اليومي بـ${nf.format(c.mg - c.limit)} مجم — خفّف الباقي</div>` : ''}
