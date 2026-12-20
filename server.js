@@ -1588,7 +1588,16 @@ route('POST', '/api/meals', {}, async ({ user, body }) => {
   // لو الشاشة بعتت الكميات اللي هو قالها، بنخصمها هي؛ وإلا بنرجع لكميات الوصفة
   const stated = Array.isArray(body.used) ? body.used : null;
   const fridge = stated && stated.length ? await useStated(user, stated) : await useFromFridge(user, dish);
-  return { ok: true, fridge };
+  // الطبق نفسه بيتسجّل في أطباق البيت بيومه — سواء جه من المكتبة أو من أطباقه
+  let lib = null;
+  if (libraryId) lib = await one('SELECT title, ingredients, url, video, source FROM dish_library WHERE id=$1', libraryId);
+  const dishRecord = await recordDish(user, day, {
+    title: lib ? lib.title : (dish ? dish.title : title),
+    ingredients: lib ? lib.ingredients : (dish ? dish.ingredients : []),
+    url: lib ? lib.url : '', video: lib ? lib.video : false,
+    source: lib ? String(lib.source || '') : 'أطباق البيت',
+  });
+  return { ok: true, fridge, dish_id: dishRecord };
 });
 route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
   await q('DELETE FROM meal_plan WHERE household_id=$1 AND day=$2::date AND slot=$3', user.household_id, mealDay(params.day), String(params.slot));
@@ -1687,6 +1696,27 @@ async function useStated(user, used) {
   return { takes, notes: takes.filter((t) => t.left === 0).map((t) => `«${t.name}» خلص من التلاجة`) };
 }
 
+// كل طبق بيتحفظ بيتسجّل في أطباق البيت: الاسم والمقادير واللينك، ويوم ما اتعمل، وعدد المرات.
+// اللي جاي من النت بيتسجّل بعلامة «من النت» ولينكه، فالمرة الجاية البحث بيلاقيه مع أطباقه.
+async function recordDish(user, day, { title, ingredients, url, video, source, libraryId }) {
+  const name = String(title || '').trim().slice(0, 120);
+  if (!name) return null;
+  const ings = (Array.isArray(ingredients) ? ingredients : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 40);
+  const existing = await one('SELECT id, ingredients FROM dishes WHERE household_id=$1 AND name=$2', user.household_id, name);
+  if (existing) {
+    const merged = [...new Set([...(existing.ingredients || []), ...ings])];
+    await q(`UPDATE dishes SET ingredients=$1, url=CASE WHEN $2 <> '' THEN $2 ELSE url END,
+        video=CASE WHEN $2 <> '' THEN $3 ELSE video END, source=CASE WHEN $4 <> '' THEN $4 ELSE source END,
+        last_cooked=$5::date, cook_count=cook_count+1 WHERE id=$6`,
+      merged, url || '', !!video, source || '', day, existing.id);
+    return existing.id;
+  }
+  const r = await one(`INSERT INTO dishes (household_id,name,ingredients,url,video,source,last_cooked,cook_count)
+      VALUES ($1,$2,$3,$4,$5,$6,$7::date,1) RETURNING id`,
+    user.household_id, name, ings, url || '', !!video, source || '', day);
+  return r.id;
+}
+
 // اللي الوجبة استهلكته من التلاجة: بنخصم بنفس وحدة اللي هو كتبها، وبنقف عند صفر،
 // وبنقول اللي مش واضح بدل ما نخمّن في السكوت.
 async function useFromFridge(user, dish) {
@@ -1754,7 +1784,25 @@ route('POST', '/api/meals/build', {}, async ({ user, body }) => {
     have: x.have, total: x.total, missing_words: x.missingWords || [],
     minutes: x.minutes, source: x.source, url: x.url, video: x.video, ingredients: x.ingredients, origin: 'library',
   }));
-  return { words: b.words, protein: b.protein, picks: b.picks, ready: b.ready, core, items,
+  // وكل حاجة اختارها بتطلّع وجباتها لوحدها كمان: اختار دجاج ورز، يبقى له وصفات فراخ
+  // ووصفات رز (رز محمر، رز بالشعرية) — الرز طبق في حد ذاته مش بس مرافقة.
+  const seenIds = new Set(items.map((x) => x.library_id ? 'l' + x.library_id : 'd' + x.dish_id));
+  const each = [];
+  for (const p of b.picks) {
+    const rr = rec.rankCoverage(rows, [p.name], { core: [p.name] });
+    const list = rr.items.filter((x) => {
+      const id = x.library_id ? 'l' + x.library_id : 'd' + x.dish_id;
+      if (seenIds.has(id)) return false;
+      seenIds.add(id);
+      return true;
+    }).slice(0, 4).map((x) => ({
+      library_id: x.library_id || null, dish_id: x.dish_id || null, title: x.title,
+      covered: x.covered, cov: 1, have: x.have, total: x.total,
+      minutes: x.minutes, source: x.source, url: x.url, video: x.video, ingredients: x.ingredients, origin: 'library',
+    }));
+    if (list.length) each.push({ name: p.name, cat: p.cat, items: list });
+  }
+  return { words: b.words, protein: b.protein, picks: b.picks, ready: b.ready, core, items, each,
     partial: r.partial || pool.length !== r.items.length, best: r.best, core_total: r.coreTotal,
     // مفيش طبق في مكتبته فيه البروتين والخضار اللي اختارهم: الشاشة تروح للنت بدل «أقرب حاجة»
     need_web: items.length === 0 || r.partial };
@@ -1875,7 +1923,8 @@ route('POST', '/api/meals/from-web', {}, async ({ user, body }) => {
     user.household_id, day, slot, row.id, title);
   const stated = Array.isArray(body.used) ? body.used : null;
   const fridge = stated && stated.length ? await useStated(user, stated) : await useFromFridge(user, { title, ingredients: ings, amounts: [] });
-  return { ok: true, library_id: row.id, fridge };
+  const dishRecord = await recordDish(user, day, { title, ingredients: ings, url, video: !!body.video, source: 'من النت' });
+  return { ok: true, library_id: row.id, fridge, dish_id: dishRecord };
 });
 
 // «اقترح لي»: طبق من المكتبة مش متخطّط في آخر ٧ أيام، ولو كله متخطّط بيرجع أقدم واحد اتخطّط
@@ -3740,12 +3789,21 @@ async function upcomingFor(user, ctx = {}) {
   return out.filter((x) => x.title && x.url).sort((a, b) => a.at_ms - b.at_ms);
 }
 
-route('GET', '/api/reminders/due', {}, async ({ user }) => {
+route('GET', '/api/reminders/due', {}, async ({ user, req }) => {
   const items = await dueFor(user);
+  // سجل السؤال: منه بنعرف بعدين هل الموبايل سأل وقت التذكير ولا الخدمة كانت واقفة
+  const keys = (items || []).map((i) => i.key).slice(0, 20).join(',');
+  q('INSERT INTO poll_log (user_id,items,keys,ip) VALUES ($1,$2,$3,$4)', user.id, (items || []).length, keys, clientIp(req)).catch(() => {});
+  q(`DELETE FROM poll_log WHERE user_id=$1 AND id NOT IN (SELECT id FROM poll_log WHERE user_id=$1 ORDER BY id DESC LIMIT 300)`, user.id).catch(() => {});
   // missed: التذكيرات اللي وقتها عدّى النهارده (الأذكار دلوقتي) — عشان اللي بيقرا يعرف الفرق بين
   // «مفيش حاجة مستنية» و«كان فيه حاجة ووقتها فات»
   return { now: hhmm(), items, missed: items.missed || [], upcoming: await upcomingFor(user) };
 });
+// سجل الأسئلة للمالك: «الموبايل سأل امتى، وكان فيه إيه» — تشخيص الإشعارات اللي مش بتوصل
+route('GET', '/api/reminders/polls', { owner: true }, async ({ user }) => ({
+  polls: (await all(`SELECT to_char(at AT TIME ZONE 'Africa/Cairo','YYYY-MM-DD HH24:MI') AS at, items, keys, ip
+    FROM poll_log WHERE user_id=$1 ORDER BY id DESC LIMIT 30`, user.id)),
+}));
 
 route('GET', '/api/push/key', {}, async ({ user }) => ({
   key: VAPID ? VAPID.publicKey : null,

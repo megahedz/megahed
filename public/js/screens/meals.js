@@ -164,18 +164,22 @@ function slotSheet(day, slot, d, fr) {
   };
 
   let lastLib = null; let lastWeb = null;
-  const sugRow = (x, fromWeb) => `<button class="sug" data-${fromWeb ? 'w' : 'l'}="${esc(String(fromWeb ? x.web_id : (x.library_id || x.dish_id)))}">
+  // groupName: صف من قسم «وجبات كذا لوحدها» — مش لازم يقول «فيه كل اللي اختارته»
+  const sugRow = (x, fromWeb, groupName) => `<button class="sug" data-${fromWeb ? 'w' : 'l'}="${esc(String(fromWeb ? x.web_id : (x.library_id || x.dish_id)))}">
     <b>${esc(x.title)}${fromWeb ? ' <span class="pill">من النت</span>' : ''}</b>
-    <span>${x.cov >= 1 ? 'فيه كل اللي اختارته' : `فيه ${nf.format(x.covered)} من ${nf.format((lastLib && lastLib.core_total) || 0)}`}${x.minutes ? ` · ${nf.format(x.minutes)} دقيقة` : ''}${x.video ? ' · فيديو' : ''}</span></button>`;
+    <span>${groupName ? `وجبة ${esc(groupName)}` : (x.cov >= 1 ? 'فيه كل اللي اختارته' : `فيه ${nf.format(x.covered)} من ${nf.format((lastLib && lastLib.core_total) || 0)}`)}${x.minutes ? ` · ${nf.format(x.minutes)} دقيقة` : ''}${x.video ? ' · فيديو' : ''}</span></button>`;
 
   const drawSug = (lib, web) => {
     lastLib = lib || lastLib; lastWeb = web || lastWeb;
     const L = (lastLib && lastLib.items) || [];
     const W = (lastWeb && lastWeb.items) || [];
-    res.innerHTML = `${L.length ? `<div class="sub mt8">${lastLib.partial ? 'مفيش طبق فيه كل اللي اختارته — دي أقرب حاجة' : 'من مكتبتك'}</div>${L.map((x) => sugRow(x, false)).join('')}` : ''}
+    const E = (lastLib && lastLib.each) || [];
+    res.innerHTML = `${L.length ? `<div class="sub mt8">${lastLib.partial ? 'مفيش طبق فيه كل اللي اختارته — دي أقرب حاجة' : 'اللي فيه كل اللي اختارته'}</div>${L.map((x) => sugRow(x, false)).join('')}` : ''}
+      ${E.map((g) => `<div class="sub mt8">وجبات ${esc(g.name)} لوحدها</div>${g.items.map((x) => sugRow(x, false, g.name)).join('')}`).join('')}
       ${W.length ? '<div class="sub mt8">من النت — مش من مكتبتك</div>' + W.map((x) => sugRow(x, true)).join('') : ''}
-      ${!L.length && !W.length ? '<div class="sub mt8">مفيش اقتراح على اللي اختارته. جرّب اختيار تاني، أو دوّر من النت.</div>' : ''}`;
-    res.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => recipe(L.find((x) => String(x.library_id || x.dish_id) === b.dataset.l), false); });
+      ${!L.length && !W.length && !E.length ? '<div class="sub mt8">مفيش اقتراح على اللي اختارته. جرّب اختيار تاني، أو دوّر من النت.</div>' : ''}`;
+    const all = [...L, ...E.flatMap((g) => g.items)];
+    res.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => recipe(all.find((x) => String(x.library_id || x.dish_id) === b.dataset.l), false); });
     res.querySelectorAll('[data-w]').forEach((b) => { b.onclick = () => recipe(W.find((x) => String(x.web_id) === b.dataset.w), true); });
   };
   const askWeb = async () => {

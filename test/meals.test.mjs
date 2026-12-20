@@ -82,7 +82,8 @@ try {
 
   // 7. النسخة الاحتياطية + الشاشة
   const data = JSON.parse((await him('GET', '/api/export')).text);
-  assert.ok(Array.isArray(data.dishes) && data.dishes.length === 3);
+  // الأطباق بقت بتتسجّل لما الوجبة تتحفظ، فبيزيد عددها عن التلاتة اللي اتكتبوا بإيدهم
+  assert.ok(Array.isArray(data.dishes) && data.dishes.length >= 3, 'أطباق البيت في النسخة: ' + (data.dishes || []).length);
   assert.ok(Array.isArray(data.meal_plan) && data.meal_plan.length >= 2);
   const core = await (await fetch(base + '/js/core.js')).text();
   assert.match(core, /\['meals', 'نطبخ إيه'\]/);

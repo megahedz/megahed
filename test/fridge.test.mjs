@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { scratchDb, startServer, client } from './lib.mjs';
 import { VEGETABLES, CARBS } from '../lib/fridge.js';
+import { sameName } from '../lib/recipes.js';
 
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const db = await scratchDb();
@@ -80,6 +81,41 @@ try {
   assert.equal(Number(after2.qty), Number(meatBefore.qty) - 0.5, 'والكمية قلت بنص كيلو');
   ok('الكمية اللي بيقولها هي اللي بتتخصم، مش الوصفة ولا التلاجة كلها');
 
+  // كل اختيار بيطلّع وجباته لوحده كمان: دجاج + رز = وصفات فراخ ووصفات رز
+  const both = (await him('POST', '/api/meals/build', { picks: [{ name: 'دجاج', cat: 'protein' }, { name: 'رز', cat: 'carb' }] })).body;
+  assert.ok(both.each.length >= 2, 'قسم لكل اختيار');
+  const riceGroup = both.each.find((g) => g.name === 'رز');
+  assert.ok(riceGroup && riceGroup.items.length > 0, 'ووجبات الرز لوحدها');
+  assert.ok(riceGroup.items.some((x) => /رز|أرز/.test(x.title)), 'وكلها أطباق رز');
+  const chickenGroup = both.each.find((g) => g.name === 'دجاج');
+  assert.ok(chickenGroup && chickenGroup.items.length > 0, 'ووجبات الدجاج لوحدها');
+  assert.ok(!chickenGroup.items.some((x) => riceGroup.items.some((r) => r.title === x.title)), 'ومفيش طبق مكرر بين القسمين');
+  ok('كل اختيار بيطلّع وجباته لوحدها (دجاج ورز) من غير تكرار');
+
+  // مرادفات المطبخ المصري: الكلمة اللي بيقولها واللي في المكتبة نفس الحاجة، في الاتجاهين
+  for (const [a, b] of [['دجاج', 'فراخ'], ['سُدق', 'سجق'], ['مفروم', 'لحمة مفرومة'], ['شوي', 'مشوي'], ['رز', 'أرز'], ['باذنجان', 'بتنجان']]) {
+    assert.ok(sameName(a, b) && sameName(b, a), `${a} = ${b} في الاتجاهين`);
+  }
+  assert.ok(!sameName('مشوي', 'مسلوق'), 'والكلمات المختلفة مش بتتلخبط');
+  assert.ok(!sameName('فراخ', 'سمك'), 'والبروتينات مش بتدوب في بعض');
+  ok('المرادفات المصرية شغالة في الاتجاهين (دجاج/فراخ، سُدق/سجق، مفروم/لحمة مفرومة، شوي/مشوي)');
+
+  // كل طبق بيتحفظ بيتسجّل في أطباق البيت بيومه، واللي من النت بيتسجّل بعلامته ولينكه
+  const libPick = (await him('GET', '/api/meals')).body.library.find((x) => x.url);
+  const d3 = (await him('GET', '/api/meals')).body.today;
+  const saveLib = (await him('POST', '/api/meals', { day: d3, slot: 'breakfast', library_id: libPick.id })).body;
+  assert.ok(saveLib.dish_id, 'الطبق اتحفظ في أطباق البيت');
+  const dishes = (await him('GET', '/api/meals')).body.dishes;
+  const rec = dishes.find((x) => x.id === saveLib.dish_id);
+  assert.equal(rec.name, libPick.title, 'بنفس الاسم');
+  assert.ok((rec.ingredients || []).length > 0, 'ومعاه مقاديره');
+  ok('الطبق اللي من مكتبته بيتسجّل في أطباق البيت');
+
+  const webSave = (await him('POST', '/api/meals/from-web', { day: d3, slot: 'dinner', web_id: 'x1', title: 'طاجن فراخ بالبطاطس بالكريمة', minutes: 40, url: 'https://example.test/r/1', video: true, ingredients: ['فراخ', 'بطاطس'] })).body;
+  const webDish = (await him('GET', '/api/meals')).body.dishes.find((x) => x.id === webSave.dish_id);
+  assert.equal(webDish.name, 'طاجن فراخ بالبطاطس بالكريمة');
+  ok('واللي من النت بيتسجّل باسمه ولينكه وعلامته');
+
   const none = (await him('POST', '/api/meals/build', {})).body;
   assert.ok(none.error, 'من غير اختيار: بيقول اختار حاجة');
   ok('مفيش اختيار = رسالة مفهومة');
@@ -89,6 +125,9 @@ try {
   assert.ok(web.reason, 'ورسالته موجودة');
   ok('لو النت مش متاح بيقول، مابيقعش');
 
+  // نرجّع الفراخ للتلاجة قبل ما نختبر الخصم (التستات اللي فوق ممكن تكون استهلكتها)
+  const chRow = (await him('GET', '/api/fridge')).body.items.find((x) => x.name === 'فراخ');
+  if (chRow) await him('PATCH', `/api/fridge/${chRow.id}`, { qty: 2 });
   // الخصم من التلاجة لما الوجبة تتحفظ: بنفس الوحدة، وبيقف عند صفر
   const lib = (await him('GET', '/api/meals')).body.library;
   const chickenDish = lib.find((x) => (x.ingredients || []).some((i) => /فراخ|دجاج/.test(i)));
