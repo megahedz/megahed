@@ -832,6 +832,22 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .keyline{white-space:pre-wrap;word-break:break-all;font-size:11px;margin:8px 0 0}
 .srvstep{white-space:normal;font-weight:500;font-size:13.5px;line-height:1.6}
 .srvrow .n.srvstep{white-space:normal;overflow:visible;text-overflow:clip}
+/* شاشة السيرفر: أربع خانات فوق (معالج/ذاكرة/ديسك/حرارة)، وتحتها الحاويات بأزرارها */
+.srvgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px}
+.srvtile{border:1px solid var(--line);border-radius:var(--r-sm);padding:11px 13px;background:var(--glass-strong)}
+.srvtile .v{font-size:24px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1}
+.srvtile .l{font-size:12.5px;color:var(--ink2);margin-top:3px;font-weight:600}
+.srvtile .n{font-size:11.5px;color:var(--ink2);margin-top:2px;min-height:15px;line-height:1.4}
+.srvtile.warn .v{color:var(--gold)} .srvtile.bad .v{color:var(--red)}
+.srvrow{gap:9px}
+.srvrow .nwrap{flex:1 1 auto;min-width:0}
+.srvrow .nwrap .n{flex:none;white-space:normal;word-break:break-word;font-size:14.5px;line-height:1.3}
+.srvrow .nwrap .s{text-align:start;max-width:100%;font-size:12px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srvrow .cbtns{display:flex;gap:6px;flex:0 0 auto}
+.srvrow .btn.sm{padding:6px 11px;min-height:34px;font-size:13px;border-radius:10px}
+.srvtile.muted .v{font-size:17px;font-weight:700;color:var(--ink2)}
+.logbox{max-height:52vh;overflow:auto;background:var(--bar-track);border-radius:12px;padding:12px;font-size:11.5px;line-height:1.6;white-space:pre-wrap;word-break:break-all;text-align:left;margin:0 0 12px}
+
 .done{text-decoration:line-through;opacity:.6}
 .tstart{text-align:start}
 .tend{text-align:end}

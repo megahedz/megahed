@@ -1,7 +1,6 @@
 // السيرفر: أرقام الجهاز اللي البرنامج شغال عليه.
 
-import { act, api, esc, formSheet, nf, shell, state, toast } from '../core.js';
-import { controlPanel } from './control.js';
+import { act, api, closeSheet, esc, nf, sheet, shell, state, toast } from '../core.js';
 
 export const srvGB = (n) => nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10);
 // العد بالعربي: يوم/يومين/٣ أيام، مش «2 يوم»
@@ -43,114 +42,6 @@ export const srvSpan = (txt) => {
   return s;
 };
 
-export const srvBoxText = (c) => {
-  const s = String(c.status || '');
-  if (c.state === 'running') { const m = /^Up (.+)$/.exec(s); return m ? `شغال من ${srvSpan(m[1])}` : 'شغال'; }
-  const ex = /^Exited \((\d+)\)(?: (.+) ago)?$/.exec(s);
-  if (ex) return `وقف بكود ${ex[1]}${ex[2] ? ` من ${srvSpan(ex[2])}` : ''}`;
-  const rs = /^Restarting \((\d+)\)(?: (.+) ago)?$/.exec(s);
-  if (rs) return `بيعيد التشغيل${rs[2] ? ` من ${srvSpan(rs[2])}` : ''}`;
-  return `${SRV_STATE[c.state] || c.state}${s ? ' · ' + s : ''}`;
-};
-
-export const srvBar = (pct, lvl) => `<div class="bar ${lvl}"><i style="width:${Math.max(0, Math.min(100, Number(pct) || 0))}%"></i></div>`;
-
-export function srvHtml(d) {
-  if (!d.ok) {
-    return `<div class="warnbox">${esc(d.why)}</div>
-      <section class="card"><h2>إزاي تظبطها</h2>
-        <div class="sub">الأرقام بتيجي من الـ webhook بتاع بوت n8n على السيرفر. خطوتين مرة واحدة، ومفيش ملف إعدادات ولا أوامر:</div>
-        ${(d.steps || []).map((step, i) => `<div class="srvrow"><span class="step">${nf.format(i + 1)}</span><span class="n srvstep">${esc(step.text)}
-          ${step.cmd ? `<pre class="cmd mt8" dir="ltr">${esc(step.cmd)}</pre>` : ''}</span></div>`).join('')}
-        <button class="btn mt10" id="monsetup">ظبط المراقبة</button>
-        <div class="sub mt8">العنوان والتوكن بيتحفظوا في قاعدة البيانات ومابيتعرضوش تاني، وكل واحد فيهم منفصل عن بتاع التحكم.</div>
-        ${d.detail ? `<pre class="cmd" dir="ltr">${esc(d.detail)}</pre>` : ''}
-      </section>`;
-  }
-  const h = d.host || {}, cpu = d.cpu || {}, mem = d.mem || null;
-  const cores = Array.isArray(cpu.per_core) ? cpu.per_core : [];
-  const load = Array.isArray(h.load) ? h.load : [0, 0, 0];
-  const down = Number(d.containers_down) || 0;
-  const boxes = (d.containers || []).slice().sort((a, b) => (a.state === 'running') - (b.state === 'running') || String(a.name).localeCompare(String(b.name)));
-  const memPct = mem && mem.total ? (mem.used / mem.total) * 100 : 0;
-  const temp = d.temp_max;
-  const hot = temp == null ? '' : temp >= 80 ? 'bad' : temp >= 70 ? 'warn' : '';
-  const others = (d.temps || []).filter((t) => t.c !== temp).slice(0, 4);
-  return `
-  ${d.stale ? `<div class="warnbox">القراءة وقفت: آخر قراءة ${srvAge(d.age_s)}. اللي بيقرا على السيرفر ممكن يكون واقف، وجرّب الأمر ده على السيرفر:</div>
-    <pre class="cmd mb12" dir="ltr">sudo systemctl restart megaheds-monitor</pre>` : ''}
-  <section class="card">
-    <div class="srvhero"><span class="dot ${down ? 'bad' : d.docker_error ? 'warn' : ''}"></span>
-      <div><div class="srvstate ${down ? 'bad' : ''}">${down ? (down === 1 ? 'فيه كونتينر واقف' : down === 2 ? 'فيه كونتينرين واقفين' : `فيه ${nf.format(down)} كونتينرات واقفة`) : d.docker_error ? 'حالة الكونتينرات مش معروفة' : 'كل حاجة شغالة'}</div>
-      <div class="sub">${esc(h.name || 'السيرفر')} · ${srvUptime(Number(h.uptime_s) || 0)}</div></div>
-    </div>
-    <div class="srvmeta"><div><b class="iso" dir="ltr">${esc(h.kernel || '—')}</b>النواة</div><div><b>${nf.format(Number(h.cores) || 0)}</b>أنوية</div><div><b>${srvAge(d.age_s)}</b>آخر قراءة</div></div>
-  </section>
-  <section class="card"><h2>التحديث الأوتوماتيكي</h2>
-    ${(() => {
-      const u = d.deploy || {};
-      // مفيش ملف حالة ≠ التايمر مش متثبت: الملف بيتكتب في أول دورة بعد ما التحديث ده ينزل.
-      // فبنقول اللي إحنا عارفينه بس، ومابنطلبش تثبيت على أساس غياب الملف.
-      if (!u.known) return `<div class="sub">لسه مافيش تقرير من التحديث الأوتوماتيكي على الجهاز ده. لو التايمر متثبت، أول دورة بتكتب التقرير في خلال دقيقتين. تتأكد بالأمر: <span class="iso" dir="ltr">bash deploy/autodeploy.sh status</span></div>`;
-      const when = u.at ? srvAge(Math.max(0, Math.round((Date.now() - Date.parse(u.at)) / 1000))) : '—';
-      return `<div class="srvstate ${u.ok ? '' : 'bad'}">${u.ok ? 'شغال أوتوماتيك' : 'آخر محاولة فشلت'}</div>
-        <div class="srvmeta"><div><b class="iso" dir="ltr">${esc(u.sha || '—')}</b>الشغال</div><div><b class="iso" dir="ltr">${esc(u.remote || '—')}</b>على GitHub</div><div><b>${when}</b>آخر فحص</div></div>
-        ${u.ok ? `<div class="sub mt8">مش محتاج تعمل حاجة: أول ما يوصل كوميت جديد على ${esc(u.branch || 'main')}، السيرفر بينزّله ويعيد البناء لوحده.</div>` : `<div class="sub mt8 goldmt4">${esc(u.note || 'المحاولة الأخيرة مافحلتش.')}${String(u.note || '').includes('autodeploy.sh log') ? '' : ' وده بيبان كمان في اللوج: <span class="iso" dir="ltr">bash deploy/autodeploy.sh log 40</span>'}</div>`}`;
-    })()}
-  </section>
-  <section class="card"><h2>تطبيق الموبايل (APK)</h2>
-    ${(() => {
-      const a = d.apk || {};
-      if (!a.known) return `<div class="sub">مفيش نسخة مبنية على السيرفر${a.error ? ` — آخر بناء فشل: ${esc(a.error)}` : ''}. البناء بيشتغل لوحده لما حاجة في android/ تتغير.</div>`;
-      const when = a.built_at ? srvAge(Math.max(0, Math.round((Date.now() - Date.parse(a.built_at)) / 1000))) : '—';
-      return `<div class="srvmeta"><div><b class="iso" dir="ltr">${esc(a.sha || '—')}</b>الكوميت</div><div><b>${nf.format(Number(a.code) || 0)}</b>رقم البناء</div><div><b>${when}</b>اتبنى</div></div>
-        <div class="sub mt8 iso" dir="ltr">${esc(a.file || '')}</div>
-        ${a.error ? `<div class="sub mt8 goldmt4">آخر محاولة فشلت: ${esc(a.error)}</div>` : ''}`;
-    })()}
-  </section>
-  <section class="card"><h2>المعالج</h2>
-    <div class="srvbig">${nf.format(Math.round(Number(cpu.pct || 0) * 10) / 10)}<small>%</small></div>
-    ${srvBar(cpu.pct, srvLevel(cpu.pct, 80, 95))}
-    <div class="srvmeta"><div><b>${nf.format(load[0])}</b>حمل دقيقة</div><div><b>${nf.format(load[1])}</b>٥ دقايق</div><div><b>${nf.format(load[2])}</b>١٥ دقيقة</div></div>
-    ${cores.length ? `<div class="srvcores" aria-hidden="true">${cores.map((c) => `<i style="--h:${Math.max(2, Math.min(100, Number(c) || 0))}%"></i>`).join('')}</div>` : ''}
-    ${cores.length ? `<div class="sub mt6">كل عمود نواة، وارتفاعه قد إيه هي مشغولة.</div>` : ''}
-  </section>
-  <section class="card"><h2>الرام</h2>
-    ${mem ? `<div class="srvbig">${srvGB(mem.used)}<small>من ${srvGB(mem.total)} جيجا</small></div>
-      ${srvBar(memPct, srvLevel(memPct, 85, 95))}
-      <div class="sub mt8">فاضي ${srvGB(mem.avail)} جيجا${mem.swap_total ? ` · سواب ${srvGB(mem.swap_used)} من ${srvGB(mem.swap_total)}` : ' · مفيش سواب'}</div>`
-      : '<div class="empty">الرام ما اتقريتش</div>'}
-  </section>
-  <section class="card"><h2>الديسك</h2>
-    ${(d.disks || []).length ? d.disks.map((k) => `<div class="disk">
-      <div class="dtop"><span>${esc(SRV_DISK[k.mount] || k.mount)} <span class="sub" dir="ltr">${esc(k.mount)}</span></span><b>${nf.format(Math.round(k.pct))}%</b></div>
-      ${srvBar(k.pct, srvLevel(k.pct, 85, 93))}
-      <div class="sub">${srvGB(k.used)} من ${srvGB(k.total)} جيجا · فاضل ${srvGB(k.avail)} جيجا</div>
-    </div>`).join('') : '<div class="empty">مفيش ديسك اتقرا</div>'}
-    ${(d.missing || []).includes('/mnt/hdd') ? `<div class="sub mt10gold">الهارد الخارجي (/mnt/hdd) مش مربوط في n8n، فمساحته مش ظاهرة. ضيف السطر ده لخدمة n8n في <span class="iso" dir="ltr">docker-compose</span>:</div>
-      <pre class="cmd mt8" dir="ltr">- /mnt/hdd:/host/mnt/hdd:ro</pre>` : ''}
-  </section>
-  <section class="card"><h2>الحرارة</h2>
-    ${temp == null ? '<div class="empty">مفيش حساس حرارة بيرد على السيرفر</div>' : `
-      <div class="srvbig ${hot}">${nf.format(Math.round(temp * 10) / 10)}<small>°C</small></div>
-      <div class="sub">${esc(d.temp_label || 'أعلى حساس')}${temp >= 80 ? ' · سخن، شوف الهوا' : temp >= 70 ? ' · بقى دافي' : ''}</div>
-      ${others.length ? `<div class="srvmeta">${others.map((t) => `<div><b>${nf.format(Math.round(t.c))}°</b>${esc(t.label)}</div>`).join('')}</div>` : ''}`}
-  </section>
-  <section class="card"><h2>الكونتينرات</h2>
-    ${d.docker_error ? `<div class="warnbox" dir="auto">${esc(d.docker_error)}</div>` : ''}
-    ${boxes.length ? `<div class="sub mb2">${nf.format(boxes.length - down)} شغال من ${nf.format(boxes.length)}</div>
-      ${boxes.map((c) => `<div class="srvrow ${c.state === 'running' ? '' : 'off'}"><span class="dot ${c.state === 'running' ? '' : c.state === 'restarting' ? 'warn' : 'bad'}"></span>
-        <span class="n">${esc(c.name)}</span>
-        <span class="s">${esc(srvBoxText(c))}</span></div>`).join('')}`
-      : (d.docker_error ? '' : '<div class="empty">مفيش كونتينرات</div>')}
-  </section>
-  <div class="sub note2">بيتقرأ من السيرفر عبر بوت n8n، والشاشة بتسأل كل ٢٠ ثانية وهي مفتوحة.</div>`;
-}
-
-
-// ---------- تنبيهات السيرفر ----------
-// نفس أرقام الشاشة، بس اللي بيصحّي الموبايل: مفتاح لكل نوع، وحدّ لكل نوع، ووقت هدوء.
-// اللي مش بيتبعت بيتقال بصراحة (زي عمر الباكاب لو النود القديم لسه في n8n).
 export const ALERT_KIND = {
   containers: { t: 'حاوية واقفة', h: 'لو أي حاوية من الستة وقفت قراءتين ورا بعض' },
   disk: { t: 'الديسك', h: 'تحذير عند النسبة الأولى، وخطر عند التانية' },
@@ -219,92 +110,191 @@ export function alertsSettingsFrom(root) {
   };
 }
 
+// ---------- السيرفر ----------
+// شاشة واحدة: الحالة فوق، وبعدها التحكم، وبعدها المراقبة. كل الأرقام من الجهاز نفسه،
+// والحاويات من محرك دوكر مباشرة — مفيش توكن ولا ويب هوك ولا n8n في الطريق.
+
 export async function serverView() {
   shell('server', `<div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>السيرفر</b><button class="link fs13" id="srvrefresh">حدّث</button></div>
-  <div id="srv"><div class="sub empty16">بيقرا…</div></div>
-  <div id="monsec"></div>
-  <div id="ctlsec"></div>
+  <div id="srvstat"></div>
+  <div id="srvctl"></div>
+  <div id="srvmon"></div>
   <div id="alerts"></div>`);
-  const box = document.getElementById('srv');
+  const statBox = document.getElementById('srvstat');
+  const ctlBox = document.getElementById('srvctl');
+  const monBox = document.getElementById('srvmon');
   const abox = document.getElementById('alerts');
-  const monsec = document.getElementById('monsec');
-  const ctlsec = document.getElementById('ctlsec');
+
+  const level = (pct) => (pct >= 90 ? 'bad' : pct >= 75 ? 'warn' : '');
+  const tile = (label, value, note, lvl) => `<div class="srvtile ${lvl || ''}"><div class="v">${value}</div><div class="l">${esc(label)}</div><div class="n">${esc(note || '')}</div></div>`;
+
+  // الحالة: أرقام الجهاز + الحاويات الواقفة. بتتعرض حتى لو السوكيت مش متاح.
+  const drawStatus = (d) => {
+    const h = d.host || {};
+    const list = d.containers || [];
+    const down = list.filter((c) => !c.up);
+    const cpu = (h.cpu && h.cpu.pct) || 0;
+    const mem = (h.mem && h.mem.pct) || 0;
+    const dsk = (h.disk && h.disk.pct) || 0;
+    statBox.innerHTML = `<section class="card"><h2>الحالة</h2>
+      <div class="srvgrid">
+        ${tile('المعالج', `${nf.format(cpu)}%`, h.cpu ? `${nf.format(h.cpu.cores)} نواة · حمل ${nf.format(h.cpu.load)}` : '', level(cpu))}
+        ${tile('الذاكرة', `${nf.format(mem)}%`, h.mem ? `${srvGB(h.mem.used)} من ${srvGB(h.mem.total)} جيجا` : '', level(mem))}
+        ${tile('الديسك', `${nf.format(dsk)}%`, h.disk ? `فاضي ${srvGB(h.disk.free)} جيجا` : 'مش متاح', level(dsk))}
+        ${tile('الحرارة', h.temp == null ? 'مش متاح' : `${nf.format(h.temp)}°`, h.temp == null ? 'حساس الجهاز مش مقروء من جوه الحاوية' : '', h.temp == null ? 'muted' : level(h.temp >= 65 ? 80 : 0))}
+      </div>
+      <div class="sub mt10">${d.available
+    ? (down.length
+      ? `<b class="red">${arCount(down.length, 'حاوية واقفة', 'حاويتين واقفين', 'حاويات واقفة', 'حاوية واقفة')}:</b> ${down.slice(0, 4).map((c) => esc(c.name)).join('، ')}`
+      : `كل الحاويات شغالة${list.length ? ` (${nf.format(list.length)})` : ''}.`)
+    : 'محرك دوكر مش متاح من جوه البرنامج، فالحاويات مش بتتقري.'}</div>
+      <div class="sub">${esc(srvUptime(h.uptime || 0))}${d.portfolio && d.portfolio.ok != null ? ` · البورتفوليو ${d.portfolio.ok ? 'شغال' : 'مش رادّ'}` : ''}</div>
+    </section>`;
+  };
+
+  const boxRow = (c) => `<div class="srvrow ${c.up ? '' : 'off'}"><i class="dot ${c.up ? '' : 'bad'}"></i>
+      <div class="nwrap">
+        <div class="n">${esc(c.name)}${c.protected ? ' <span class="pill">محمية</span>' : ''}</div>
+        <div class="s">${esc(srvSpan(c.status) || SRV_STATE[c.state] || c.status || c.state)}</div>
+      </div>
+      <div class="cbtns">
+        <button class="btn alt sm" data-logs="${esc(c.name)}">لوجز</button>
+        ${c.protected ? '' : `<button class="btn sm" data-restart="${esc(c.name)}">ريستارت</button>`}
+      </div>
+    </div>`;
+
+  // التحكم: نفس أزرار البوت، على الشاشة. لو السوكيت مش متاح بنقول ليه بالعربي، مش أصفار.
+  const drawControl = (d) => {
+    if (!d.available) {
+      ctlBox.innerHTML = `<section class="card"><h2>التحكم</h2>
+        <div class="warnbox">مش قادر أوصل لمحرك دوكر من جوه البرنامج، فمفيش حاويات ولا لوجز ولا ريستارت هنا.
+          ده معناه إن سطر <b dir="ltr">/var/run/docker.sock</b> اللي في <b dir="ltr">docker-compose.yml</b> لسه ماوصلش للحاوية — وأول نشر بعده بيتطبق لوحده من غير أي أمر.</div>
+        <div class="sub">الأرقام اللي فوق حقيقية وبتتقرا من الجهاز نفسه؛ اللي مش متاح بيقول «مش متاح» ومش بيتحسب صفر.</div>
+      </section>`;
+      return;
+    }
+    const rest = d.rest;
+    const until = rest && rest.until ? new Date(rest.until).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+    ctlBox.innerHTML = `<section class="card"><h2>التحكم</h2>
+      <div class="row flat6">
+        <button class="btn alt sm" id="srest" ${rest ? 'disabled' : ''}>ريّح ساعة</button>
+        <button class="btn alt sm" id="swake" ${rest ? '' : 'disabled'}>صحّي الخدمات</button>
+        <button class="btn alt sm" id="scheck">فحص كامل</button>
+      </div>
+      ${rest
+    ? `<div class="sub mt8">الخدمات واقفة لحد ${esc(until)}${(rest.stopped || []).length ? ` — اللي وقف: ${rest.stopped.map(esc).join('، ')}` : ''}.</div>`
+    : '<div class="sub mt8">«ريّح ساعة» بيوقف الخدمات التقيلة ساعة ويرجّعها لوحده. البرنامج وقاعدته والمحاويات المحمية مابيتلمسوش.</div>'}
+      <div id="scheckout" class="sub mt8"></div>
+      <div class="mt10">${(d.containers || []).map(boxRow).join('') || '<div class="sub">مفيش حاويات.</div>'}</div>
+      ${(d.errors || []).length ? `<div class="sub mt10"><b>آخر أخطاء:</b>${d.errors.slice(0, 4).map((e) => `<div dir="ltr">${esc(e.container)}: ${esc(e.line)}</div>`).join('')}</div>` : ''}
+    </section>`;
+
+    // الباسورد بيتطلب مرة واحدة وبيتصرف له تصريح ٥ دقايق؛ كل أمر تحكم بيمشي بالتصريح ده.
+    const askPassword = () => new Promise((resolve) => {
+      const s = sheet(`<form class="f" id="pwform"><h2>الباسورد</h2>
+        <input class="span2" type="password" name="password" placeholder="باسوردك" autocomplete="current-password">
+        <div class="f two"><button class="btn" type="submit">تمام</button><button class="btn ghost" type="button" id="pwcancel">إلغاء</button></div></form>`);
+      const done = (v) => { closeSheet(); resolve(v); };
+      s.querySelector('#pwcancel').onclick = () => done('');
+      s.querySelector('#pwform').onsubmit = (e) => { e.preventDefault(); done(String(new FormData(s.querySelector('#pwform')).get('password') || '')); };
+    });
+    const guarded = async (fn) => {
+      try { return await fn(); } catch (e) {
+        if (!/الباسورد/.test(e.message || '')) throw e;
+        const pw = await askPassword();
+        if (!pw) return null;
+        const g = await api('POST', '/api/control/unlock', { password: pw });
+        state.srvGrant = g.grant;
+        return fn();
+      }
+    };
+    const hdr = () => ({ 'x-mh-grant': state.srvGrant || '' });
+
+    ctlBox.querySelector('#srest').onclick = () => act(async () => {
+      const r = await guarded(() => api('POST', '/api/server/rest', { minutes: 60 }, hdr()));
+      if (!r) return;
+      toast(r.stopped.length ? `وقفت ${arCount(r.stopped.length, 'حاوية', 'حاويتين', 'حاويات', 'حاوية')} ساعة` : 'مفيش حاجة تقيلة توقف');
+      await load();
+    });
+    ctlBox.querySelector('#swake').onclick = () => act(async () => {
+      const r = await guarded(() => api('POST', '/api/server/wake', {}, hdr()));
+      if (!r) return;
+      toast(r.back.length ? `رجعت ${arCount(r.back.length, 'حاوية', 'حاويتين', 'حاويات', 'حاوية')}` : 'مفيش حاجة واقفة');
+      await load();
+    });
+    ctlBox.querySelector('#scheck').onclick = () => act(async () => {
+      const r = await api('POST', '/api/server/check', {});
+      const out = ctlBox.querySelector('#scheckout');
+      if (!out) return;
+      if (r.reason) { out.textContent = r.reason; return; }
+      out.innerHTML = r.ok
+        ? 'كل حاجة تمام.'
+        : `فيه مشكلة: ${esc((r.down || []).join('، ') || 'مفيش حاويات واقفة')}${r.disk_pct != null ? ` · الديسك ${nf.format(r.disk_pct)}%` : ''}${r.portfolio && r.portfolio.ok === false ? ' · البورتفوليو مش رادّ' : ''}`;
+    });
+    ctlBox.querySelectorAll('[data-restart]').forEach((b) => {
+      b.onclick = () => act(async () => {
+        const r = await guarded(() => api('POST', `/api/server/container/${encodeURIComponent(b.dataset.restart)}/restart`, {}, hdr()));
+        if (!r) return;
+        toast(`اتعمل ريستارت لـ${b.dataset.restart}`);
+        await load();
+      });
+    });
+    ctlBox.querySelectorAll('[data-logs]').forEach((b) => {
+      b.onclick = () => act(async () => {
+        const r = await guarded(() => api('GET', `/api/server/container/${encodeURIComponent(b.dataset.logs)}/logs`, null, hdr()));
+        if (!r) return;
+        const s = sheet(`<div class="f"><h2>لوجز ${esc(b.dataset.logs)}</h2>
+          <pre class="logbox" dir="ltr">${esc((r.text || '').slice(-4000) || 'مفيش لوجز')}</pre>
+          <button class="btn ghost" type="button" id="lclose">اقفل</button></div>`);
+        s.querySelector('#lclose').onclick = closeSheet;
+      });
+    });
+  };
+
+  const drawMonitor = (d) => {
+    const dk = d.disk && d.disk.docker;
+    monBox.innerHTML = `<section class="card"><h2>المراقبة</h2>
+      <div class="row flat"><div><div class="t">البورتفوليو</div><div class="m">${d.portfolio && d.portfolio.ok != null
+    ? (d.portfolio.ok ? `شغال · رد في ${nf.format(d.portfolio.ms)} مللي ثانية` : `مش رادّ${d.portfolio.status ? ` (${nf.format(d.portfolio.status)})` : ''}`)
+    : 'مش متاح'}</div></div></div>
+      <div class="row flat"><div><div class="t">مساحة دوكر</div><div class="m">${dk
+    ? `${srvGB(dk.total)} جيجا كلها · منها ${srvGB(d.reclaimable || 0)} جيجا ممكن تتشال`
+    : 'مش متاحة'}</div></div></div>
+      <div class="row flat"><div><div class="t">القراءة منين</div><div class="m">${d.available ? 'من محرك دوكر مباشرة، البرنامج قاعد على نفس السيرفر' : 'الحاويات مقفولة — سطر السوكيت لسه ماوصلش'}</div></div></div>
+      <div class="sub mt8">مفيش توكن ولا ويب هوك ولا n8n في الطريق.</div>
+    </section>`;
+  };
+
+  const wireAlerts = (root) => {
+    const save = root.querySelector('#asave');
+    if (save) save.onclick = () => act(async () => { await api('PUT', '/api/alerts', { settings: alertsSettingsFrom(root) }); await loadAlerts(); toast('اتحفظ'); });
+    const check = root.querySelector('#acheck');
+    if (check) check.onclick = () => act(async () => {
+      const r = await api('POST', '/api/alerts/check', {});
+      const out = root.querySelector('#acheckout');
+      if (out) out.innerHTML = (r.problems || []).length ? r.problems.map((p) => `<div>${esc(p.title)}: ${esc(p.body)}</div>`).join('') : 'كل حاجة تمام دلوقتي.';
+    });
+  };
   const loadAlerts = async () => {
     if (!abox) return;
     try { const a = await api('GET', '/api/alerts'); abox.innerHTML = alertsHtml(a); wireAlerts(abox); }
     catch (e) { abox.innerHTML = `<section class="card"><h2>تنبيهات السيرفر</h2><div class="sub">${esc(e.message)}</div></section>`; }
   };
-  const wireAlerts = (root) => {
-    const save = root.querySelector('#asave');
-    if (save) save.onclick = () => act(async () => {
-      await api('PUT', '/api/alerts', { settings: alertsSettingsFrom(root) });
-      await loadAlerts();
-      toast('اتحفظ');
-    });
-    const check = root.querySelector('#acheck');
-    if (check) check.onclick = () => act(async () => {
-      const r = await api('POST', '/api/alerts/check', {});
-      const out = root.querySelector('#acheckout');
-      if (out) out.innerHTML = (r.problems || []).length
-        ? r.problems.map((p) => `<div>${esc(p.title)}: ${esc(p.body)}</div>`).join('')
-        : 'كل حاجة تمام دلوقتي.';
-    });
-  };
+
   const load = async () => {
     let d;
-    try { d = await api('GET', '/api/server'); }
-    catch (e) { box.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
-    box.innerHTML = srvHtml(d);
-    const ms = box.querySelector('#monsetup');
-    if (ms) ms.onclick = () => monitorSetup();
+    try { d = await api('GET', '/api/server/direct'); }
+    catch (e) { statBox.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
+    drawStatus(d);
+    drawControl(d);
+    drawMonitor(d);
   };
-  // المراقبة والتحكم في نفس الشاشة، تحت الحالة. بيترسموا مرة واحدة (بيسألوا n8n).
-  const loadMonitor = async () => {
-    if (!monsec) return;
-    const st = await api('GET', '/api/monitor/settings').catch(() => null);
-    if (!st) { monsec.innerHTML = ''; return; }
-    monsec.innerHTML = `<section class="card"><h2>المراقبة <button class="link fs13" id="monsetup2">تعديل</button></h2>
-      <div class="row flat"><div><div class="t">العنوان</div><div class="m" dir="ltr">${esc(st.url || 'لسه ماتحطش')}</div></div></div>
-      <div class="row flat"><div><div class="t">التوكن</div><div class="m">${st.token_set ? 'محفوظ' : 'لسه ماتحطش'}</div></div></div>
-      <div class="sub mt8">الهيدر «${esc(st.header || 'x-mh-token')}». لو العنوان أو التوكن ناقص، الأرقام فوق مش هتيجي.</div></section>`;
-    const b = monsec.querySelector('#monsetup2');
-    if (b) b.onclick = () => monitorSetup().then(loadMonitor);
-  };
-  const loadControl = async () => {
-    if (!ctlsec) return;
-    const panel = await controlPanel();
-    ctlsec.innerHTML = panel.html;
-    panel.bind(ctlsec);
-  };
+  document.getElementById('srvrefresh').onclick = () => act(async () => { await load(); await loadAlerts(); });
   await load();
-  await loadMonitor();
-  await loadControl();
   await loadAlerts();
-  document.getElementById('srvrefresh').onclick = () => act(async () => { await load(); await loadAlerts(); await loadMonitor(); await loadControl(); });
   clearInterval(state.poll);
   state.poll = setInterval(() => {
-    if (!location.hash.startsWith('#/server')) return clearInterval(state.poll);
+    if (!location.hash.startsWith('#/server')) { clearInterval(state.poll); return; }
     load();
-  }, 20000);
-}
-
-// ---------- chat ----------
-
-// إعدادات المراقبة: عنوان الـwebhook وتوكنه، من الشاشة. منفصلة عن التحكم.
-async function monitorSetup() {
-  const cur = await api('GET', '/api/monitor/settings').catch(() => ({}));
-  formSheet({
-    title: 'ظبط المراقبة', submit: 'احفظ',
-    fields: [
-      { name: 'url', placeholder: 'http://100.126.253.34:5678/webhook/mh-server-status', wide: true, value: cur.url || cur.example || '',
-        note: 'العنوان بآخره /webhook/mh-server-status (مش /webhook-test/).' },
-      { name: 'token', placeholder: cur.token_set ? 'التوكن محفوظ — سيبها فاضية' : 'التوكن', wide: true },
-      { name: 'header', placeholder: 'اسم الهيدر', wide: true, value: cur.header || 'x-mh-token',
-        note: 'اسم الهيدر لازم يطابق اللي في Credential الـHeader Auth في n8n.' },
-    ],
-    onSubmit: (v) => api('POST', '/api/monitor/settings', {
-      url: v.url, header: v.header,
-      ...(String(v.token || '').trim() ? { token: String(v.token).trim() } : {}),
-    }),
-  });
+  }, 30000);
 }

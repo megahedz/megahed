@@ -1433,12 +1433,17 @@ async function restoreIfDue(user) {
   return { until: 0, stopped: [], back: r.back };
 }
 route('GET', '/api/server/direct', { owner: true }, async ({ user }) => {
-  if (!(await serverctl.available())) return { available: false, containers: [], disk: null, portfolio: null, rest: null, errors: [], reason: 'سوكيت دوكر مش متاح للحاوية' };
+  // أرقام الجهاز بتتقرا من غير سوكيت دوكر، فبتتعرض في الحالتين
+  const host = serverctl.hostStats();
+  if (!(await serverctl.available())) {
+    return { available: false, host, containers: [], disk: null, portfolio: null, rest: null, errors: [],
+      reason: 'سوكيت دوكر مش متاح للحاوية — الحاويات واللوجز وأزرار التحكم محتاجة السطر بتاع /var/run/docker.sock في docker-compose.' };
+  }
   await restoreIfDue(user);
   const list = await serverctl.containers();
   const [d, port] = await Promise.all([serverctl.disk().catch(() => null), serverctl.portfolio(PORTFOLIO_URL())]);
   const rest = await restState(user);
-  return { available: true, containers: list, disk: d, portfolio: port, rest: rest && rest.until ? rest : null, errors: await serverctl.lastErrors(list) };
+  return { available: true, host, containers: list, disk: d, portfolio: port, rest: rest && rest.until ? rest : null, errors: await serverctl.lastErrors(list) };
 });
 route('GET', '/api/server/container/:name/logs', { owner: true }, async ({ req, user, params }) => {
   controlGate(req, user);
