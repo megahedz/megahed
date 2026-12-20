@@ -62,9 +62,42 @@ export function liveNow(d) {
     : 'سعر عالمي محوّل';
   nowCell('now-gold', 'الدهب · عيار 21', gr != null ? `${nf.format(gr)} <small>ج</small>` : '—', gr != null ? goldWhen : 'مش متاح');
   const goldEl = document.getElementById('now-gold');
-  if (goldEl) goldEl.title = 'محسوب من الأونصة العالمية × سعر الدولار — مش سعر الصاغة (من غير مصنعية ولا دمغة)';
+  if (goldEl) {
+    goldEl.title = 'محسوب من الأونصة العالمية × سعر الدولار — مش سعر الصاغة (من غير مصنعية ولا دمغة)';
+    // يدوس على الكارت يفتح باقي العيارات (٢٤، ٢٢، ٢١، ١٨) والجنيه الذهب
+    if (gr != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
+  }
   const cnt = document.getElementById('newscount');
   if (cnt) cnt.textContent = d && d.sections ? `${d.sections} أقسام` : '';
+}
+
+// باقي العيارات: نفس السعر العالمي محوّل، وكل عيار بنسبته من الجرام ٢٤
+export function goldSheet(g) {
+  const x = (g && g.extra) || {};
+  const when = x.at && !Number.isNaN(new Date(x.at).getTime())
+    ? new Date(x.at).toLocaleString('ar-EG', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : '';
+  const row = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}</div><b>${nf.format(val)} <small>ج</small></b></div>`);
+  sheet(`<div class="f"><h2>الدهب النهارده</h2>
+    <div class="sub">${when ? `آخر تحديث ${esc(when)}` : 'سعر عالمي محوّل'}</div>
+    <div class="mt10">
+      ${row('جرام 24', x.gram24)}
+      ${row('جرام 22', x.gram22)}
+      ${row('جرام 21', x.gram21)}
+      ${row('جرام 18', x.gram18)}
+      ${row('الجنيه الذهب (٨ جرام عيار ٢١)', x.pound)}
+    </div>
+    <h3 class="mt10">الأونصة والدولار</h3>
+    <div>
+      ${x.ounce_usd != null ? `<div class="row flat"><div class="t">الأونصة بالدولار</div><b>$${nf.format(x.ounce_usd)}</b></div>` : ''}
+      ${x.ounce_egp != null ? `<div class="row flat"><div class="t">الأونصة بالجنيه</div><b>${nf.format(x.ounce_egp)} <small>ج</small></b></div>` : ''}
+      ${x.usd_egp != null ? `<div class="row flat"><div class="t">الدولار</div><b>${esc(String(x.usd_egp))} <small>ج</small></b></div>` : ''}
+    </div>
+    <div class="sub mt10">سعر عالمي محوّل من الأونصة × سعر الدولار — <b>مش سعر الصاغة</b>: مفيش مصنعية ولا دمغة ولا فرق محلات.
+    لو هتشتري، سعر المحل بيزيد عن كده.</div>
+    <button class="btn alt mt10" id="goldclose">اقفل</button></div>`);
+  const b = document.getElementById('goldclose');
+  if (b) b.onclick = closeSheet;
 }
 
 export async function loadLive() {
