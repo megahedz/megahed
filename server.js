@@ -23,6 +23,7 @@ import * as pdf from './lib/pdf.js'
 import * as net from './lib/adguard.js'
 import * as gps from './lib/gpsreport.js'
 import * as rec from './lib/recipes.js';
+import { seedLibrary } from './lib/library.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
@@ -1092,8 +1093,16 @@ route('GET', '/api/recipes/suggest', {}, async ({ user, query }) => {
     return { id: Number(d.id), name: d.name, have: got.length, total: list.length, got, missing: list.filter((x) => !got.includes(x)) };
   }).filter((d) => d.total && d.have > 0)
     .sort((a, b) => (b.have / b.total) - (a.have / a.total) || b.have - a.have);
+  // مكتبة البرنامج: نفس المطابقة بالمرادفات، والترتيب باللي بيستخدم مكوناته أكتر
+  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, licence FROM dish_library');
+  const library = lib.map((d) => {
+    const list = (Array.isArray(d.ingredients) ? d.ingredients : []).filter(Boolean);
+    const got = list.filter((x) => want.some((w) => rec.sameName(x, w)));
+    return { id: Number(d.id), title: d.title, have: got.length, total: list.length, got, missing: list.filter((x) => !got.includes(x)), minutes: d.minutes, servings: d.servings, source: d.source, url: d.url, video: d.video, licence: d.licence };
+  }).filter((d) => d.total && d.have > 0)
+    .sort((a, b) => b.have - a.have || (b.have / b.total) - (a.have / a.total));
   const r = await rec.byIngredients(ing);
-  return { ingredients: ing, dishes: matches.slice(0, 8), recipes: r };
+  return { ingredients: ing, dishes: matches.slice(0, 8), library: library.slice(0, 10), recipes: r };
 });
 
 route('GET', '/api/recipes/:id', {}, async ({ params }) => {
@@ -1252,7 +1261,8 @@ route('GET', '/api/meals', {}, async ({ user, query }) => {
   const start = weekStart(mealDay(query.week));
   const dishes = await all(`SELECT id, name, ingredients, notes, favourite FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, name`, user.household_id);
   const today = cairo();
-  return { today, start, days: await mealsWeek(user, start), dishes: dishes.map((d) => ({ ...d, ingredients: d.ingredients || [] })), slots: MEAL_SLOTS };
+  const library = await all('SELECT id, title, ingredients, minutes, servings, source, url, video FROM dish_library ORDER BY title');
+  return { today, start, days: await mealsWeek(user, start), dishes: dishes.map((d) => ({ ...d, ingredients: d.ingredients || [] })), library, slots: MEAL_SLOTS };
 });
 
 route('POST', '/api/meals', {}, async ({ user, body }) => {
@@ -3330,6 +3340,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 migrate()
+  .then(() => seedLibrary(q).then((r) => { if (r.seeded) console.log(`dish library: ${r.seeded} أطباق`); }))
   .then(() => setupPush())
   .then(() => {
     server.listen(PORT, () => console.log(`Megahed's Home on :${PORT} (assets ${VERSION}, postgres ${DB.host}/${DB.database}, ${DB.tls ? 'TLS' : 'no TLS'})`));

@@ -47,6 +47,15 @@ const dishRow = (x) => `<div class="row flat"><div>
       <div class="sub">عندك <b>${nf.format(x.have)}</b> من <b>${nf.format(x.total)}</b>${x.missing.length ? ` · ناقص: ${x.missing.slice(0, 4).map(esc).join('، ')}` : ''}</div>
     </div>${x.missing.length ? '' : '<span class="pill">كله عندك</span>'}</div>`;
 
+// طبق من مكتبة البرنامج: نفس الشكل، ومعاه لينكه (فيديو أو صفحة الوصفة) ومصدره
+const libRow = (x) => `<div class="row flat"><div>
+      <div class="t">${esc(x.title)}</div>
+      <div class="m">${[x.minutes ? `${nf.format(x.minutes)} دقيقة` : '', x.servings ? `${nf.format(x.servings)} أفراد` : ''].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="sub">عندك <b>${nf.format(x.have)}</b> من <b>${nf.format(x.total)}</b>${x.missing.length ? ` · ناقص: ${x.missing.slice(0, 4).map(esc).join('، ')}` : ''}</div>
+    </div>${x.url && !/^https?:\/\/(www\.)?cookwala\.ai/i.test(x.url)
+      ? `<a class="pill gold" href="${esc(x.url)}" target="_blank" rel="noopener">${x.video ? 'فيديو' : 'الوصفة'}</a>`
+      : (x.missing.length ? '' : '<span class="pill">كله عندك</span>')}</div>`;
+
 const staleLine = (d) => (d && d.stale && d.at
   ? `<div class="sub note3">الوصفات من ${new Date(d.at).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })} — الباقي مش متاح دلوقتي.</div>` : '');
 
@@ -106,14 +115,23 @@ export async function categoryView(id) {
   const shown = sug.key === key && sug.data ? sug.data : null;
   const d = shown ? null : await api('GET', '/api/recipes?category=' + encodeURIComponent(cat.id));
 
-  const results = shown
-    ? `<div id="sugbox"></div>${shown.dishes.length ? `<section class="card"><h2>وجبات من مكتبتك (${nf.format(shown.dishes.length)})</h2>
+  // أطباقه هو الأول لما تكون موجودة. لو لسه مفيش، مكتبة البرنامج بتطلع الأول
+  // ووراها سطر واحد بيقول له إزاي يضيف أطباقه — مش كارت كبير فاضي في وش النتايج.
+  const ownCard = shown && shown.dishes.length ? `<section class="card"><h2>أطباقك (${nf.format(shown.dishes.length)})</h2>
         ${shown.dishes.map(dishRow).join('')}
-      </section>` : `<section class="card"><h2>وجبات من مكتبتك</h2>
-        <div class="empty">مفيش طبق في مكتبتك بالمكونات دي. المكتبة هي أطباقك اللي انت محفوظها بنفسك:
-          تاب «نطبخ إيه» تحت → كارت «مكتبة الأطباق» → «+ طبق جديد»، واكتب الاسم والمكونات.</div>
+      </section>` : '';
+  const libCard = shown && shown.library && shown.library.length ? `<section class="card"><h2>من مكتبة البرنامج (${nf.format(shown.library.length)})</h2>
+        ${shown.library.map(libRow).join('')}
+        <div class="sub note3">المكتبة دي جاية مع البرنامج من ${esc((shown.library[0] && shown.library[0].source) || 'Cookwala')} — كل طبق بمصدره ولينكه، ومفيش طبق مكتوب من عندنا.</div>
+      </section>` : '';
+  const hintCard = shown && !shown.dishes.length ? `<section class="card">
+        <div class="sub">مكتبتك انت لسه مفيش فيها طبق بالمكونات دي. تحب تضيف أطباقك؟
+          تاب «نطبخ إيه» تحت → كارت «مكتبة الأطباق» → «+ طبق جديد».</div>
         <a class="btn alt sm btnlink mt10" href="#/meals">افتح مكتبة الأطباق</a>
-      </section>`}
+      </section>` : '';
+
+  const results = shown
+    ? `<div id="sugbox"></div>${ownCard}${libCard}${hintCard}
       ${shown.recipes.unavailable ? `<section class="card"><h2>وصفات</h2><div class="sub">${esc(shown.recipes.reason || 'المصدر ماردّش.')}</div></section>` : ''}
       ${shown.recipes.items.length ? `<section class="card"><h2>وصفات بمكوناتك (${nf.format(shown.recipes.items.length)})</h2>
         ${shown.recipes.items.map(recipeRow).join('')}
