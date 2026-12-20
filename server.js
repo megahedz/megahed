@@ -21,7 +21,8 @@ import * as docs from './lib/docs.js';
 import * as xlsx from './lib/xlsx.js'
 import * as pdf from './lib/pdf.js'
 import * as net from './lib/adguard.js'
-import * as gps from './lib/gpsreport.js';
+import * as gps from './lib/gpsreport.js'
+import * as rec from './lib/recipes.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
@@ -1062,6 +1063,45 @@ route('GET', '/api/reports/export.csv', {}, async ({ user, query, res }) => {
   res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
   res.end(buf);
   return null;
+});
+
+// ---------- الوصفات: من مصدر خارجي، والمصدر ورا lib/recipes.js ----------
+route('GET', '/api/recipes/categories', {}, async () => ({ categories: rec.CATEGORIES }));
+
+route('GET', '/api/recipes', {}, async ({ query }) => {
+  const ing = String(query.ingredients || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (ing.length) {
+    const r = await rec.byIngredients(ing);
+    return { ...r, ingredients: ing, mode: 'ingredients' };
+  }
+  const cat = String(query.category || 'beef');
+  const r = await rec.byCategory(cat);
+  return { ...r, category: cat, mode: 'category' };
+});
+
+route('GET', '/api/recipes/:id', {}, async ({ params }) => {
+  const r = await rec.one(decodeURIComponent(params.id));
+  return r;
+});
+
+// «ضيف الناقص للمشتريات»: بس اللي ناقص فعلًا، وبالأسماء العربية، ومابيتكررش لو موجود
+route('POST', '/api/recipes/:id/missing-to-needs', {}, async ({ user, params, body }) => {
+  const r = await rec.one(decodeURIComponent(params.id));
+  const have = Array.isArray(body.have) ? body.have : [];
+  const m = rec.match(r.ingredients, have);
+  const month = thisMonth();
+  const added = [];
+  for (const name of m.missing) {
+    const ar = String(name || '').trim();
+    // مفيش إنجليزي في قايمة مشترياته: اللي مش مترجَم بيتخطى وبينقال
+    if (!/[\u0600-\u06FF]/.test(ar)) continue;
+    const exists = await one('SELECT id FROM needs WHERE household_id=$1 AND month=$2 AND title=$3', user.household_id, month, ar);
+    if (exists) continue;
+    await q('INSERT INTO needs (household_id, month, title, est, added_by, small) VALUES ($1,$2,$3,NULL,$4,true)', user.household_id, month, ar, user.id);
+    added.push(ar);
+  }
+  const skipped = m.missing.filter((x) => !/[\u0600-\u06FF]/.test(String(x || '').trim()));
+  return { ok: true, added, skipped, month, have: m.have, total: m.total };
 });
 
 // ---------- الشبكة (AdGuard Home، للمالك بس) ----------

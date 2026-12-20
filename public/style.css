@@ -386,6 +386,11 @@ nav.tabs a svg,nav.tabs a span{position:relative}
 /* the files categories: five short words, so they scroll sideways instead of squeezing */
 .seg.chips{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .seg.chips::-webkit-scrollbar{display:none}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.chipx{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;
+  border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;text-decoration:none;white-space:nowrap}
+.chipx.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chipx i{font-style:normal;font-size:11px;opacity:.65}
 .seg.chips button{flex:0 0 auto;padding:9px 12px;font-size:13px;white-space:nowrap}
 /* a file picker that looks like the rest of the app instead of a browser default */
 .pick{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

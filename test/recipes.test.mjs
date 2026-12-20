@@ -26,7 +26,8 @@ const srv = http.createServer(async (req, res) => {
   const out = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (u.pathname === '/api/search') return out({ items: [RECIPES.r1, RECIPES.r2, RECIPES.r3].map(({ ingredients, steps, ...r }) => r) });
   const m = /^\/api\/recipes\/([^/]+)$/.exec(u.pathname);
-  if (m) return out(RECIPES[m[1]] || {});
+  // زي المصدر الحقيقي: التفاصيل مافيهاش عنوان ولا وقت (بييجوا في نتيجة البحث بس)
+  if (m) { const { title_ar, title, time_min, servings, ...rest } = RECIPES[m[1]] || {}; return out(rest); }
   res.writeHead(404); res.end('no');
 });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -62,7 +63,7 @@ try {
 
   // 5. وصفة كاملة: مقادير وخطوات ومصدر وترخيص، و«مفيش خطوات» بتتقال
   const full = await R.one('r1');
-  assert.equal(full.title, 'كشري');
+  assert.equal(full.title, 'كشري', 'العنوان جاي من القايمة لأن التفاصيل مش فيها عنوان');
   assert.equal(full.ingredients.length, 2);
   assert.equal(full.steps.length, 2);
   assert.equal(full.has_steps, true);
@@ -88,10 +89,22 @@ try {
   ok('المصدر وقع: بنقول مش متاح بسبب، مفيش شاشة فاضية ولا انتظار');
 
   // 7. البحث بالمكونات اللي هو بيكتبها
+  const beforeIng = calls.length;
   const ing = await R.byIngredients(['باذنجان', 'طماطم']);
-  assert.ok(calls.some((c) => decodeURIComponent(c).includes('ingredient=باذنجان,طماطم')), 'بنبعت مكوناته زي ما هي');
+  const sent = calls.slice(beforeIng).map(decodeURIComponent).filter((c) => c.includes('ingredient='));
+  // المصدر بيفهم إنجليزي، فالمكوّن بيتبعت مترجم من القاموس — مفيش عربي في الطلب
+  assert.ok(sent.some((c) => c.includes('ingredient=aubergine,tomato')), 'بيتبعت مترجم: ' + sent.join(' | '));
+  assert.ok(!sent.some((c) => /[\u0600-\u06FF]/.test(c)), 'مفيش عربي في طلب المصدر');
   assert.ok(ing.items.length >= 1);
-  ok('بالمكونات: بيبعت اللي كتبه ويرجّع وصفات');
+  ok('بالمكونات: بيتبعت مترجم للإنجليزي ويرجّع وصفات');
+
+  // 7ب. مكوّن مش في القاموس: بيتبعت زي ما هو بدل ما يتبعت فاضي
+  R.clearCache();
+  const before2 = calls.length;
+  await R.byIngredients(['حاجة غريبة جدا']);
+  const sent2 = calls.slice(before2).map((c) => decodeURIComponent(c.replace(/\+/g, ' '))).filter((c) => c.includes('ingredient='));
+  assert.ok(sent2.some((c) => c.includes('حاجة غريبة جدا')), 'المش معروف بيتبعت زي ما هو');
+  ok('مكوّن مش في القاموس بيتبعت زي ما هو');
 
   // 8. القاموس: أسماء المكونات بالعربي، واللي مش في القاموس بيتعرض زي ما هو بعلامة
   const full2 = await R.one('r1');
