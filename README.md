@@ -220,6 +220,11 @@ Notifications, schedules, adhkar, wird, coffee counter, her private screen, Next
 | `suspend` | كتابة المدة في `/home/node/.n8n/rest-request` (الجسر على الهوست هو اللي بينيّم) | `Request Suspend` |
 | `restart` | ريستارت حاوية `megaheds-home` | جديد — **مفيش ريستارت للجهاز كله في البوت** |
 
+`CONTROL_CONTAINERS` الافتراضي هو الحاويات الستة اللي على سيرفره فعلًا: `megaheds-home-app`,
+`megaheds-home-db`, `n8n`, `jellyfin`, `vaultwarden`, `nextcloud`. **nextcloud مش جزء من البرنامج ده**
+(شيلناه في البند ١) — وجوده في القايمة بس عشان يشوفه ويعمل له ريستارت من الشاشة، ولو مش عايزه
+بيشيله من السطر في `.env`.
+
 **اللي ماجاش زي ما هو من بوت n8n، وليه:** فحص المالك بتيليجرام (بقى Header Auth + بوابة البرنامج)،
 ونود Gemini والأسئلة الحرة، وفحص كل ٥ دقايق (شغّال في البوت خلاص)، وقايمة أسماء الخدمات المكتوبة
 في `/restart` (بقت `CONTROL_CONTAINERS` في `.env`)، ووضع «الراحة الخفيف» اللي بيوقف qbittorrent
