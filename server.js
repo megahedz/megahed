@@ -376,8 +376,11 @@ route('GET', '/api/money', {}, async ({ user, query }) => {
   for (const e of expenses) by[e.category] += e.amount;
   const cash = accounts.filter((a) => a.kind !== 'card').reduce((s, a) => s + a.balance, 0);
   const owed = accounts.filter((a) => a.kind === 'card').reduce((s, a) => s + a.balance, 0);
-  return { month, accounts, salaries, expenses, by_category: by, total_spent: expenses.reduce((s, e) => s + e.amount, 0), salary_total: salaries.reduce((s, x) => s + x.amount, 0), balance_total: cash, card_owed: owed };
+  const cleanupRow = await one('SELECT value FROM settings WHERE household_id=$1 AND key=$2', user.household_id, 'money_cleanup_' + MONEY_CUTOFF.replace('-', '_'));
+  let cleanup = null; try { cleanup = cleanupRow ? JSON.parse(cleanupRow.value) : null; } catch { cleanup = null; }
+  return { month, accounts, salaries, expenses, by_category: by, total_spent: expenses.reduce((s, e) => s + e.amount, 0), salary_total: salaries.reduce((s, x) => s + x.amount, 0), balance_total: cash, card_owed: owed, cleanup };
 });
+route('POST', '/api/money/cleanup', { owner: true }, async ({ user }) => ({ done: await moneyCleanup(user.household_id) }));
 route('POST', '/api/accounts', {}, async ({ user, body }) => {
   const kind = ['bank', 'cash', 'card', 'invest'].includes(body.kind) ? body.kind : null; if (!kind) throw bad('نوع الحساب غلط');
   const bal = toP(body.balance ?? 0); if (bal == null || bal < 0) throw bad('الرصيد مش مظبوط');
@@ -1394,6 +1397,51 @@ async function restorePauses() {
   return n;
 }
 
+// ---------- تنضيف «شهري» قبل ديسمبر ٢٠٢٦ ----------
+// محمد طلب (٢٠ ديسمبر): كل مصروف قبل ديسمبر يتشال، ونسخ الشهر مابينقلش حاجة من قبل ديسمبر.
+// بناخد نسخة كاملة من اللي هيتشال الأول — ملف في /data/docs وصف في settings — وبعدين بنمسح،
+// عشان لو المعنى كان أضيق من كده يرجع زي ما كان. الأرصدة مابنلمسهاش: الرصيد صورة للحاضر،
+// والمصروف القديم حصل فعلًا؛ اللي بيتشال هو الصف من الشهر مش الحركة من الواقع.
+const MONEY_CUTOFF = '2026-12';
+async function moneyCleanup(only = null) {
+  const hids = only ? [only] : (await all('SELECT id FROM households ORDER BY id')).map((r) => r.id);
+  const out = [];
+  for (const hid of hids) {
+    const key = 'money_cleanup_' + MONEY_CUTOFF.replace('-', '_');
+    if (await one('SELECT 1 x FROM settings WHERE household_id=$1 AND key=$2', hid, key)) { out.push({ household_id: hid, already: true }); continue; }
+    const exp = await all(`SELECT e.id, e.user_id, e.account_id, e.amount, to_char(e.date,'YYYY-MM-DD') AS date, e.category, e.note
+      FROM expenses e JOIN users u ON u.id=e.user_id WHERE u.household_id=$1 AND e.date < ($2 || '-01')::date ORDER BY e.id`, hid, MONEY_CUTOFF);
+    const months = await all('SELECT * FROM plan_months WHERE household_id=$1 AND month < $2 ORDER BY month', hid, MONEY_CUTOFF);
+    const items = months.length ? await all('SELECT * FROM plan_items WHERE plan_id = ANY($1::int[]) ORDER BY id', months.map((m) => m.id)) : [];
+    // مفيش حاجة قبل ديسمبر: مفيش تنضيف ومفيش صف في settings، عشان لو دخلت حاجة قديمة بعدين يتنضّف برضه
+    if (!exp.length && !months.length) { out.push({ household_id: hid, nothing: true }); continue; }
+    const dump = { at: new Date().toISOString(), cutoff: MONEY_CUTOFF, household_id: hid, expenses: exp, plan_months: months, plan_items: items };
+    let file = '';
+    try {
+      const dir = process.env.MONEY_BACKUP_DIR || '/data/docs';
+      await fsp.mkdir(dir, { recursive: true });
+      file = path.join(dir, `backup-money-before-${MONEY_CUTOFF}-${Date.now()}.json`);
+      await fsp.writeFile(file, JSON.stringify(dump, null, 1));
+    } catch (e) { file = ''; }
+    // لو الملف مش متاح (مفيش فوليوم)، النسخة الكاملة بتتحفظ في settings — ترجع بأي حال
+    if (!file) {
+      await q(`INSERT INTO settings (household_id,key,value) VALUES ($1,$2,$3)
+        ON CONFLICT (household_id,key) DO UPDATE SET value=excluded.value, updated_at=now()`, hid, key + '_dump', JSON.stringify(dump));
+    }
+    const note = { at: dump.at, cutoff: MONEY_CUTOFF, expenses: exp.length, plan_months: months.length, plan_items: items.length, file };
+    await q(`INSERT INTO settings (household_id,key,value) VALUES ($1,$2,$3)
+      ON CONFLICT (household_id,key) DO UPDATE SET value=excluded.value, updated_at=now()`, hid, key, JSON.stringify(note));
+    await tx(async (t) => {
+      if (items.length) await t.q('DELETE FROM plan_items WHERE id = ANY($1::int[])', [items.map((i) => i.id)]);
+      if (months.length) await t.q('DELETE FROM plan_months WHERE id = ANY($1::int[])', [months.map((m) => m.id)]);
+      if (exp.length) await t.q('DELETE FROM expenses WHERE id = ANY($1::int[])', [exp.map((e) => e.id)]);
+    });
+    console.log(`money cleanup قبل ${MONEY_CUTOFF}: ${exp.length} مصروف، ${months.length} شهر خطة، ${items.length} بند${file ? ' — نسخة في ' + file : ' — نسخة في settings'}`);
+    out.push({ household_id: hid, ...note });
+  }
+  return out;
+}
+
 // ---------- نطبخ إيه: مكتبة أطباق البيت وخطة الأسبوع ----------
 // المكتبة هي اللي البيت بيكتبه، مفيش أي سحب من مواقع وصفات. والخطة أسبوع بيتنقّل، والنهارده
 // بيتعرض في الرئيسية. «ضيف المكونات للمشتريات» بيدمج بالاسم مع اللي موجود، ومابيكررش حاجة.
@@ -1455,32 +1503,97 @@ route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
 });
 
 // «اقترح لي» بالكلام: هو بيكتب «فراخ وبطاطس»، وبنقسّم على واو العطف والفاصلة والمسافات،
-// وبندوّر في مكتبة البرنامج (٥٤٨) وفي أطباق البيت، وبنرجّع اللي مكوناته فيها أكتر حاجة.
+// وبندوّر في مكتبة البرنامج وفي أطباق البيت. الترتيب على قد ما الوصفة بتغطي اللي هو كتبه:
+// «فراخ وبطاطس» معناه الاتنين مع بعض، واللي اسمه زي ما كتبه بيطلع الأول. لو مفيش حاجة
+// فيها الاتنين، بنعرض بس أعلى تغطية وصلها وبنقول إنها ناقصة — مش أي حاجة فيها كلمة منهم.
+const splitQuery = (raw) => String(raw || '').trim().split(/[,\n]|\s+و\s*|\s+|،/)
+  .map((x) => x.trim().replace(/^و/, '')).filter((x) => x.length > 1).slice(0, 6);
+
 route('GET', '/api/meals/find', {}, async ({ user, query }) => {
-  const raw = String(query.q || '').trim();
-  const words = raw.split(/[,\n]|\s+و\s*|\s+|،/).map((x) => x.trim()).filter((x) => x.length > 1).slice(0, 10);
+  const words = splitQuery(query.q);
   const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library');
   const mine = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1', user.household_id);
-  const score = (ingredients) => {
-    const list = (Array.isArray(ingredients) ? ingredients : []).filter(Boolean);
-    const got = list.filter((x) => words.some((w) => rec.sameName(x, w)));
-    const nameHit = 0;
-    return { list, got, nameHit };
-  };
-  const fromLib = lib.map((d) => {
-    const s = score(d.ingredients);
-    const nameHit = words.some((w) => rec.sameName(d.title, w)) ? 1 : 0;
-    return { library_id: d.id, title: d.title, have: s.got.length, total: s.list.length, got: s.got, nameHit, minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier };
-  });
-  const fromMine = mine.map((d) => {
-    const s = score(d.ingredients);
-    const nameHit = words.some((w) => rec.sameName(d.name, w)) ? 1 : 0;
-    return { dish_id: d.id, title: d.name, have: s.got.length, total: s.list.length, got: s.got, nameHit, minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 };
-  });
-  const all2 = [...fromMine, ...fromLib]
-    .filter((d) => (words.length ? d.nameHit || d.have > 0 : true))
-    .sort((a, b) => b.nameHit - a.nameHit || b.have - a.have || a.tier - b.tier || (b.have / (b.total || 1)) - (a.have / (a.total || 1)));
-  return { words, items: all2.slice(0, 12), total: all2.length };
+  const rows = [
+    ...mine.map((d) => ({ dish_id: d.id, title: d.name, ingredients: d.ingredients || [], minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 })),
+    ...lib.map((d) => ({ library_id: d.id, title: d.title, ingredients: d.ingredients || [], minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier || 0 })),
+  ];
+  const r = rec.rankCoverage(rows, words);
+  const items = r.items.slice(0, 12).map((x) => ({
+    library_id: x.library_id || null, dish_id: x.dish_id || null, title: x.title,
+    have: x.have, total: x.total, covered: x.covered, cov: x.cov, name_hits: x.nameHits, missing_words: x.missingWords || [],
+    minutes: x.minutes, source: x.source, url: x.url, video: x.video, tier: x.tier || 0, origin: 'library',
+  }));
+  return { words, items, total: r.items.length, partial: r.partial, best: r.best,
+    // مفيش حاجة في مكتبته بتغطي كل اللي كتبه (أو النتايج قليلة): الشاشة تدوّر بره المكتبة كمان
+    need_web: words.length > 0 && (r.partial || r.items.length < 4) };
+});
+
+// وصفات من النت: لما مكتبته مابتغطيش اللي كتبه، بندوّر عند مصدر الوصفات اللي البرنامج شغال بيه،
+// وبنرجّعها بنفس شكل طبق المكتبة (اسم، مقادير، وقت، لينك/فيديو) ومعلّمة إنها من بره المكتبة.
+// التغطية بتتحسب على مكونات الوصفة الحقيقية، مش على عنوانها، والنتيجة بتتخزن ١٥ دقيقة.
+const WEB_TTL_MS = 15 * 60 * 1000;
+const webCache = new Map();
+async function webFind(words) {
+  const key = words.join('|');
+  const hit = webCache.get(key);
+  if (hit && Date.now() - hit.at < WEB_TTL_MS) return hit.val;
+  const seen = new Map();
+  for (const w of words.slice(0, 3)) {
+    const r = await rec.searchText(w, 12).catch(() => ({ items: [] }));
+    for (const it of r.items || []) if (it.id && !seen.has(it.id)) seen.set(it.id, it);
+  }
+  // المقادير من الوصفة نفسها: أول ٨ مرشحين بس، اتنين في نفس الوقت عشان الشاشة ماتستناش كتير
+  const cands = [...seen.values()].slice(0, 8);
+  const full = [];
+  for (let i = 0; i < cands.length; i += 2) {
+    const part = await Promise.all(cands.slice(i, i + 2).map(async (it) => {
+      try {
+        const f = await rec.one(it.id);
+        return { ...it, title: it.title || f.title, minutes: it.minutes || f.minutes, url: it.link || f.link,
+          video: !!f.has_video, video_url: (f.videos || [])[0] || '',
+          ingredients: (f.ingredients || []).map((x) => x.name).filter(Boolean) };
+      } catch { return null; }
+    }));
+    for (const x of part) if (x) full.push(x);
+  }
+  const r = rec.rankCoverage(full, words);
+  const val = { partial: r.partial, best: r.best, items: r.items.slice(0, 6).map((x) => ({
+    web_id: x.id, title: x.title, minutes: x.minutes || null, url: x.url || '', video: !!x.video,
+    video_url: x.video_url || '', have: x.have, total: x.total, covered: x.covered, cov: x.cov,
+    ingredients: x.ingredients, origin: 'web',
+  })) };
+  webCache.set(key, { at: Date.now(), val });
+  if (webCache.size > 60) webCache.delete(webCache.keys().next().value);
+  return val;
+}
+
+route('GET', '/api/meals/web', {}, async ({ query }) => {
+  const words = splitQuery(query.q);
+  if (!words.length) return { ok: true, words, items: [], partial: false, best: 0 };
+  try { return { ok: true, words, ...(await webFind(words)) }; }
+  catch (e) { return { ok: false, words, items: [], reason: e.message || 'مش قادر أوصل لوصفات النت دلوقتي' }; }
+});
+
+// طبق من النت اتختار: بيتحفظ في المكتبة معلَّم إنه من بره (source_id بـweb: وtier ٩)، وبعدها
+// في مربع اليوم — عشان الوصفة واللينك يفضلوا معاه زي أي طبق تاني، ومايتوهوش لما المصدر يتغير.
+route('POST', '/api/meals/from-web', {}, async ({ user, body }) => {
+  const day = mealDay(body.day);
+  const slot = MEAL_SLOTS[String(body.slot)] ? String(body.slot) : null;
+  if (!slot) throw bad('الوقت لازم يكون فطار أو غدا أو عشا');
+  const title = String(body.title || '').trim().slice(0, 120);
+  const webId = String(body.web_id || '').trim().slice(0, 60);
+  if (!title || !webId) throw bad('الطبق مش مكتمل');
+  const ings = (Array.isArray(body.ingredients) ? body.ingredients : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 40);
+  const url = String(body.url || '').trim().slice(0, 400);
+  const row = await one(`INSERT INTO dish_library (source_id,title,ingredients,minutes,source,url,video,tier)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,9)
+    ON CONFLICT (source_id) DO UPDATE SET title=excluded.title, ingredients=excluded.ingredients,
+      minutes=excluded.minutes, url=excluded.url, video=excluded.video
+    RETURNING id`, 'web:' + webId, title, ings, Number(body.minutes) || null, 'من النت', url, !!body.video);
+  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,library_id,title) VALUES ($1,$2::date,$3,NULL,$4,$5)
+    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=NULL, library_id=excluded.library_id, title=excluded.title`,
+    user.household_id, day, slot, row.id, title);
+  return { ok: true, library_id: row.id };
 });
 
 // «اقترح لي»: طبق من المكتبة مش متخطّط في آخر ٧ أيام، ولو كله متخطّط بيرجع أقدم واحد اتخطّط
@@ -2637,7 +2750,8 @@ async function ensurePlan(hid, month) {
   if (!p) throw new Error('plan row missing');
   const count = (await one('SELECT count(*)::int c FROM plan_items WHERE plan_id=$1', p.id)).c;
   if (count) return p;
-  const prev = await one('SELECT * FROM plan_months WHERE household_id=$1 AND month < $2 ORDER BY month DESC LIMIT 1', hid, month);
+  // ممنوع نسخ شهر قبل ديسمبر ٢٠٢٦: الشهور دي اتشالت، ولو رجعت بأي شكل مش هتتنقل لشهر جديد
+  const prev = await one('SELECT * FROM plan_months WHERE household_id=$1 AND month < $2 AND month >= $3 ORDER BY month DESC LIMIT 1', hid, month, MONEY_CUTOFF);
   if (prev) {
     // a new month starts as a copy of the last one: same lines, nothing paid yet, instalments one down
     // البنود اللي اتعلّمت «مرة واحدة» مابتتنقلش للشهر الجديد؛ الباقي بيتنسخ زي ما هو
@@ -2690,7 +2804,7 @@ function planSpend(items) {
   return total;
 }
 async function planCarry(hid, month) {
-  const months = await all('SELECT * FROM plan_months WHERE household_id=$1 AND month < $2 ORDER BY month', hid, month);
+  const months = await all('SELECT * FROM plan_months WHERE household_id=$1 AND month < $2 AND month >= $3 ORDER BY month', hid, month, MONEY_CUTOFF);
   let carry = 0;
   for (const m of months) {
     const items = await all('SELECT * FROM plan_items WHERE plan_id=$1', m.id);
@@ -2723,7 +2837,7 @@ async function planOut(hid, month) {
   return {
     month, salary, carry: fromP(carry), sections,
     total: fromP(spend), net: fromP(Number(p.salary) + carryN - spend),
-    has_prev: !!(await one('SELECT 1 x FROM plan_months WHERE household_id=$1 AND month < $2 LIMIT 1', hid, month)),
+    has_prev: !!(await one('SELECT 1 x FROM plan_months WHERE household_id=$1 AND month < $2 AND month >= $3 LIMIT 1', hid, month, MONEY_CUTOFF)),
   };
 }
 route('GET', '/api/plan', {}, async ({ user, query }) => {
@@ -3752,6 +3866,7 @@ const server = http.createServer(async (req, res) => {
 
 migrate()
   .then(() => seedLibrary(q).then((r) => { if (r.seeded) console.log(`dish library: ${r.seeded} أطباق`); }))
+  .then(() => moneyCleanup().catch((e) => console.error('money cleanup failed:', e.message)))
   .then(() => setupPush())
   .then(() => {
     server.listen(PORT, () => console.log(`Megahed's Home on :${PORT} (assets ${VERSION}, postgres ${DB.host}/${DB.database}, ${DB.tls ? 'TLS' : 'no TLS'})`));

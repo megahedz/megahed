@@ -70,31 +70,76 @@ function slotSheet(day, slot, d) {
   const s = sheet(`<div class="f">${head}
     <input name="q" placeholder="اكتب اسم الأكل أو مكوناته (فراخ وبطاطس)" aria-label="اسم الأكل">
     <button class="btn" id="find">اقترح لي</button>
-    <div id="res" class="sub">اكتب وادوس «اقترح لي»، وهتلاقي اقتراحات من مكتبة البرنامج.</div>
+    <div id="res" class="sub">اكتب وادوس «اقترح لي»: بندوّر في مكتبتك الأول، ولو مش موجودة بندوّر بره.</div>
     <button class="btn ghost" id="freesave">احفظ الاسم زي ما كتبته</button>
     <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   const box = s.querySelector('#res');
+  const btn = s.querySelector('#find');
   const save = async (payload) => { await api('POST', '/api/meals', { day, slot, ...payload }); closeSheet(); toast('اتحفظ'); render(); };
-  const find = () => act(async () => {
-    const q = String(s.querySelector('[name=q]').value || '').trim();
+  const saveWeb = async (item) => { await api('POST', '/api/meals/from-web', { day, slot, ...item }); closeSheet(); toast('اتحفظ'); render(); };
+  const q = () => String(s.querySelector('[name=q]').value || '').trim();
+  // آخر بحث هو اللي بيرسم بس. البحث القديم مابيرسمش ومابيسيبش السبينر شغال لوحده.
+  let seq = 0;
+  const label = (x, words) => {
+    const mins = x.minutes ? ` · ${nf.format(x.minutes)} دقيقة` : '';
+    if (x.cov >= 1) return `فيه كل اللي كتبته${mins}`;
+    const miss = (x.missing_words || []).join('، ');
+    return `فيه ${nf.format(x.covered)} من ${nf.format(words.length)}${miss ? ` · ناقص ${esc(miss)}` : ''}${mins}`;
+  };
+  const sugLib = (x, words) => `<button class="sug" data-lib="${x.library_id || ''}" data-dish="${x.dish_id || ''}">
+    <b>${esc(x.title)}</b><span>${label(x, words)}${x.video ? ' · فيديو' : ''}</span></button>`;
+  const sugWeb = (x, words) => `<button class="sug" data-web="${esc(x.web_id)}">
+    <b>${esc(x.title)} <span class="pill">من النت</span></b>
+    <span>${label(x, words)}${x.video ? ' · فيديو' : ''}</span></button>`;
+  const bindRows = (root, items) => root.querySelectorAll('.sug').forEach((b) => { b.onclick = () => act(async () => {
+    if (b.dataset.web) {
+      const it = items.find((x) => String(x.web_id) === b.dataset.web);
+      if (!it) return;
+      await saveWeb({ web_id: it.web_id, title: it.title, minutes: it.minutes, url: it.url, video: it.video, ingredients: it.ingredients });
+    } else if (b.dataset.lib) await save({ library_id: Number(b.dataset.lib) });
+    else await save({ dish_id: Number(b.dataset.dish) });
+  }); });
+  const find = async () => {
+    const term = q();
+    const mine = ++seq;
     box.innerHTML = 'بيدوّر…';
-    const r = await api('GET', `/api/meals/find?q=${encodeURIComponent(q)}`);
-    if (!r.items.length) {
-      box.innerHTML = q ? `مفيش حاجة فيها «${esc(q)}» في المكتبة. جرّب كلمة تانية، أو احفظ الاسم زي ما هو.` : 'المكتبة فيها أطباق كتير — اكتب مكوّن أو اسم طبق.';
-      return;
-    }
-    box.innerHTML = `<div class="sub">${nf.format(r.total)} نتيجة${r.total > r.items.length ? ` · أول ${nf.format(r.items.length)}` : ''}</div>
-      ${r.items.map((x) => `<button class="sug" data-lib="${x.library_id || ''}" data-dish="${x.dish_id || ''}">
-        <b>${esc(x.title)}</b>
-        <span>${x.have ? `${nf.format(x.have)} من ${nf.format(x.total)} مكوّن${x.minutes ? ` · ${nf.format(x.minutes)} دقيقة` : ''}` : (x.source || '')}${x.video ? ' · فيديو' : ''}</span></button>`).join('')}`;
-    box.querySelectorAll('.sug').forEach((b) => { b.onclick = () => act(async () => {
-      if (b.dataset.lib) await save({ library_id: Number(b.dataset.lib) });
-      else await save({ dish_id: Number(b.dataset.dish) });
-    }); });
-  });
-  s.querySelector('#find').onclick = find;
-  s.querySelector('[name=q]').oninput = (e) => { if (e.target.value.length >= 3) find(); };
+    btn.classList.add('busy');
+    let r;
+    try { r = await api('GET', `/api/meals/find?q=${encodeURIComponent(term)}`); }
+    catch (e) { if (mine === seq) { box.innerHTML = esc(e.message); btn.classList.remove('busy'); } return; }
+    if (mine !== seq) return;                        // فيه بحث أحدث: النتيجة دي قديمة ومش بنرسمها
+    btn.classList.remove('busy');
+    if (!term) { box.innerHTML = 'المكتبة فيها أطباق كتير — اكتب مكوّن أو اسم طبق.'; return; }
+    if (!r.items.length && !r.need_web) { box.innerHTML = `مفيش حاجة فيها «${esc(term)}» في مكتبتك. جرّب كلمة تانية، أو احفظ الاسم زي ما هو.`; return; }
+    box.innerHTML = `${r.items.length ? `<div class="sub">من مكتبتك${r.partial ? ' — مفيش طبق فيه كل اللي كتبته، دي أقرب حاجة' : ''}</div>` : ''}
+      ${r.items.map((x) => sugLib(x, r.words)).join('')}`;
+    bindRows(box, r.items);
+    if (!r.need_web) return;
+    const note = document.createElement('div');
+    note.className = 'sub mt8';
+    note.textContent = 'بدوّر بره المكتبة كمان…';
+    box.appendChild(note);
+    let w;
+    try { w = await api('GET', `/api/meals/web?q=${encodeURIComponent(term)}`); }
+    catch { if (mine === seq) note.textContent = 'مش قادر أوصل لوصفات النت دلوقتي.'; return; }
+    if (mine !== seq) return;
+    if (!w.ok) { note.textContent = w.reason || 'مش قادر أوصل لوصفات النت دلوقتي.'; return; }
+    if (!w.items.length) { note.textContent = 'ومفيش برضه في النت حاجة فيها كل اللي كتبته.'; return; }
+    note.remove();
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="sub mt8">من النت — مش من مكتبتك، ومكتوب كل واحد مصدره</div>${w.items.map((x) => sugWeb(x, r.words)).join('')}`;
+    box.appendChild(wrap);
+    bindRows(wrap, w.items);
+  };
+  btn.onclick = find;
+  let typing = null;
+  s.querySelector('[name=q]').oninput = (e) => {
+    clearTimeout(typing);
+    const v = String(e.target.value || '').trim();
+    if (v.length < 3) return;
+    typing = setTimeout(find, 350);          // وقفة قصيرة: مش طلب لكل حرف
+  };
   s.querySelector('#freesave').onclick = () => act(async () => {
     const t = String(s.querySelector('[name=q]').value || '').trim();
     if (!t) { toast('اكتب اسم الأكل الأول'); return; }
