@@ -26,7 +26,7 @@ mkdir -p "$STATE"
 
 STATUS_DIR=$APP_DIR/deploy-state
 STATUS=$STATUS_DIR/status.json
-mkdir -p "$STATUS_DIR"
+mkdir -p "$STATUS_DIR" 2>/dev/null || true
 
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
 # ملف الحالة اللي التطبيق بيعرضه: رقم الكوميت، وقت آخر فحص، نجح ولا فشل، والسبب بالعربي.
@@ -34,12 +34,12 @@ ts() { date '+%Y-%m-%d %H:%M:%S'; }
 write_status() {
   local ok=$1 note=${2:-}
   note=${note//\\/}; note=${note//\"/\'}
-  printf '{"ok":%s,"at":"%s","sha":"%s","prev":"%s","remote":"%s","note":"%s","branch":"%s"}\n' \
+  { printf '{"ok":%s,"at":"%s","sha":"%s","prev":"%s","remote":"%s","note":"%s","branch":"%s"}\n' \
     "$ok" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
     "$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '')" \
     "$(cat "$PREV" 2>/dev/null | cut -c1-12)" \
     "$(git -C "$APP_DIR" rev-parse --short "origin/$BRANCH" 2>/dev/null || echo '')" \
-    "$note" "$BRANCH" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+    "$note" "$BRANCH" > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"; } 2>/dev/null || true
 }
 log() { printf '%s %s\n' "$(ts)" "$*" | tee -a "$LOG"; }
 short() { git rev-parse --short "$1" 2>/dev/null || echo "$1"; }

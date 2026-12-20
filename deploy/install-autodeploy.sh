@@ -9,6 +9,8 @@
 set -euo pipefail
 
 APP_DIR=${MH_APP_DIR:-/opt/megaheds-home}
+# USER مش مضمون موجود (مثلًا لو السكربت اتشغّل من cron أو بـ sudo -i)
+U=${USER:-$(id -un)}
 here=$(cd "$(dirname "$0")" && pwd)
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 unit_dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
@@ -29,9 +31,28 @@ systemctl --user daemon-reload
 systemctl --user enable --now megaheds-autodeploy.timer
 
 # the timer has to keep running when he closes the session, not only while he is logged in
-if [ "$(loginctl show-user "$USER" --property=Linger --value 2>/dev/null || echo no)" != "yes" ]; then
+if [ "$(loginctl show-user "$U" --property=Linger --value 2>/dev/null || echo no)" != "yes" ]; then
   echo "بشغّل الخدمة بعد ما تقفل الجلسة (محتاجة sudo مرة واحدة)…"
-  sudo loginctl enable-linger "$USER"
+  # -n: لو sudo محتاج باسورد، منقفش مستنيين؛ بنقول الأمر بالظبط بدل ما التثبيت يتعلق في نصه
+  if ! sudo -n loginctl enable-linger "$U" 2>/dev/null; then
+    echo
+    echo "محتاج سطر واحد زيادة منك عشان الخدمة تفضل شغالة بعد ما تقفل الجلسة:"
+    echo "    sudo loginctl enable-linger $U"
+    echo "(من غير السطر ده، التحديث بيشتغل طول ما انت داخل على الجهاز بس)"
+  fi
+fi
+
+# الستاك اللي اتبنى قبل التثبيت هو اللي شغال دلوقتي: بنسجّله «منشور» عشان أول دورة في التايمر
+# ماتعيدش نفس البناء من غير داعي. لو الحاوية مش سليمة، مابنسجلش حاجة والتايمر هيعيد البناء لوحده.
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/megaheds-home
+mkdir -p "$STATE"
+cid=$(cd "$APP_DIR" && docker compose ps -q app 2>/dev/null || true)
+health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || echo none)
+if [ -n "$cid" ] && [ "$health" = "healthy" ]; then
+  (cd "$APP_DIR" && git rev-parse HEAD) > "$STATE/last-deploy"
+  echo "مسجل إن اللي شغال دلوقتي هو $(cd "$APP_DIR" && git rev-parse --short HEAD) (الحاوية سليمة)."
+else
+  echo "الحاوية مش سليمة دلوقتي (${health}), فالتايمر هيعيد البناء في أول دورة."
 fi
 
 echo
