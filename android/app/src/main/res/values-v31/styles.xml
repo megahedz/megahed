@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- أندرويد ١٢+ بيرسم شاشة بداية من نفسه: نفس خلفية البرنامج ونفس الأيقونة،
+       عشان مايبقاش فيه قفزة بصرية بين السبلاش والشاشة. -->
+  <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@drawable/splash</item>
+    <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    <item name="android:statusBarColor">#fbfdff</item>
+    <item name="android:navigationBarColor">#eff5fc</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+  </style>
+</resources>

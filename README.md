@@ -280,6 +280,14 @@ sudo docker compose ps
 - رجوع لآخر كوميت كان شغال: `bash deploy/rollback.sh` (بينشر ويرجع، وبيوقف الاتوماتيك عشان الكوميت الوحش ما يرجعش، وبيحتفظ بالطريق للرجوع التاني).
 - قفل واحد (`/tmp/megaheds-home-deploy.lock`) بيتشارك مع `scripts/apk.sh`، فمفيش نشر في نص بناء APK. الكوميت اللي فشل ما بيتكررش. أي كوميت فيه ملفات من `android/keys` بيوقف النشر قبل ما يلمس حاجة.
 
+## شاشة البداية والأيقونة
+
+- الأيقونة مصدرها الوحيد `design/icons/src/*.svg`، وكل الصور بتتولّد بأمر واحد: `bash design/icons/build.sh`
+  (الويب ١٩٢/٥١٢، آبل، maskable، badge، وmipmap-* كل الكثافات، وdrawable-* لطبقة المقدمة والخلفية والـmonochrome).
+- شاشة البداية: `res/drawable/splash.xml` (خلفية + الأيقونة في النص) مربوطة بـ`windowBackground`،
+  و`values-v31` + `values-night-v31` بيعرّفوا `windowSplashScreenBackground` و`windowSplashScreenAnimatedIcon`
+  لأندرويد ١٢+ بنفس الأيقونة والخلفية، عشان مفيش قفزة بين السبلاش والشاشة.
+
 ## الـ APK بيبني لوحده كمان
 `deploy/apk-autobuild.sh` بيشتغل في آخر نفس الدورة بتاعة التايمر، بعد خطوة النشر. بيبص على شجرة `android/` في الكوميت الشغال:
 - **مفيش تغيير في `android/`** → مفيش أي حاجة بتحصل: لا docker ولا لوج.

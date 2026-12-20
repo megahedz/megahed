@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- شاشة البداية (أندرويد ١١ وأقل): خلفية البرنامج والأيقونة في النص.
+     أندرويد ١٢+ بيعمل السبلاش من نفسه، وبنحدد له نفس الخلفية والأيقونة في values-v31. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@color/splash_bg" />
+  <item android:gravity="center" android:width="120dp" android:height="120dp"
+        android:drawable="@mipmap/ic_launcher" />
+</layer-list>

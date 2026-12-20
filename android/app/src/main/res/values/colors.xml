@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <!-- الويدجت: ألوان الشاشة الرئيسية، ولها نسخة ليلية في values-night/colors.xml -->
+  <!-- شاشة البداية: نفس خلفية البرنامج النهارية -->
+  <color name="splash_bg">#EFF5FC</color>
   <color name="widget_bg">#F4F8FE</color>
   <color name="widget_ink">#17161F</color>
   <color name="widget_ink2">#6B6880</color>
