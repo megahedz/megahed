@@ -5,7 +5,7 @@ const CACHE = 'mh-shell-' + VERSION;
 const SHELL = ['/', '/index.html', '/app.js', '/icons.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/badge-96.png',
   '/js/core.js', '/js/router.js', '/js/auth.js', '/js/push.js',
   '/js/screens/today.js', '/js/screens/media.js', '/js/screens/appointments.js', '/js/screens/wants.js', '/js/screens/money.js',
-  '/js/screens/news.js', '/js/screens/prayer.js', '/js/screens/server.js', '/js/screens/chat.js', '/js/screens/adhkar.js', '/js/screens/account.js'];
+  '/js/screens/news.js', '/js/screens/prayer.js', '/js/screens/server.js', '/js/screens/control.js', '/js/screens/chat.js', '/js/screens/adhkar.js', '/js/screens/account.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

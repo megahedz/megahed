@@ -36,7 +36,9 @@ for (const [name, text] of Object.entries(src)) {
 }
 for (const [name, text] of Object.entries(src)) {
   const imported = new Set([...text.matchAll(/import \{ ([^}]+) \}/g)].flatMap((m) => m[1].split(',').map((x) => x.trim())));
-  const body = text.replace(/^import .*$/gm, '').replace(/\/\/[^\n]*/g, '');
+  // نشيل النصوص المفردة والمزدوجة قبل الفحص: 'x-mh-grant' مثلًا مش استخدام لمتغير اسمه grant
+  const body = text.replace(/^import .*$/gm, '').replace(/\/\/[^\n]*/g, '')
+    .replace(/'(?:[^'\\\n]|\\.)*'/g, "''").replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
   for (const [other, names] of Object.entries(exported)) {
     if (other === name) continue;
     for (const n of names) {

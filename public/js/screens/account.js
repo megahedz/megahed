@@ -4,6 +4,10 @@ import { act, api, cairoNow, esc, go, shell, state, time12, toast } from '../cor
 import { disablePush, enablePush, missedLine, pushState, shellDiag, shellNotify } from '../push.js';
 import { render } from '../router.js';
 
+// الطريق اللي الطلب وصل منه، من السيرفر نفسه (via في /api/me)
+const VIA = { lan: 'شبكة البيت', tailnet: 'تيلسكيل', funnel: 'الإنترنت (فانل)', other: 'عنوان تاني' };
+const VIA_HINT = { funnel: 'من بره البيت، والتحكم والحسابات مابيشتغلوش من هنا', other: 'مش شبكة البيت ولا تيلسكيل' };
+
 export async function accountView() {
   const me = await api('GET', '/api/me');
   const ps = await pushState();
@@ -20,6 +24,7 @@ export async function accountView() {
   <section class="card"><h2>${esc(me.name)}</h2>
     <div class="sub">${me.role === 'owner' ? 'صاحب البيت' : 'فرد في البيت'} · ${esc(me.members.map((m) => m.name).join(' · '))}</div>
     ${me.phone ? `<div class="sub tend" dir="ltr">${esc(me.phone.replace('+20', '0'))}</div>` : ''}
+    <div class="sub mt6">متصل من: <b>${esc(VIA[me.via] || VIA.other)}</b>${VIA_HINT[me.via] ? ` — ${VIA_HINT[me.via]}` : ''}</div>
   </section>
   <section class="card"><h2>غيّر الباسورد</h2>
     <div class="sub">${me.weak

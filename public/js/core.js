@@ -79,12 +79,14 @@ export const prayerTimesLine = (d) => `<div class="ptimes">${d.list.map((p) => `
 
 export function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); }
 
-export async function api(method, url, body) {
+export async function api(method, url, body, headers = {}) {
   let r;
-  try { r = await fetch(url, { method, headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : (method !== 'GET' ? '{}' : undefined), credentials: 'same-origin' }); }
+  const h = { ...(method !== 'GET' ? { 'Content-Type': 'application/json' } : {}), ...headers };
+  try { r = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : (method !== 'GET' ? '{}' : undefined), credentials: 'same-origin' }); }
   catch { throw new Error('مفيش نت دلوقتي'); }
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && state.me) { state.me = null; go('#/login'); }
+  // 401 معناه الجلسة راحت. إلا لو الطلب كان بتصريح باسورد (التحكم): ساعتها اللي راح هو التصريح
+  if (r.status === 401 && state.me && !headers['x-mh-grant']) { state.me = null; go('#/login'); }
   if (!r.ok) throw new Error(j.error || 'حصلت مشكلة');
   return j;
 }
@@ -105,14 +107,18 @@ export const ICON = {
   media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
   account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
   prayer: pi('mosque'), news: pi('newspaper'), server: pi('server'), plus: pi('plus'), bell: pi('bell'),
+  control: pi('sliders'), users: pi('users-three'),
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 
 export const MENU_SCREENS = [
   ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
   ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
+  ['control', 'التحكم'], ['users', 'الحسابات'],
   ['chat', 'الشات'], ['account', 'الحساب'],
 ];
+// شاشات المالك بس: السيرفر والتحكم والحسابات. التصفية دي للعرض — السيرفر بيرفضها كمان
+export const OWNER_ONLY = new Set(['server', 'control', 'users']);
 // التاريخ والتحية في الهيدر: من ساعة القاهرة، مش من ساعة الموبايل لو هي مضبوطة على بلد تانية
 
 export const cairoNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -140,7 +146,7 @@ export const time12 = (t) => {
 
 export function shell(active, inner, { wide } = {}) {
   // السيرفر للمالك وحده: ده جهازه هو. شهري للاتنين زي ما هي.
-  const screens = MENU_SCREENS.filter(([k]) => k !== 'server' || state.me.role === 'owner');
+  const screens = MENU_SCREENS.filter(([k]) => !OWNER_ONLY.has(k) || state.me.role === 'owner');
   // البار اللي هو اختاره: خمس خانات بأسمائها، والزائد في النص يفتح الإضافة السريعة.
   // الشات طلع من البار للهيدر، ونقطته الحمرا هي اللي بتقول إن فيه رسالة جديدة.
   const tabs = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['wants', 'الاحتياجات'], ['money', 'شهري']];
