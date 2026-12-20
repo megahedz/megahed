@@ -164,14 +164,14 @@ export function alertsHtml(a) {
       ${aNum('backup_hours', s.backup ? s.backup.hours : 30, 6, 240, 'حد الباكاب')}<span class="sub">ساعة</span></label>
     <label class="asrow"><span class="lbl">${esc(ALERT_KIND.monitor.t)}<span class="hint">${esc(ALERT_KIND.monitor.h)}</span></span>
       ${aNum('monitor_minutes', s.monitor ? s.monitor.minutes : 10, 2, 240, 'دقايق السكوت')}<span class="sub">دقيقة</span></label>
-    ${aSw('quiet', s.quiet, 'وقت هدوء', 'التنبيهات الجديدة بتستنى لبعد الهدوء — «رجع طبيعي» بييجي عادي')}
+    ${aSw('quiet', s.quiet, 'وقت هدوء', 'التنبيهات الجديدة بتستنى لبعد الهدوء، و«رجع طبيعي» بييجي عادي')}
     <label class="asrow"><span class="lbl">الهدوء من<span class="hint">بتوقيت القاهرة</span></span>
       <input type="time" data-a="quiet_from" value="${esc(s.quiet_from || '23:00')}" aria-label="الهدوء من">
       <input type="time" data-a="quiet_to" value="${esc(s.quiet_to || '07:00')}" aria-label="الهدوء لحد"></label>
     <div class="assave"><button class="btn alt sm" id="asave">احفظ</button><button class="link fs13" id="acheck">افحص دلوقتي</button></div>
     <div class="sub mt8" id="acheckout"></div>
     ${a.backup_reported === false ? `<div class="sub mt8 goldmt4">عمر الباكاب مش واصل من n8n: النود اللي هناك لسه القديم. استورد <span class="iso" dir="ltr">deploy/n8n/mh-server-status.nodes.json</span> تاني، وتنبيه الباكاب يشتغل لوحده.</div>` : ''}
-    <div class="sub mt8">لو السيرفر نفسه فاصل، مفيش حاجة عليه تقدر تنبّه — ده حد حقيقي. الحل الاختياري إنك تحط خدمة مراقبة من بره تضرب <span class="iso" dir="ltr">/healthz</span> على الفانل (الطريقة في README).</div>
+    <div class="sub mt8">لو السيرفر نفسه فاصل، مفيش حاجة عليه تقدر تنبّه. ده حد حقيقي. الحل الاختياري إنك تحط خدمة مراقبة من بره تضرب <span class="iso" dir="ltr">/healthz</span> على الفانل (الطريقة في README).</div>
   </section>`;
 }
 
