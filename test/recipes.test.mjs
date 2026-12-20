@@ -92,5 +92,25 @@ try {
   assert.ok(calls.some((c) => decodeURIComponent(c).includes('ingredient=باذنجان,طماطم')), 'بنبعت مكوناته زي ما هي');
   assert.ok(ing.items.length >= 1);
   ok('بالمكونات: بيبعت اللي كتبه ويرجّع وصفات');
+
+  // 8. القاموس: أسماء المكونات بالعربي، واللي مش في القاموس بيتعرض زي ما هو بعلامة
+  const full2 = await R.one('r1');
+  const rice = full2.ingredients.find((x) => x.name_source === 'rice');
+  assert.equal(rice.name, 'رز', 'الاسم العربي من القاموس');
+  assert.equal(rice.translated, true);
+  assert.equal(rice.amount, '٢ كوب', 'والكمية زي ما المصدر كتبها');
+  assert.equal(R.arName('xyzzy unknown item'), '', 'اللي مش في القاموس مابنخمّنوش');
+  assert.equal(R.arName('mystery spice xyz'), 'بهارات', 'ومابنطابقش بالجزء الغلط: spice كلمة كاملة');
+  assert.equal(R.arName('chicken breast'), 'صدور فراخ', 'والأطول بيكسب (صدور فراخ مش فراخ)');
+  ok('القاموس: عربي للمعروف، و«مش مترجم» للي مش موجود');
+
+  // 9. المطابقة: عندك كام من كام، والناقص باسمه
+  const m = R.match([{ name: 'رز' }, { name: 'عدس' }, { name: 'طماطم' }], ['رز', 'العدس']);
+  assert.equal(m.total, 3);
+  assert.equal(m.have, 2, 'الرز والعدس موجودين (بـ«ال» أو من غيرها)');
+  assert.deepEqual(m.missing, ['طماطم'], 'والناقص بيتقال باسمه');
+  const strict = R.match([{ name: 'لحمة مفرومة' }], ['لحمة']);
+  assert.equal(strict.have, 0, 'مابنوسّعش المطابقة عشان وصفة تبان جاهزة وهي مش جاهزة');
+  ok('المطابقة: عدّ صحيح، والناقص باسمه، ومفيش تمديد كداب');
 } finally { srv.close(); }
 console.log(`\nall ${n} checks passed`);
