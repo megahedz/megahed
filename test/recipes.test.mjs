@@ -10,7 +10,7 @@ const calls = [];
 let fail = false;
 const RECIPES = {
   'r1': { id: 'r1', title_ar: 'كشري', time_min: 60, servings: 4, cuisine: ['EG'], licence: 'CC BY 4.0',
-    ingredients: { items: [{ ingredient: 'rice', amount_local: '٢ كوب' }, { ingredient: 'lentils', amount_local: '١ كوب' }] },
+    ingredients: { items: [{ ingredient: 'rice', amount_local: '٢ كوب' }, { ingredient: 'lentils', amount_local: '١ كوب' }, { ingredient: 'black pepper', unit: 'g' }] },
     steps: { step_text_published: true, steps: [{ text: 'اسلق العدس' }, { text: 'حط الرز فوقه' }] },
     links: { source: { name: 'أرشيف', url: 'https://example.org/r1' } } },
   'r2': { id: 'r2', title_ar: 'مسقعة بالدجاج', time_min: 45, servings: 4, cuisine: ['EG'],
@@ -64,7 +64,9 @@ try {
   // 5. وصفة كاملة: مقادير وخطوات ومصدر وترخيص، و«مفيش خطوات» بتتقال
   const full = await R.one('r1');
   assert.equal(full.title, 'كشري', 'العنوان جاي من القايمة لأن التفاصيل مش فيها عنوان');
-  assert.equal(full.ingredients.length, 2);
+  assert.equal(full.ingredients.length, 3);
+  const pepper = full.ingredients.find((x) => x.name_source === 'black pepper');
+  assert.equal(pepper.amount, '', 'مفيش كمية = مفيش وحدة معلّقة لوحدها');
   assert.equal(full.steps.length, 2);
   assert.equal(full.has_steps, true);
   assert.equal(full.licence, 'CC BY 4.0', 'الترخيص بيوصل مع الوصفة');
