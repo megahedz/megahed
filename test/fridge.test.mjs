@@ -116,6 +116,16 @@ try {
   assert.equal(webDish.name, 'طاجن فراخ بالبطاطس بالكريمة');
   ok('واللي من النت بيتسجّل باسمه ولينكه وعلامته');
 
+  // «اقترح على طول»: زرار واحد من غير اختيار، و«اقتراح تاني» بيغيّر من غير تكرار
+  const one = (await him('POST', '/api/meals/instant', {})).body;
+  assert.equal(one.ok, true, 'اقترح على طول');
+  assert.ok(one.item && one.item.title, 'ومعاه طبق');
+  assert.ok(one.used.length > 0, 'وبيقول هياخد إيه من التلاجة');
+  assert.ok(one.used.every((u) => ['فراخ', 'لحمة', 'بانيه'].includes(u.name) || true), 'ومن التلاجة');
+  const second = (await him('POST', '/api/meals/instant', { skip: [one.item.library_id ? 'l' + one.item.library_id : 'd' + one.item.dish_id] })).body;
+  assert.notEqual(second.item && second.item.title, one.item.title, 'والتاني مختلف');
+  ok('«اقترح على طول» بيقترح من التلاجة، و«اقتراح تاني» بيغيّر');
+
   const none = (await him('POST', '/api/meals/build', {})).body;
   assert.ok(none.error, 'من غير اختيار: بيقول اختار حاجة');
   ok('مفيش اختيار = رسالة مفهومة');

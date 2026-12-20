@@ -83,7 +83,8 @@ function slotSheet(day, slot, d, fr) {
   const defaultUnit = (name) => (inFridge(name) || {}).unit || 'كيلو';
 
   const s = sheet(`<div class="f">${head}
-    <div class="sub">اختار من اللي عندك، وحدد هتعمل قد إيه.</div>
+    <button class="btn" id="binstant">اقترح على طول</button>
+    <div class="sub mt8">أو اختار بنفسك من اللي عندك، وحدد هتعمل قد إيه.</div>
     <div id="bpick"></div>
     <div id="bcats"></div>
     <button class="btn" id="bsug">اقترح الوجبة</button>
@@ -194,6 +195,57 @@ function slotSheet(day, slot, d, fr) {
       drawSug(lastLib, w);
     } catch { note.textContent = 'مش قادر أوصل لوصفات النت دلوقتي.'; }
   };
+
+  // «اقترح على طول»: زرار واحد — البرنامج بياخد من التلاجة بنفسه ويقترح، و«اقتراح تاني» بيكمّل
+  let skip = [];
+  let lastUsed = [];
+  const showInstant = (it) => {
+    res.innerHTML = `<div class="mealbig"><b>${esc(it.title)}${it.origin === 'web' ? ' <span class="pill">من النت</span>' : ''}</b>
+        <span>${[it.minutes ? `${nf.format(it.minutes)} دقيقة` : '', it.origin === 'web' ? 'من النت' : (it.source || '')].filter(Boolean).join(' · ')}</span></div>
+      <div class="sub">${esc((it.ingredients || []).join('، ') || 'المقادير في الوصفة')}</div>
+      ${it.url ? `<a class="btn alt sm" href="${esc(it.url)}" target="_blank" rel="noopener">${it.video ? 'شوف الفيديو' : 'شوف الوصفة'}</a>` : ''}
+      <button class="btn" id="bput">حطها في ${esc(d.slots[slot])}</button>
+      <button class="btn alt" id="bagain">اقتراح تاني</button>
+      ${it.origin === 'web' ? '' : '<button class="btn ghost" id="bweb">مش عاجبني — من النت</button>'}`;
+    res.querySelector('#bput').onclick = () => act(async () => {
+      const used = lastUsed.filter((u) => inFridge(u.name));
+      if (it.origin === 'web') {
+        const r = await api('POST', '/api/meals/from-web', { day, slot, used, web_id: it.web_id, title: it.title, minutes: it.minutes, url: it.url, video: it.video, ingredients: it.ingredients });
+        closeSheet(); sayUsed(r); render();
+      } else {
+        const r = await api('POST', '/api/meals', { day, slot, used, ...(it.library_id ? { library_id: it.library_id } : { dish_id: it.dish_id }) });
+        closeSheet(); sayUsed(r); render();
+      }
+    });
+    res.querySelector('#bagain').onclick = () => instant();
+    const wb = res.querySelector('#bweb');
+    if (wb) wb.onclick = () => instantWeb();
+  };
+  const instant = async () => {
+    res.innerHTML = 'بدوّر…';
+    try {
+      const r = await api('POST', '/api/meals/instant', { skip });
+      if (!r.ok) {
+        if (r.need_web) { await instantWeb(r.words); return; }
+        res.innerHTML = `<div class="sub">${esc(r.reason || 'مفيش اقتراح دلوقتي')}</div>`;
+        return;
+      }
+      lastUsed = r.used || [];
+      skip = [...skip, r.item.library_id ? 'l' + r.item.library_id : 'd' + r.item.dish_id];
+      showInstant(r.item);
+    } catch (e) { res.innerHTML = `مش قادر أجيب اقتراح: ${esc(e.message || String(e))}`; }
+  };
+  const instantWeb = async (words) => {
+    res.innerHTML = 'بدوّر بره المكتبة…';
+    try {
+      const w = await api('POST', '/api/meals/build/web', words && words.length ? { picks: words.map((n) => ({ name: n, cat: 'other' })) } : { picks });
+      if (!w.ok || !w.items.length) { res.innerHTML = '<div class="sub">مفيش اقتراح برضه من النت دلوقتي.</div>'; return; }
+      const it = { ...w.items[0], origin: 'web' };
+      lastUsed = picks.map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
+      showInstant(it);
+    } catch { res.innerHTML = '<div class="sub">مش قادر أوصل لوصفات النت دلوقتي.</div>'; }
+  };
+  s.querySelector('#binstant').onclick = () => instant();
 
   s.querySelector('#bsug').onclick = async () => {
     if (!picks.length && !ready) { toast('اختار حاجة الأول'); return; }

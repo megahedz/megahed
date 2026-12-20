@@ -1844,6 +1844,52 @@ route('GET', '/api/meals/find', {}, async ({ user, query }) => {
     need_web: words.length > 0 && (r.partial || r.items.length < 4) };
 });
 
+// «اقترح على طول»: زرار واحد من غير التلات خطوات — بياخد من اللي في التلاجة بنفسه
+// (بروتين الأول، وبعده خضار، وبعده نشوي/بقولي لو موجود) ويقترح طبق من مكتبته.
+// «اقتراح تاني» بيكمّل من نفس القايمة من غير تكرار، ولو مكتبته مافيهاش، بيقول للشاشة تروح للنت.
+route('POST', '/api/meals/instant', {}, async ({ user, body }) => {
+  const skip = new Set((Array.isArray(body.skip) ? body.skip : []).map((x) => String(x)));
+  const fridge = (await all('SELECT * FROM fridge_items WHERE household_id=$1 AND qty > 0 ORDER BY kind, id', user.household_id))
+    .map((r) => ({ ...r, qty: Number(r.qty) }));
+  const byKind = (k) => fridge.filter((x) => x.kind === k || (k === 'veg' && (x.kind === 'veg_cook' || x.kind === 'veg_salad')));
+  const proteins = byKind('protein');
+  const vegs = byKind('veg');
+  const carbs = [...byKind('carb'), ...byKind('legume')];
+  if (!proteins.length) return { ok: false, reason: 'مفيش بروتين في التلاجة — ضيف اللي عندك الأول', need_web: false };
+
+  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library');
+  const mine = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1', user.household_id);
+  const rows = [
+    ...mine.map((d) => ({ dish_id: d.id, title: d.name, ingredients: d.ingredients || [], minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 })),
+    ...lib.map((d) => ({ library_id: d.id, title: d.title, ingredients: d.ingredients || [], minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier || 0 })),
+  ];
+  // البروتين اللي في التلاجة الأول، وكل مرة بيبدأ من واحد مختلف عشان «اقتراح تاني» يغيّر
+  const tries = [];
+  for (const p of proteins) {
+    const vs = vegs.slice(0, 2);
+    const cs = carbs.slice(0, 1);
+    const core = [p.name, ...vs.map((v) => v.name)];
+    const extra = cs.map((c) => c.name);
+    tries.push({ protein: p, core, extra, used: [p, ...vs, ...cs] });
+  }
+  // الأولوية للحاجات اللي في التلاجة فعلًا، وبعدين اللي عندها خضار كمان
+  tries.sort((a, b) => b.core.length - a.core.length);
+  for (const t of tries) {
+    const r = rec.rankCoverage(rows, [...t.core, ...t.extra], { core: t.core, extra: t.extra });
+    const pick = r.items.find((x) => !skip.has(x.library_id ? 'l' + x.library_id : 'd' + x.dish_id));
+    if (pick) {
+      return { ok: true, item: {
+        library_id: pick.library_id || null, dish_id: pick.dish_id || null, title: pick.title,
+        covered: pick.covered, cov: pick.cov, core_total: r.coreTotal, minutes: pick.minutes,
+        source: pick.source, url: pick.url, video: pick.video, ingredients: pick.ingredients,
+      }, used: t.used.map((x) => ({ name: x.name, qty: 1, unit: x.unit })), from: 'fridge', need_web: false };
+    }
+  }
+  // مكتبته مافيهاش حاجة على اللي في تلاجته: الشاشة تروح للنت
+  return { ok: false, need_web: true, used: tries[0] ? tries[0].used.map((x) => ({ name: x.name, qty: 1, unit: x.unit })) : [],
+    words: tries[0] ? [...tries[0].core, ...tries[0].extra] : [] };
+});
+
 // وصفات من النت: لما مكتبته مابتغطيش اللي كتبه، بندوّر عند مصدر الوصفات اللي البرنامج شغال بيه،
 // وبنرجّعها بنفس شكل طبق المكتبة (اسم، مقادير، وقت، لينك/فيديو) ومعلّمة إنها من بره المكتبة.
 // التغطية بتتحسب على مكونات الوصفة الحقيقية، مش على عنوانها، والنتيجة بتتخزن ١٥ دقيقة.
