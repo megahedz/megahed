@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
+import { pipeline as pipelinePromise } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
@@ -12,9 +13,10 @@ import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js'
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
-import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload } from './lib/notify.js';
+import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload, billPayload, docPayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
 import * as alerts from './lib/alerts.js';
+import * as docs from './lib/docs.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
@@ -731,6 +733,95 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
+
+// ---------- ورق البيت: مستندات مشفّرة على السيرفر ----------
+// الملفات على volume (/data/docs) مش في الداتابيز، ومشفّرة AES-256-GCM بمفتاح DOCS_KEY.
+// من غير المفتاح الشاشة بتقول إزاي يتظبط، ومابتخترعش مفتاح ولا بتخزن ملف مشفّر بمفتاح عشوائي.
+const docTypes = () => docs.TYPES;
+const docVisible = (user, d) => !d.private || d.owner_id === user.id;
+
+route('GET', '/api/docs', {}, async ({ user }) => {
+  const rows = await all(`SELECT *, to_char(expiry,'YYYY-MM-DD') AS expiry_day FROM documents WHERE household_id=$1 AND (NOT private OR owner_id=$2) ORDER BY created_at DESC, id DESC`, user.household_id, user.id);
+  const out = [];
+  for (const d of rows) {
+    const files = await all('SELECT id, position, mime, size, sha256 FROM document_files WHERE document_id=$1 ORDER BY position', d.id);
+    out.push({
+      id: d.id, title: d.title, type: d.type, private: d.private, owner: d.owner_id,
+      expiry: d.expiry_day || null, remind_days: d.remind_days || [30, 7, 1],
+      notes: d.notes, tags: d.tags || [], created_at: d.created_at,
+      files: files.map((f) => ({ id: f.id, position: f.position, mime: f.mime, size: num(f.size), sha256: f.sha256 })),
+      size: files.reduce((s2, f) => s2 + num(f.size), 0),
+    });
+  }
+  return { configured: docs.configured(), types: docTypes(), setup: docs.SETUP, max_bytes: docs.MAX_BYTES, space: await docs.space(), documents: out };
+});
+
+// الرفع: الجسم هو الملف نفسه (octet-stream) والبيانات في الـquery، عشان ١٥ ميجا ماتتحولش base64.
+// صفحة أولى من غير id بتعمل مستند جديد، وصفحات بعده بتيجي بـid وposition.
+route('POST', '/api/docs', { maxBytes: docs.MAX_BYTES + 1024, raw: true }, async ({ user, body, query }) => {
+  if (!docs.configured()) throw new HttpError(503, 'خزنة المستندات مش متظبطة: DOCS_KEY مش موجود في .env. الخطوات في الشاشة وفي README.');
+  if (!Buffer.isBuffer(body) || !body.length) throw bad('مفيش ملف في الطلب');
+  const idRaw = String(query.id || '').trim();
+  const title = String(query.title || '').trim().slice(0, 120);
+  const type = docTypes().includes(String(query.type || '')) ? String(query.type) : 'أخرى';
+  const privateDoc = query.private === '1' || query.private === 'true';
+  const mime = String(query.mime || 'application/octet-stream').slice(0, 80);
+  let doc;
+  if (idRaw) {
+    doc = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(idRaw), user.household_id);
+    if (!doc) throw new HttpError(404, 'المستند مش موجود');
+    if (!docVisible(user, doc)) throw new HttpError(404, 'المستند مش موجود');
+    if (doc.owner_id !== user.id) throw new HttpError(403, 'الصفحات بتتضاف من اللي رفع المستند بس');
+  } else {
+    if (!title) throw bad('اسم المستند لازم يكون مكتوب');
+    const expiry = okDate(query.expiry) ? query.expiry : null;
+    doc = await one(`INSERT INTO documents (household_id,owner_id,title,type,private,expiry,notes,tags)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      user.household_id, user.id, title, type, privateDoc, expiry, String(query.notes || '').slice(0, 500),
+      String(query.tags || '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 12));
+  }
+  const pos = Math.max(1, Math.min(50, Math.trunc(Number(query.position || 1)) || 1));
+  const rel = `${user.household_id}/${doc.id}/${pos}.bin`;
+  const saved = await docs.writeEncrypted(rel, Readable.from([body]));
+  await q(`INSERT INTO document_files (document_id,position,path,mime,size,sha256) VALUES ($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (document_id,position) DO UPDATE SET path=excluded.path, mime=excluded.mime, size=excluded.size, sha256=excluded.sha256`,
+    doc.id, pos, saved.path, mime, saved.size, saved.sha256);
+  return { ok: true, id: doc.id, position: pos, size: saved.size, sha256: saved.sha256, space: await docs.space() };
+});
+
+// القراءة: من التطبيق بس (الجلسة)، ولو المستند خاص فصاحبه بس
+route('GET', '/api/docs/:id/file/:pos', {}, async ({ user, params, res }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  const f = await one('SELECT * FROM document_files WHERE document_id=$1 AND position=$2', d.id, Number(params.pos));
+  if (!f) throw new HttpError(404, 'الصفحة مش موجودة');
+  const stream = await docs.readDecrypted(f.path);
+  res.writeHead(200, { 'Content-Type': f.mime || 'application/octet-stream', 'Cache-Control': 'no-store', 'Content-Disposition': 'inline' });
+  await pipelinePromise(stream, res);
+  return null;
+});
+
+route('PATCH', '/api/docs/:id', {}, async ({ user, params, body }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  const title = body.title === undefined ? d.title : String(body.title).trim().slice(0, 120);
+  if (!title) throw bad('اسم المستند لازم يكون مكتوب');
+  const type = body.type === undefined ? d.type : (docTypes().includes(String(body.type)) ? String(body.type) : d.type);
+  const expiry = body.expiry === undefined ? d.expiry : (okDate(body.expiry) ? body.expiry : null);
+  const notes = body.notes === undefined ? d.notes : String(body.notes).slice(0, 500);
+  const tags = body.tags === undefined ? d.tags : (Array.isArray(body.tags) ? body.tags : String(body.tags).split(',')).map((t) => String(t).trim()).filter(Boolean).slice(0, 12);
+  const priv = body.private === undefined ? d.private : (body.private === true || body.private === '1');
+  await q('UPDATE documents SET title=$2, type=$3, expiry=$4, notes=$5, tags=$6, private=$7 WHERE id=$1', d.id, title, type, expiry, notes, tags, priv);
+  return { ok: true };
+});
+
+route('DELETE', '/api/docs/:id', {}, async ({ user, params }) => {
+  const d = await one('SELECT * FROM documents WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!d || !docVisible(user, d)) throw new HttpError(404, 'المستند مش موجود');
+  await docs.removeDocDir(`${user.household_id}/${d.id}`);
+  await q('DELETE FROM documents WHERE id=$1', d.id);
+  return { ok: true };
+});
 
 // ---------- الفواتير: اللي بيتدفع كل شهر في ميعاده ----------
 // الفاتورة قالب بيتكرر، والدفعة بتتسجل لكل شهر لوحدها (period = YYYY-MM). فالفاتورة اللي مادفعتهاش
@@ -1652,6 +1743,19 @@ async function dueFor(user, ctx = {}) {
     }
   }
 
+  // ورق البيت: قبل الانتهاء بـ٣٠ و٧ ويوم (أو اللي هو محدده)، الساعة ٩
+  const docDay = cairo();
+  for (const d of await all(`SELECT *, to_char(expiry,'YYYY-MM-DD') AS expiry_day FROM documents WHERE household_id=$1 AND expiry IS NOT NULL AND (NOT private OR owner_id=$2)`, user.household_id, user.id)) {
+    const exp = d.expiry_day;
+    const leads = Array.isArray(d.remind_days) && d.remind_days.length ? d.remind_days : [30, 7, 1];
+    for (const lead of leads) {
+      if (shiftDate(exp, -Number(lead)) !== docDay) continue;
+      const target = hhmmMin(BILL_REMIND_AT);
+      if (nowMin < target || nowMin >= target + BILL_GRACE_MIN) continue;
+      items.push({ key: `doc:${d.id}:${lead}`, day, ...docPayload(d.title, exp, Number(lead)) });
+    }
+  }
+
   // prayer: at the time (or a few minutes before, if he set that), only when he turned it on
   const pr = await prayerPrefs(user.id);
   if (pr.remind) {
@@ -1776,6 +1880,17 @@ async function upcomingFor(user, ctx = {}) {
         if (r.date !== day && r.date !== tomorrow) continue;
         push(at(r.date, BILL_REMIND_AT), `bill:${b.id}:${period}:${r.kind}`, ...Object.values(billPayload(b.title, r.due, r.kind)));
       }
+    }
+  }
+
+  // ورق البيت بينتهي: النهارده وبكرة الساعة ٩
+  for (const d of await all(`SELECT *, to_char(expiry,'YYYY-MM-DD') AS expiry_day FROM documents WHERE household_id=$1 AND expiry IS NOT NULL AND (NOT private OR owner_id=$2)`, user.household_id, user.id)) {
+    const exp = d.expiry_day;
+    const leads = Array.isArray(d.remind_days) && d.remind_days.length ? d.remind_days : [30, 7, 1];
+    for (const lead of leads) {
+      const when = shiftDate(exp, -Number(lead));
+      if (when !== day && when !== tomorrow) continue;
+      push(at(when, BILL_REMIND_AT), `doc:${d.id}:${lead}`, ...Object.values(docPayload(d.title, exp, Number(lead))));
     }
   }
 

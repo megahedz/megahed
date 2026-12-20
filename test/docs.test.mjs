@@ -1,0 +1,99 @@
+// ورق البيت: الملف بيتخزن مشفّر على الـvolume، بيرجع زي ما هو بالظبط، والخاص لصاحبه بس،
+// ومن غير مفتاح الخزنة بتقول إزاي تتظبط بدل ما تخترع مفتاح.
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { scratchDb, startServer, client } from './lib.mjs';
+
+let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
+const db = await scratchDb();
+const port = 4500 + Math.floor(Math.random() * 90);
+const KEY = crypto.randomBytes(32).toString('hex');
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mhdocs-'));
+const { srv, base } = await startServer(db.url, port, { DOCS_KEY: KEY, DOCS_DIR: DIR, PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0' });
+const him = client(base), her = client(base);
+const upload = (who, buf, qs) => fetch(base + '/api/docs' + qs, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', cookie: who.cookie() }, body: buf });
+
+try {
+  await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'passpass1' });
+  const inv = (await him('POST', '/api/invite')).body.code;
+  await her('POST', '/api/register', { invite: inv, email: 'her@example.com', name: 'بسنت', password: 'passpass2' });
+
+  // 1. رفع صفحة، والتأكد إن اللي على الديسك مشفّر فعلًا
+  const png = crypto.randomBytes(40000);
+  const up = await upload(him, png, '?title=' + encodeURIComponent('عقد الشقة') + '&type=' + encodeURIComponent('ضمان') + '&mime=image/jpeg');
+  const upJson = await up.json();
+  assert.equal(up.status, 200, JSON.stringify(upJson));
+  const id = upJson.id;
+  assert.equal(upJson.size, png.length, 'الحجم اللي اتسجل هو حجم الملف الأصلي');
+  const onDisk = fs.readFileSync(path.join(DIR, '1', String(id), '1.bin'));
+  assert.equal(onDisk.subarray(0, 4).toString(), 'MHD1', 'الملف على الديسك مشفّر وله غلاف');
+  assert.ok(!onDisk.includes(png.subarray(0, 64)), 'ومفيش أي بايت من الأصل ظاهر');
+  assert.equal(crypto.createHash('sha256').update(png).digest('hex'), upJson.sha256, 'والبصمة للتحقق');
+  ok('الرفع: الملف بيتخزن مشفّر على الـvolume، ومفيش بايت من الأصل على الديسك');
+
+  // 2. القراءة بترجع نفس البايتات بالظبط
+  const got = await fetch(base + `/api/docs/${id}/file/1`, { headers: { cookie: him.cookie() } });
+  assert.equal(got.status, 200);
+  const back = Buffer.from(await got.arrayBuffer());
+  assert.ok(back.equals(png), 'الملف رجع زي ما هو بالظبط بعد فك التشفير');
+  ok('القراءة: نفس البايتات بعد فك التشفير');
+
+  // 3. صفحة تانية على نفس المستند
+  const p2 = crypto.randomBytes(1200);
+  const up2 = await (await upload(him, p2, `?id=${id}&position=2&mime=image/jpeg`)).json();
+  assert.equal(up2.position, 2);
+  const list = (await him('GET', '/api/docs')).body;
+  assert.equal(list.documents[0].files.length, 2, 'المستند بقى صفحتين');
+  assert.equal(list.documents[0].title, 'عقد الشقة');
+  assert.equal(list.documents[0].type, 'ضمان');
+  ok('الصفحات: المستند الواحد بياخد أكتر من صفحة');
+
+  // 4. الخاص: بيشوفه صاحبه بس
+  const priv = await (await upload(him, crypto.randomBytes(500), '?title=' + encodeURIComponent('تحاليل') + '&private=1')).json();
+  assert.ok((await him('GET', '/api/docs')).body.documents.some((d) => d.id === priv.id), 'صاحبه بيشوفه');
+  assert.ok(!(await her('GET', '/api/docs')).body.documents.some((d) => d.id === priv.id), 'والمدام مابتشوفهوش');
+  assert.equal((await fetch(base + `/api/docs/${priv.id}/file/1`, { headers: { cookie: her.cookie() } })).status, 404, 'ولا بتقرا ملفه');
+  assert.equal((await her('DELETE', `/api/docs/${priv.id}`)).status, 404, 'ولا بتمسحه');
+  ok('الخصوصية: المستند الخاص لصاحبه بس، شوفة وقراية ومسح');
+
+  // 5. التعديل والمسح
+  await him('PATCH', `/api/docs/${id}`, { title: 'عقد الشقة الجديد', expiry: '2027-05-01', tags: 'بيت,عقد' });
+  const after = (await him('GET', '/api/docs')).body.documents.find((d) => d.id === id);
+  assert.equal(after.title, 'عقد الشقة الجديد');
+  assert.equal(after.expiry, '2027-05-01');
+  assert.deepEqual(after.tags, ['بيت', 'عقد']);
+  await him('DELETE', `/api/docs/${id}`);
+  assert.ok(!fs.existsSync(path.join(DIR, '1', String(id))), 'وملفات المستند اتشالت من الديسك مع الصف');
+  ok('التعديل والمسح: البيانات بتتغيّر، والملفات بتتشال مع المستند');
+
+  // 6. النسخة الاحتياطية: المستندات وملفاتها جوّاها
+  const data = JSON.parse((await him('GET', '/api/export')).text);
+  assert.ok(Array.isArray(data.documents) && data.documents.length >= 1);
+  assert.ok(Array.isArray(data.document_files) && data.document_files.length >= 1);
+  assert.ok(data.documents.every((d) => !('path' in d)), 'المسار على الديسك مش في النسخة، بس الصف');
+  ok('النسخة الاحتياطية: المستندات وملفاتها داخلين');
+
+  // 7. من غير مفتاح: بتقول إزاي يتظبط
+  const db2 = await scratchDb();
+  const port2 = port + 1;
+  const noKey = await startServer(db2.url, port2, { DOCS_KEY: '', DOCS_DIR: DIR, PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0' });
+  try {
+    const c = client(noKey.base);
+    await c('POST', '/api/setup', { code: 'setup-secret-1', email: 'x@example.com', name: 'محمد', password: 'passpass1' });
+    const st = (await c('GET', '/api/docs')).body;
+    assert.equal(st.configured, false, 'الشاشة عارفة إن الخزنة مش متظبطة');
+    assert.match(st.setup.cmd, /openssl rand -hex 32/, 'ومعاها أمر توليد المفتاح');
+    assert.ok(st.setup.steps.some((s2) => s2.includes('DOCS_KEY')), 'وسطور .env');
+    const r = await fetch(noKey.base + '/api/docs?title=x', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', cookie: c.cookie() }, body: Buffer.from('x') });
+    assert.equal(r.status, 503, 'والرفع مرفوض');
+    assert.match((await r.json()).error, /DOCS_KEY/);
+  } finally { noKey.srv.kill(); await db2.drop(); }
+  ok('من غير DOCS_KEY: الخزنة بتقول إزاي تتظبط، والرفع مرفوض (مفيش مفتاح مخترع)');
+} finally {
+  srv.kill(); await db.drop();
+  fs.rmSync(DIR, { recursive: true, force: true });
+}
+console.log(`\nall ${n} checks passed`);
