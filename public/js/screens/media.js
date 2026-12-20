@@ -32,7 +32,7 @@ export async function mediaView() {
     <div class="mt">${MI[i.kind] || MI.file}<span>${esc(i.title)}</span></div>
     <div class="mm">${i.playable ? `<span class="pill">${i.kind === 'video' ? 'فيديو' : i.kind === 'audio' ? 'صوت' : 'صورة'}</span>` : '<span class="pill gold">مش بيتشغل هنا</span>'}<span class="sub fs12">${[sizeAr(i.size), durAr(i.duration)].filter(Boolean).join(' · ')}</span></div>
   </div>`).join('')}</section>` : ''}
-  ${d.ok ? `<div class="sub note3">الملفات بتمر من السيرفر، فبتشتغل وإنت في البيت أو بره على تيلسكيل.</div>` : ''}`);
+  ${d.ok ? `<div class="sub note3">الملفات بتمر من السيرفر، فبتشتغل وإنت في البيت أو بره على تيلسكيل أو على الفانل العام. الفيديوهات الكبيرة على بيانات الموبايل بتحتاج وقت تحميل، والسياق بيتحمّل أول شوية ويفضل شغال.</div>` : ''}`);
   const up = document.getElementById('up');
   if (up) up.onclick = () => { state.mediaStack = stack.slice(0, -1); render(); };
   const rep = document.getElementById('mreport');

@@ -149,7 +149,9 @@ export function shell(active, inner, { wide } = {}) {
   const screens = MENU_SCREENS.filter(([k]) => !OWNER_ONLY.has(k) || state.me.role === 'owner');
   // البار اللي هو اختاره: خمس خانات بأسمائها، والزائد في النص يفتح الإضافة السريعة.
   // الشات طلع من البار للهيدر، ونقطته الحمرا هي اللي بتقول إن فيه رسالة جديدة.
-  const tabs = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['wants', 'الاحتياجات'], ['money', 'شهري']];
+  // البار: الرئيسية، المواعيد، الإضافة، نطبخ إيه، شهري. «الاحتياجات» طلعت من البار بس فضلت في القائمة
+  // وفي المشتريات (نفس المشوار)، فمفيش شاشة اترمت.
+  const tabs = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['meals', 'نطبخ إيه'], ['money', 'شهري']];
   const unread = Number(state.unread || 0);
   const bar = tabs.map((x) => (x
     ? `<a href="#/${x[0]}" class="tab ${x[0] === active ? 'on' : ''}">${ICON[x[0]]}<span>${x[1]}</span></a>`
