@@ -37,12 +37,6 @@ export async function mealsView() {
       <button class="link fs13" data-editd="${x.id}">تعديل</button></div>`).join('') : '<div class="empty">ضيف أطباق البيت: الاسم والمكونات</div>'}
     <button class="btn alt sm mt10" id="adddish">+ طبق جديد</button>
   </section>
-  ${d.library && d.library.length ? `<section class="card"><h2>مكتبة البرنامج (${nf.format(d.library.length)})</h2>
-    ${d.library.map((x) => `<div class="dishrow"><span class="dn">${esc(x.title)}</span>
-      <span class="dm">${[x.minutes ? `${nf.format(x.minutes)} دقيقة` : '', x.servings ? `${nf.format(x.servings)} أفراد` : '', (x.ingredients || []).slice(0, 4).map(esc).join('، ')].filter(Boolean).join(' · ')}</span>
-      ${x.url && !/^https?:\/\/(www\.)?cookwala\.ai/i.test(x.url) ? `<a class="link fs13" href="${esc(x.url)}" target="_blank" rel="noopener">${x.video ? 'فيديو' : 'الوصفة'}</a>` : ''}</div>`).join('')}
-    <div class="sub note3">المكتبة دي جاية مع البرنامج من وصفات منشورة (فتافيت، Cookwala، كتب طبخ) — كل طبق بمصدره ولينكه، ومفيش طبق مكتوب من عندنا. أطباقك انت فوقها وبتتعدل.</div>
-  </section>` : ''}
   <div class="sub note2">الاقتراح بيختار طبق مش متخطّط في آخر ٧ أيام. ومفيش أي سحب من مواقع وصفات: المكتبة هي اللي البيت بيكتبه.</div>`);
 
   const goWeek = (shift) => { location.hash = `#/meals?week=${shiftDays(d.start, shift * 7)}`; };

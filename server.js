@@ -27,6 +27,7 @@ import { seedLibrary } from './lib/library.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import * as serverctl from './lib/serverctl.js';
+import { VEGETABLES, CARBS, UNITS, buildWords } from './lib/fridge.js';
 import * as billfetch from './lib/billfetch.js';
 import { policyError } from './lib/pass.js';
 import * as totp from './lib/totp.js';
@@ -1576,6 +1577,84 @@ route('DELETE', '/api/meals/:day/:slot', {}, async ({ user, params }) => {
   return { ok: true };
 });
 
+// ---------- التلاجة، وبناء الوجبة من اللي عنده ----------
+// الشاشة الجديدة: «عندي إيه في التلاجة» فوق، ولما يدوس غدا/فطار/عشا يختار بروتين من التلاجة،
+// وخضار من القايمة الكاملة، والطبق الآخر (ممكن اتنين). الاقتراح بيتحسب من التلاتة دول.
+const fridgeOut = (r) => ({ id: r.id, name: r.name, kind: r.kind, qty: Number(r.qty), unit: r.unit });
+route('GET', '/api/fridge', {}, async ({ user }) => ({
+  items: (await all('SELECT * FROM fridge_items WHERE household_id=$1 ORDER BY kind, id', user.household_id)).map(fridgeOut),
+  vegetables: VEGETABLES, carbs: CARBS, units: UNITS,
+}));
+route('POST', '/api/fridge', {}, async ({ user, body }) => {
+  const name = str(body.name, 60);
+  if (!name) throw bad('اسم الحاجة فاضي');
+  const kind = ['protein', 'veg', 'other'].includes(body.kind) ? body.kind : 'protein';
+  const qty = Number(body.qty);
+  const unit = str(body.unit, 20) || 'كيلو';
+  if (!Number.isFinite(qty) || qty <= 0) throw bad('الكمية لازم تكون رقم أكبر من صفر');
+  const r = await one('INSERT INTO fridge_items (household_id,name,kind,qty,unit) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+    user.household_id, name, kind, qty, unit);
+  return fridgeOut(r);
+});
+route('PATCH', '/api/fridge/:id', {}, async ({ user, params, body }) => {
+  const cur = await one('SELECT * FROM fridge_items WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!cur) throw new HttpError(404, 'مش موجود في التلاجة');
+  const qty = body.qty == null ? Number(cur.qty) : Number(body.qty);
+  if (!Number.isFinite(qty) || qty <= 0) throw bad('الكمية لازم تكون رقم أكبر من صفر');
+  // الحقول اللي مابتبعتش بتفضل زي ما هي (تعديل الكمية لوحده مثلًا)
+  const name = body.name == null ? cur.name : (str(body.name, 60) || cur.name);
+  const unit = body.unit == null ? cur.unit : (str(body.unit, 20) || cur.unit);
+  const kind = ['protein', 'veg', 'other'].includes(body.kind) ? body.kind : cur.kind;
+  const r = await one('UPDATE fridge_items SET name=$1, kind=$2, qty=$3, unit=$4, updated_at=now() WHERE id=$5 RETURNING *',
+    name, kind, qty, unit, cur.id);
+  return fridgeOut(r);
+});
+route('DELETE', '/api/fridge/:id', {}, async ({ user, params }) => {
+  const r = await q('DELETE FROM fridge_items WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+  if (!r.rowCount) throw new HttpError(404, 'مش موجود في التلاجة');
+  return { ok: true };
+});
+
+// بناء الوجبة: البروتين + الخضار + النشويات اللي اختارها = كلمات البحث في مكتبته.
+// الترتيب على التغطية زي البحث بالظبط، واللي مش موجود في المكتبة بيتجاب من النت.
+// البروتين واحد، والخضار ممكن تبقى واحدة أو أكتر (مسقعة = باذنجان وطماطم وفلفل)، والنشويات أكتر من واحد.
+// بنقبل الاتنين من الأول عشان لو قرر يعلّم على أكتر من خضار ماحتجش نغيّر الـAPI.
+const asList = (v, max = 4) => (Array.isArray(v) ? v : [v]).map((x) => (x == null ? '' : str(x, 60))).filter(Boolean).slice(0, max);
+const buildBody = (body) => {
+  const protein = body.protein == null ? '' : str(body.protein, 60);
+  const vegs = asList(body.veg, 4);
+  const carbs = asList(body.carbs, 4);
+  if (!protein && !vegs.length && !carbs.length) throw bad('اختار حاجة من التلاجة الأول');
+  return { protein, veg: vegs[0] || '', vegs, carbs, words: buildWords(protein, vegs.join(' '), carbs) };
+};
+route('POST', '/api/meals/build', {}, async ({ user, body }) => {
+  const b = buildBody(body);
+  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library');
+  const mine = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1', user.household_id);
+  const rows = [
+    ...mine.map((d) => ({ dish_id: d.id, title: d.name, ingredients: d.ingredients || [], minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 })),
+    ...lib.map((d) => ({ library_id: d.id, title: d.title, ingredients: d.ingredients || [], minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier || 0 })),
+  ];
+  const r = rec.rankCoverage(rows, b.words);
+  const items = r.items.slice(0, 8).map((x) => ({
+    library_id: x.library_id || null, dish_id: x.dish_id || null, title: x.title,
+    covered: x.covered, cov: x.cov, have: x.have, total: x.total, missing_words: x.missingWords || [],
+    minutes: x.minutes, source: x.source, url: x.url, video: x.video, ingredients: x.ingredients, origin: 'library',
+  }));
+  return { words: b.words, protein: b.protein, veg: b.veg, vegs: b.vegs, carbs: b.carbs, items, partial: r.partial, best: r.best,
+    need_web: items.length === 0 || r.partial };
+});
+route('POST', '/api/meals/build/web', {}, async ({ body }) => {
+  const b = buildBody(body);
+  try {
+    const r = await webFind(b.words);
+    const libTitles = (await all("SELECT title FROM dish_library WHERE btrim(title) <> ''")).map((x) => x.title);
+    const titleKey = (s) => rec.normAr(s).replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+    const items = r.items.filter((it) => !libTitles.some((t) => titleKey(t) === titleKey(it.title)));
+    return { ok: true, words: b.words, items, hidden_dupes: r.items.length - items.length };
+  } catch (e) { return { ok: false, words: b.words, items: [], reason: e.message || 'مش قادر أوصل لوصفات النت دلوقتي' }; }
+});
+
 // «اقترح لي» بالكلام: هو بيكتب «فراخ وبطاطس»، وبنقسّم على واو العطف والفاصلة والمسافات،
 // وبندوّر في مكتبة البرنامج وفي أطباق البيت. الترتيب على قد ما الوصفة بتغطي اللي هو كتبه:
 // «فراخ وبطاطس» معناه الاتنين مع بعض، واللي اسمه زي ما كتبه بيطلع الأول. لو مفيش حاجة
@@ -1612,10 +1691,13 @@ async function webFind(words) {
   const hit = webCache.get(key);
   if (hit && Date.now() - hit.at < WEB_TTL_MS) return hit.val;
   const seen = new Map();
+  let unreachable = true;      // لو كل الكلمات رجعت «المصدر مش متاح»، الشاشة تقول كده مش «مفيش نتايج»
   for (const w of words.slice(0, 3)) {
-    const r = await rec.searchText(w, 12).catch(() => ({ items: [] }));
+    const r = await rec.searchText(w, 12).catch(() => ({ items: [], unavailable: true }));
+    if (!r.unavailable) unreachable = false;
     for (const it of r.items || []) if (it.id && !seen.has(it.id)) seen.set(it.id, it);
   }
+  if (unreachable) throw new ServerCtlError('مش قادر أوصل لوصفات النت دلوقتي');
   // المقادير من الوصفة نفسها: أول ٨ مرشحين بس، اتنين في نفس الوقت عشان الشاشة ماتستناش كتير
   const cands = [...seen.values()].slice(0, 8);
   const full = [];
