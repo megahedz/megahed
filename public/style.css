@@ -847,3 +847,22 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .crow .cm{font-size:12.5px;color:var(--ink2);margin-top:3px;line-height:1.55}
 .cbtns{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
 .cbtns .btn.sm{padding:7px 12px;min-height:0}
+
+/* تنبيهات السيرفر: سطر فيه اسم النوع، ومفتاح، وحدّ رقمي جنبه */
+.asrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.asrow .lbl{flex:1 1 auto;min-width:0;font-weight:600;font-size:14px;line-height:1.5}
+.asrow .lbl .hint{display:block;font-size:12px;color:var(--ink2);font-weight:400;margin-top:2px}
+.asrow .sub{flex:0 0 auto;font-size:12px;color:var(--ink2)}
+.asrow input[type=checkbox]{
+  appearance:none;-webkit-appearance:none;flex:0 0 auto;width:52px;height:30px;min-height:0;border-radius:99px;
+  background:var(--bar-track);border:0;box-shadow:none;position:relative;cursor:pointer;transition:background .2s var(--ease);margin:0;padding:0;
+}
+.asrow input[type=checkbox]:checked{background:var(--accent)}
+.asrow input[type=checkbox]::after{
+  content:"";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;
+  background:#fff;box-shadow:0 2px 6px rgba(10,26,44,.35);transition:transform .22s var(--ease);
+}
+.asrow input[type=checkbox]:checked::after{transform:translateX(-22px)}
+.asrow input[type=number]{flex:0 0 auto;width:76px;text-align:center;padding:10px 6px;min-height:44px}
+.asrow input[type=time]{flex:0 0 auto;width:118px;text-align:center;padding:10px 6px;min-height:44px}
+.assave{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}

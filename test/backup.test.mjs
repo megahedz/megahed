@@ -41,7 +41,7 @@ try {
   const data = JSON.parse(exp.text);
   assert.equal(data.app, 'megaheds-home'); assert.equal(data.format, 1);
   assert.equal(data.users.length, 2); assert.equal(data.accounts.length, 1); assert.equal(data.salaries.length, 1);
-  assert.equal(data.expenses.length, 1); assert.deepEqual(data.menu_links, [], 'the old drawer buttons table is kept in the backup, and it is empty'); assert.deepEqual(data.files, [], 'the files index is empty now that the screen is gone'); assert.equal(data.messages.length, 2); assert.equal(data.budgets.length, 1);
+  assert.equal(data.expenses.length, 1); assert.deepEqual(data.menu_links, [], 'the old drawer buttons table is kept in the backup, and it is empty'); assert.deepEqual(data.files, [], 'the files index is empty now that the screen is gone'); assert.deepEqual(data.alert_state, [], 'the server-alert state table is in the backup too'); assert.equal(data.messages.length, 2); assert.equal(data.budgets.length, 1);
   ok(`export: ${fs.statSync(file).size} bytes, ${data.users.length} users, ${data.messages.length} messages, downloaded as an attachment`);
 
   // 3. restore into a fresh database, then prove it refuses to overwrite, then force

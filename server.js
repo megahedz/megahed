@@ -14,6 +14,7 @@ import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
 import { adhkarPayload, routinePayload, appointmentPayload, notePayload, seenPayload, testPayload, prayerPayload, messagePayload } from './lib/notify.js';
 import { serverStatus } from './lib/monitor.js';
+import * as alerts from './lib/alerts.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import { hashPass, checkPass } from './lib/pass.js';
@@ -729,6 +730,88 @@ route('GET', '/api/live', {}, async ({ user }) => {
 // السيرفر اللي البرنامج شغال عليه: الأرقام بتيجي من الـ webhook بتاع بوت n8n (deploy/n8n)،
 // والبرنامج بيقرا الرد بس — مفيش صلاحيات على الهوست ولا docker socket. للمالك وحده.
 route('GET', '/api/server', { owner: true }, async () => serverStatus());
+
+// ---------- تنبيهات السيرفر: نفس أرقام الشاشة، بس بقرار ----------
+// التنبيه بييجي مرة واحدة لكل مشكلة، وبيفضل ساكت لحد ما تتحل، وساعتها «رجع طبيعي» مرة واحدة.
+// الحالة محفوظة في الداتابيز (alert_state) عشان إعادة تشغيل البرنامج ماتبعتش نفس المشكلة تاني.
+const jsonOr = (v, def) => { try { const x = JSON.parse(String(v)); return x && typeof x === 'object' ? x : def; } catch { return def; } };
+const alertSettings = async (uid) => alerts.normalise(jsonOr(await pref(uid, 'alerts', '{}'), {}));
+
+async function alertStateFor(householdId) {
+  const rows = await all('SELECT key, kind, active, since, streak, notified, title, body, severity FROM alert_state WHERE household_id=$1', householdId);
+  const out = {};
+  for (const r of rows) out[r.key] = { ...r, since: r.since instanceof Date ? r.since.toISOString() : String(r.since) };
+  return out;
+}
+
+// دورة واحدة: بتقرا السيرفر، بتقرر، بتحفظ الحالة، وبتبعت اللي لازم يتبعت
+async function alertPassOne(u, { persist = true, send = true } = {}) {
+  const settings = await alertSettings(u.id);
+  if (!settings.on) {
+    if (persist) await q('DELETE FROM alert_state WHERE household_id=$1', u.household_id);
+    return { problems: [], sent: 0, off: true };
+  }
+  const status = await serverStatus();
+  const prev = await alertStateFor(u.household_id);
+  const res = alerts.evaluate({ status, state: prev, settings, allowed: control.ALLOWED, now: Date.now() });
+  if (persist) {
+    await q('DELETE FROM alert_state WHERE household_id=$1', u.household_id);
+    for (const [key, row] of Object.entries(res.state)) {
+      await q(`INSERT INTO alert_state (household_id,key,kind,active,since,streak,notified,title,body,severity,updated_at)
+               VALUES ($1,$2,$3,$4,$5::timestamptz,$6,$7,$8,$9,$10,now())
+               ON CONFLICT (household_id,key) DO UPDATE SET kind=excluded.kind, active=excluded.active, since=excluded.since,
+                 streak=excluded.streak, notified=excluded.notified, title=excluded.title, body=excluded.body,
+                 severity=excluded.severity, updated_at=now()`,
+        u.household_id, key, row.kind || 'other', !!row.active, row.since || new Date().toISOString(), row.streak || 0, !!row.notified, row.title || '', row.body || '', row.severity || 'warn');
+    }
+    await setPref(u.id, 'alerts_meta', JSON.stringify({ at: new Date().toISOString(), ok: !!(status && status.ok === true), backup: !!(status && status.backup), ts: status && status.ts ? Number(status.ts) : null }));
+  }
+  let sent = 0;
+  for (const n of res.notices) {
+    if (!send) { console.log('alert (no push)', n.key, n.title); continue; }
+    sent += await pushTo(u.id, { title: n.title, body: n.body, url: n.url });
+    console.log('alert sent', n.key, n.title, new Date().toISOString());
+  }
+  return { problems: res.problems.map((p) => ({ key: p.key, kind: p.kind, title: p.title, body: p.body, severity: p.severity, since: p.since })), sent };
+}
+
+async function alertPass() {
+  const owners = await all("SELECT * FROM users WHERE role='owner' AND NOT locked");
+  let total = 0;
+  for (const u of owners) total += (await alertPassOne(u)).sent;
+  return total;
+}
+
+route('GET', '/api/alerts', { owner: true }, async ({ user }) => {
+  const settings = await alertSettings(user.id);
+  const rows = await all(`SELECT key, kind, title, body, severity, since, notified FROM alert_state WHERE household_id=$1 AND active ORDER BY since`, user.household_id);
+  const meta = jsonOr(await pref(user.id, 'alerts_meta', '{}'), {});
+  const status = await serverStatus();
+  return {
+    settings,
+    problems: rows.map((r) => ({ ...r, since: r.since instanceof Date ? r.since.toISOString() : String(r.since) })),
+    meta,
+    allowed: control.ALLOWED,
+    // الشاشة بتقول بصراحة: لو النود القديم لسه في n8n، عمر الباكاب مش بيوصل، فتنبيهه مش شغال
+    backup_reported: !!(status && status.ok === true && status.backup),
+  };
+});
+
+route('PUT', '/api/alerts', { owner: true }, async ({ user, body }) => {
+  const settings = alerts.normalise(body && body.settings);
+  await setPref(user.id, 'alerts', JSON.stringify(settings));
+  // الإعدادات دي بتغيّر امتى الموبايل يصحى، فبتتكتب في سجل المراجعة زي أي إعداد تحكم
+  await audit(user, 'alerts_settings', 'server', JSON.stringify(settings).slice(0, 280), '');
+  return { settings };
+});
+
+// فحص فوري من الشاشة: بيقرا السيرفر دلوقتي وبيقول المشاكل، من غير ما يبعت تنبيهات مكررة
+route('POST', '/api/alerts/check', { owner: true }, async ({ user }) => {
+  // بيحفظ الحالة (عشان عدّاد القراءات يكمّل) بس مابيبعتش تنبيهات: اللي بيبعت هو الدورة كل دقيقتين
+  const r = await alertPassOne(user, { persist: true, send: false });
+  return r;
+});
+
 
 // ---------- تطبيق الموبايل: نسخته وملفه ----------
 // الشل بيسأل «فيه نسخة أحدث من اللي أنا شغال بيها؟» وياخد الملف من نفس السيرفر اللي هو متصل بيه،
@@ -1839,6 +1922,11 @@ migrate()
     if (!LIVE_OFF) {
       setTimeout(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), 5000).unref();
       setInterval(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), LIVE_EVERY_MS).unref();
+    }
+    if (process.env.ALERTS_INTERVAL_MINUTES !== '0') {
+      const every = Math.max(1, Number(process.env.ALERTS_INTERVAL_MINUTES || 2)) * 60e3;
+      setTimeout(() => alertPass().catch((e) => console.error('alert pass failed:', e.message)), 12000).unref();
+      setInterval(() => alertPass().catch((e) => console.error('alert pass failed:', e.message)), every).unref();
     }
     if (process.env.PUSH_INTERVAL_MINUTES !== '0') {
       const every = Math.max(1, Number(process.env.PUSH_INTERVAL_MINUTES || 1)) * 60e3;
