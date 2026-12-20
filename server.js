@@ -1084,11 +1084,11 @@ route('GET', '/api/recipes', {}, async ({ query }) => {
 route('GET', '/api/recipes/suggest', {}, async ({ user, query }) => {
   const ing = String(query.ingredients || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12);
   if (!ing.length) return { ingredients: [], dishes: [], recipes: { items: [], unavailable: false, stale: false, at: null } };
-  const want = ing.map((x) => rec.normAr(x)).filter(Boolean);
+  const want = ing.filter((x) => String(x || '').trim());
   const dishes = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, id', user.household_id);
   const matches = dishes.map((d) => {
     const list = (Array.isArray(d.ingredients) ? d.ingredients : []).filter(Boolean);
-    const got = list.filter((x) => want.includes(rec.normAr(x)));
+    const got = list.filter((x) => want.some((w) => rec.sameName(x, w)));
     return { id: Number(d.id), name: d.name, have: got.length, total: list.length, got, missing: list.filter((x) => !got.includes(x)) };
   }).filter((d) => d.total && d.have > 0)
     .sort((a, b) => (b.have / b.total) - (a.have / a.total) || b.have - a.have);

@@ -128,14 +128,27 @@ try {
   const strict = R.match([{ name: 'لحمة مفرومة' }], ['لحمة']);
   assert.equal(strict.have, 0, 'مابنوسّعش المطابقة عشان وصفة تبان جاهزة وهي مش جاهزة');
   ok('المطابقة: عدّ صحيح، والناقص باسمه، ومفيش تمديد كداب');
-  // 10. القاموس لازم يدخل الصورة: الحاوية من غيره كل مكوّن بيطلع إنجليزي بعلامة «مش مترجم»
+
+  // 10. المرادفات: فراخ = دجاج، بصل = بصلة — والقطعة مش المكوّن كله
+  assert.equal(R.sameName('فراخ', 'دجاج'), true, 'فراخ و دجاج نفس الحاجة');
+  assert.equal(R.sameName('بصل', 'بصلة'), true);
+  assert.equal(R.sameName('طماطم', 'بندورة'), true);
+  assert.equal(R.sameName('chicken', 'فراخ'), true, 'إنجليزي وعربي بيتقابلوا من القاموس');
+  assert.equal(R.sameName('فراخ', 'سمك'), false);
+  assert.equal(R.sameName('لحمة', 'لحمة مفرومة'), false, 'المفرومة مش اللحمة');
+  assert.equal(R.sameName('بصل', 'بصل صغير'), false, 'والبصل الصغير مش البصل');
+  const syn = R.match([{ name: 'دجاج' }, { name: 'بصل' }, { name: 'طماطم' }], ['فراخ', 'بصلة']);
+  assert.equal(syn.have, 2, 'الطبق اللي فيه دجاج وبصل بيتطابق مع فراخ وبصلة');
+  ok('المرادفات: فراخ=دجاج وبصل=بصلة، والقطعة مش المكوّن كله');
+  // 11. القاموس لازم يدخل الصورة: الحاوية من غيره كل مكوّن بيطلع إنجليزي بعلامة «مش مترجم»
   const dict = JSON.parse(fs.readFileSync(new URL('../data/ingredients-ar.json', import.meta.url), 'utf8'));
   assert.ok(Object.keys(dict).length >= 250, `القاموس فيه ${Object.keys(dict).length} مفتاح`);
   assert.equal(dict.shallots, 'بصل صغير', 'ومفردات المطبخ اللي كانت إنجليزي جواه');
   const docker = fs.readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
   assert.match(docker, /COPY data \.\/data/, 'الصورة بتشيل data/');
   assert.ok(!/^data$/m.test(fs.readFileSync(new URL('../.dockerignore', import.meta.url), 'utf8')), '.dockerignore مش بيستثني data');
-  assert.match(fs.readFileSync(new URL('../.gitignore', import.meta.url), 'utf8'), /!data\/ingredients-ar\.json/, 'والقاموس نفسه متتبَّع في git');
+  assert.match(fs.readFileSync(new URL('../.gitignore', import.meta.url), 'utf8'), /!data\/\*\.json/, 'والقاموس والمرادفات متتبَّعين في git');
+  assert.ok(Object.keys(JSON.parse(fs.readFileSync(new URL('../data/synonyms-ar.json', import.meta.url), 'utf8'))).length >= 50, 'ومرادفات المطبخ جوه الصورة كمان');
   ok('القاموس بيدخل الصورة: COPY في Dockerfile، ومفيش استثناء في .dockerignore أو .gitignore');
 } finally { srv.close(); }
 console.log(`\nall ${n} checks passed`);

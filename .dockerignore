@@ -4,6 +4,6 @@ node_modules
 android/build
 android/keys
 data/*
-!data/ingredients-ar.json
+!data/*.json
 downloads
 *.log

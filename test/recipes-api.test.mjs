@@ -96,15 +96,20 @@ try {
   // 6. «اقترح عليا»: وجبات من مكتبته على مكوناته + وصفات المصدر، والترتيب باللي بيستخدم مكوناته أكتر
   await him('POST', '/api/dishes', { name: 'مسقعة', ingredients: ['باذنجان', 'طماطم', 'بصل'] });
   await him('POST', '/api/dishes', { name: 'كشري', ingredients: ['رز', 'عدس'] });
+  await him('POST', '/api/dishes', { name: 'بطاطس بالفراخ في الفرن', ingredients: ['فراخ', 'بطاطس', 'بصل'] });
   const sug = await him('GET', '/api/recipes/suggest?ingredients=' + encodeURIComponent('باذنجان,طماطم'));
   assert.equal(sug.status, 200, 'المسار مش بيتلخبط مع /api/recipes/:id');
   assert.deepEqual(sug.body.ingredients, ['باذنجان', 'طماطم']);
-  assert.equal(sug.body.dishes.length, 1, 'الطبق اللي فيه مكوناته بس');
-  assert.equal(sug.body.dishes[0].name, 'مسقعة');
+  assert.equal(sug.body.dishes.length, 1, 'الأطباق اللي فيها مكوناته بس');
+  assert.equal(sug.body.dishes[0].name, 'مسقعة', 'الأكتر استخدامًا لمكوناته الأول');
   assert.equal(sug.body.dishes[0].have, 2);
   assert.equal(sug.body.dishes[0].total, 3);
   assert.deepEqual(sug.body.dishes[0].missing, ['بصل']);
   assert.ok(sug.body.recipes.items.length >= 1, 'وفي وصفات من المصدر على نفس المكونات');
+  const syn = await him('GET', '/api/recipes/suggest?ingredients=' + encodeURIComponent('دجاج,بصلة'));
+  assert.equal(syn.body.dishes[0].name, 'بطاطس بالفراخ في الفرن', 'دجاج بيطابق طبق فيه فراخ');
+  assert.equal(syn.body.dishes[0].have, 2, 'وبصلة بتطابق بصل');
+  assert.ok(syn.body.dishes.length >= 1);
   const none = await him('GET', '/api/recipes/suggest?ingredients=');
   assert.deepEqual(none.body.dishes, [], 'من غير مكونات مفيش اقتراح');
   assert.equal(none.body.recipes.items.length, 0);

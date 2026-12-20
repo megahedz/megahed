@@ -1,7 +1,7 @@
 node_modules/
 data/*
 # قاموس المكونات بيدخل الصورة مع الكود: من غيره كل مكوّن بيطلع إنجليزي
-!data/ingredients-ar.json
+!data/*.json
 *.db
 *.db-wal
 *.db-shm

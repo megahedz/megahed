@@ -109,7 +109,11 @@ export async function categoryView(id) {
   const results = shown
     ? `<div id="sugbox"></div>${shown.dishes.length ? `<section class="card"><h2>وجبات من مكتبتك (${nf.format(shown.dishes.length)})</h2>
         ${shown.dishes.map(dishRow).join('')}
-      </section>` : `<section class="card"><h2>وجبات من مكتبتك</h2><div class="empty">مفيش طبق في مكتبتك فيه المكونات دي. ضيف أطباقك من «نطبخ إيه».</div></section>`}
+      </section>` : `<section class="card"><h2>وجبات من مكتبتك</h2>
+        <div class="empty">مفيش طبق في مكتبتك بالمكونات دي. المكتبة هي أطباقك اللي انت محفوظها بنفسك:
+          تاب «نطبخ إيه» تحت → كارت «مكتبة الأطباق» → «+ طبق جديد»، واكتب الاسم والمكونات.</div>
+        <a class="btn alt sm btnlink mt10" href="#/meals">افتح مكتبة الأطباق</a>
+      </section>`}
       ${shown.recipes.unavailable ? `<section class="card"><h2>وصفات</h2><div class="sub">${esc(shown.recipes.reason || 'المصدر ماردّش.')}</div></section>` : ''}
       ${shown.recipes.items.length ? `<section class="card"><h2>وصفات بمكوناتك (${nf.format(shown.recipes.items.length)})</h2>
         ${shown.recipes.items.map(recipeRow).join('')}
