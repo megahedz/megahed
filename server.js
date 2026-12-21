@@ -11,6 +11,7 @@ import * as webpush from 'web-push';
 import { pool, one, all, q, tx, num, migrate, exportHousehold, DB } from './lib/db.js';
 import { prayerDay } from './lib/solar.js';
 import { prayerTimes, prayerDay as prayerOfDay, PRAYERS } from './lib/prayer.js';
+import { cairoMs } from './lib/cairo.js';
 import { SOURCES as LIVE_SOURCES, LIVE_KEYS, fetchAll as fetchLive, NEWS_TOPICS, newsUrl } from './lib/live.js';
 import { ADHKAR, SOURCE as ADHKAR_SOURCE, adhkarLine } from './lib/adhkar.js';
 import { browse as dlnaBrowse, item as dlnaItem, stream as dlnaStream, dlnaConfigured } from './lib/minidlna.js';
@@ -1361,7 +1362,7 @@ route('POST', '/api/net/pause', { owner: true }, async ({ req, user, body, ip })
   if (key === 'tomorrow') {
     const now = new Date();
     const cairoNow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-    until = new Date(Date.parse(`${shiftDate(cairoNow, 1)}T07:00:00+02:00`));
+    until = new Date(cairoMs(shiftDate(cairoNow, 1), '07:00'));
   } else {
     until = new Date(Date.now() + PAUSE_MINUTES[key] * 60000);
   }
@@ -3504,13 +3505,8 @@ const time12 = (t) => {
   const h = h0 % 12 === 0 ? 12 : h0 % 12;
   return `${h}:${String(m).padStart(2, '0')} ${part}`;
 };
-// وقت القاهرة → ميلي ثانية. بنحسب الفرق من الساعة نفسها بدل ما نفترض +٢، عشان التوقيت الصيفي
-// المصري (اللي رجع سنة ٢٠٢٣) ما يخليش العداد غلط بساعة في الصيف.
-const cairoMs = (dayISO, hhmmStr) => {
-  const guess = Date.parse(`${dayISO}T${hhmmStr}:00Z`);
-  const diff = hhmmMin(hhmmStr) - hhmmMin(hhmm(new Date(guess)));
-  return guess + diff * 60e3;
-};
+// وقت القاهرة → ميلي ثانية (lib/cairo.js): بيحسب الفرق من الساعة نفسها بدل افتراض +٢، عشان
+// التوقيت الصيفي المصري ما يخليش أي وقت محسوب غلط بساعة في الصيف.
 
 // A reminder is worth waking the phone for, and it is not worth delivering hours late.
 // urgency high is what stops Android holding it until the next maintenance window (Doze), and a
@@ -3760,9 +3756,8 @@ async function upcomingFor(user, ctx = {}) {
   const at = (day, hhmm) => {
     const [h, m] = String(hhmm || '').split(':').map(Number);
     if (!day || Number.isNaN(h) || Number.isNaN(m)) return null;
-    // القاهرة = UTC+2 (مفيش توقيت صيفي في مصر من ٢٠١٥)، فبنبني اللحظة على كده
-    const ms = Date.parse(`${day}T00:00:00Z`) + (h * 60 + m - 120) * 60e3;
-    return Number.isFinite(ms) ? ms : null;
+    // وقت القاهرة الحقيقي (بيحسب التوقيت الصيفي)، مش +٢ ثابت
+    return cairoMs(day, hhmm);
   };
   const push = (ms, key, title, body, url) => { if (ms && ms > now && ms <= end) out.push({ key, at: new Date(ms).toISOString(), at_ms: ms, title, body, url }); };
   const day = cairo(); const dk = dayKey();
