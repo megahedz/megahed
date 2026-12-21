@@ -514,7 +514,8 @@ route('POST', '/api/messages', {}, async ({ user, body }) => {
 
 route('GET', '/api/today', {}, async ({ user }) => {
   const hid = user.household_id; const month = thisMonth(); await ensureMonth(hid, month, user.id);
-  const accs = user.role === 'owner' ? await all('SELECT * FROM accounts WHERE user_id=$1', user.id) : [];
+  // فلوس البيت واحدة للاتنين (ده اللي هو اختاره): الشاشة بتعرض اللي الـAPI بيسلّمه، مش العكس
+  const accs = await all('SELECT * FROM accounts WHERE user_id = ANY($1::int[])', await hhIds(user));
   const last = await one('SELECT * FROM messages WHERE household_id=$1 ORDER BY id DESC LIMIT 1', hid);
   // نقطة الشات في الهيدر: اللي وصل من الطرف التاني بعد آخر مرة فتح الشات
   const seenMsg = Number(await pref(user.id, 'chat_seen', 0)) || 0;
@@ -532,9 +533,11 @@ route('GET', '/api/today', {}, async ({ user }) => {
     meals: await mealToday(user),
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
     people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread };
-  if (user.role === 'owner') {
-    const sal = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM salaries WHERE user_id=$1 AND month=$2', user.id, month);
-    const sp = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM expenses WHERE user_id=$1 AND substr(date::text,1,7)=$2', user.id, month);
+  {
+    // أرقام البيت للاتنين: نفس اللي شاشة «شهري» بتعرضه ونفس اللي /api/money بيرجّعه
+    const ids = await hhIds(user);
+    const sal = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM salaries WHERE user_id = ANY($1::int[]) AND month=$2', ids, month);
+    const sp = await one('SELECT COALESCE(SUM(amount),0)::bigint s FROM expenses WHERE user_id = ANY($1::int[]) AND substr(date::text,1,7)=$2', ids, month);
     out.money = { balance_total: fromP(accs.filter((a) => a.kind !== 'card').reduce((s, a) => s + num(a.balance), 0)), card_owed: fromP(accs.filter((a) => a.kind === 'card').reduce((s, a) => s + num(a.balance), 0)),
       salary: fromP(num(sal.s)), spent: fromP(num(sp.s)), accounts: accs.length };
   }

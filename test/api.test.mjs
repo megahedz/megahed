@@ -76,8 +76,11 @@ try {
   assert.equal((await her('POST', '/api/expenses', { account_id: a1, amount: '1', category: 'house', date: '2026-12-30' })).status, 200, 'and she can spend from it');
   assert.equal((await her('DELETE', `/api/accounts/${a1}`)).status, 400, 'an account with movements is not deleted, by either of them');
   assert.equal((await her('GET', '/api/export')).status, 403, 'she cannot dump the household file either');
-  const herToday = (await her('GET', '/api/today')).body; assert.equal(herToday.money, undefined);
-  assert.ok(!JSON.stringify(herToday).includes('20000') && !JSON.stringify(herToday).includes('البنك'));
+  // فلوس البيت للاتنين (قراره): الشاشة والـAPI بيقولوا نفس الكلام
+  const herToday = (await her('GET', '/api/today')).body;
+  const hisToday = (await him('GET', '/api/today')).body;
+  assert.ok(herToday.money && typeof herToday.money.balance_total === 'number', 'شاشتها فيها فلوس البيت');
+  assert.deepEqual(herToday.money, hisToday.money, 'ونفس أرقامه بالظبط');
   ok("wife cannot read or change his accounts, salary or spending (and Today carries none of it)");
 
   // household budget + needs flow
