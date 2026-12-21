@@ -17,7 +17,7 @@ export async function accountView() {
   <div class="mnav"><b>حسابك</b><span></span></div>
   <section class="card"><h2>التنبيهات</h2>
     <div class="row flat"><div><div class="t">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
-    ${ps.on ? '<button class="btn alt sm" id="pushtest">تجربة</button><button class="link muted13" id="pushoff">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
+    ${ps.on ? '<button class="btn alt sm" id="pushtest">جرّب إشعار</button><button class="link muted13" id="pushoff">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
     <div class="sub mt8" id="pushdiag"></div>
     ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
     <div class="sub mt8" id="alarmline"></div>
@@ -54,7 +54,11 @@ export async function accountView() {
     }
   }
   const pdl = document.getElementById('pushdiag');
-  if (pdl) shellDiag().then((line) => { if (line && pdl.isConnected) pdl.textContent = line; });
+  if (pdl) shellDiag().then((lines) => {
+    if (!lines || !lines.length || !pdl.isConnected) return;
+    // كل سطر حلقة في السلسلة، عشان اللي يقرا يعرف فين بالظبط الوقفة
+    pdl.innerHTML = lines.map((l) => `<div class="sub mt6">${esc(l)}</div>`).join('');
+  });
   // التطبيق: رقم البناء اللي على الموبايل، واللي على السيرفر، والتحديث من جوّه البرنامج نفسه
   const upBox = document.getElementById('appup');
   if (upBox) {
@@ -123,7 +127,7 @@ export async function accountView() {
     const sn = shellNotify();
     if (!sn) { toast('التجربة دي في التطبيق بس'); return; }
     const r = String(sn.test() || '');
-    toast(r === 'sent' ? 'اتبعتت تجربة' :
+    toast(r === 'sent' ? 'الإشعار جايلك بعد ٥ ثواني. اقفل البرنامج وشوفه وهو مقفول.' :
       r === 'no_perm' ? 'أندرويد مش مدي للتطبيق إذن الإشعارات. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' :
       r === 'blocked' ? 'الإشعارات مقفولة من إعدادات الموبايل للتطبيق ده.' :
       r === 'channel_off' ? 'قناة التذكيرات مقفولة في إعدادات الإشعارات.' :

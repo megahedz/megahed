@@ -89,7 +89,15 @@ assert.ok(svc.includes('AlarmScheduler.schedule(this, upcoming)'), 'والخدم
 assert.ok(main.includes('AlarmScheduler.reschedule(this)'), 'وفتح البرنامج بيعيد الحجز');
 assert.ok(main.includes('ACTION_REQUEST_SCHEDULE_EXACT_ALARM'), 'وفيه زرار بيطلب الإذن');
 assert.ok(main.includes('ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'), 'وزرار للبطارية');
-assert.ok(main.includes('return "no_exact"'), 'والتجربة بتقول السبب الحقيقي');
+// التجربة بقت منبّه بعد ٥ ثواني من نفس القناة: تقدر تقفل البرنامج وتشوفها، والتشخيص هو اللي
+// بيقول هل المنبّهات الدقيقة مسموحة ولا لأ — التجربة نفسها مش محتاجة إذن دقيق عشان تثبت القناة
+assert.ok(main.includes('System.currentTimeMillis() + 5000'), 'والتجربة إشعار بعد ٥ ثواني');
+assert.ok(main.includes('return "channel_off"'), 'وبتقول لو القناة مقفولة');
+assert.ok(main.includes('o.put("ch", imp)'), 'والتشخيص بيقول أهمية قناة التذكيرات');
+assert.ok(main.includes('o.put("exact", AlarmScheduler.exactAllowed'), 'وحالة إذن المنبّهات الدقيقة');
+assert.ok(main.includes('o.put("batt", ReminderService.batteryOk'), 'وحالة البطارية');
+assert.ok(main.includes('o.put("base"'), 'وأنهي عنوان رد');
+assert.ok(main.includes('o.put("fails"'), 'وكام محاولة فشلت ورا بعض');
 assert.ok(page.includes('alarms()'), 'والشاشة بتقرا حالة المنبّهات');
 
 console.log('ok التحديث من جوّه التطبيق: بيسأل السيرفر، ينزّل بنفسه، ويسلّم للمسطّب');

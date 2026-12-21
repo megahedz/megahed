@@ -45,6 +45,10 @@ public class ReminderService extends Service {
     static volatile long STARTED_AT = 0, LAST_AT = 0, LAST_OK = 0;
     static volatile int LAST_CODE = 0, LAST_N = 0;
     static volatile String LAST_ERR = "";
+    // أنهي عنوان ردّ فعلًا، وكام محاولة فشلت ورا بعض — عشان الكارت يفرّق بين «مفيش حاجة»
+    // و«بنسأل ومحدش بيرد» و«بنحاول من عنوان مش موجود»
+    static volatile String LAST_BASE = "";
+    static volatile int LAST_FAILS = 0;
 
     private Handler handler;
     private final Runnable tick = new Runnable() { @Override public void run() { poll(); handler.postDelayed(this, EVERY_MS); } };
@@ -107,8 +111,10 @@ public class ReminderService extends Service {
             if (!remembered.isEmpty()) order.add(remembered);
             for (String a : Shell.ORDER) if (!order.contains(a)) order.add(a);
             JSONObject answer = null;
-            for (String base : order) { answer = fetch(base, token); if (answer != null) break; }
-            if (answer == null) { save(); return; }
+            LAST_BASE = "";
+            for (String base : order) { answer = fetch(base, token); if (answer != null) { LAST_BASE = base; break; } }
+            if (answer == null) { LAST_FAILS++; save(); return; }
+            LAST_FAILS = 0;
             JSONArray items = answer.optJSONArray("items");
             if (items == null) items = new JSONArray();
             // الجاي في الـ٢٤ ساعة بيتحوّل منبّهات دقيقة في أندرويد نفسه: الخدمة ممكن تتقتل،
@@ -145,7 +151,8 @@ public class ReminderService extends Service {
     private void save() {
         try {
             Prefs.of(this).edit().putLong("poll_at", LAST_AT).putLong("poll_ok", LAST_OK)
-                .putInt("poll_code", LAST_CODE).putInt("poll_n", LAST_N).putString("poll_err", LAST_ERR).apply();
+                .putInt("poll_code", LAST_CODE).putInt("poll_n", LAST_N).putString("poll_err", LAST_ERR)
+                .putString("poll_base", LAST_BASE).putInt("poll_fails", LAST_FAILS).apply();
         } catch (Throwable ignored) { }
     }
 

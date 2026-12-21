@@ -8,7 +8,7 @@ R=../../android/app/src/main/res
 PUB=../../public
 need() { command -v magick >/dev/null || { echo "محتاج ImageMagick 7 (magick)"; exit 1; }; }
 need
-r() { magick -background none "$1" -resize "$2" "$3"; }
+r() { magick -background none "$1" -resize "$2" -depth 8 "$3"; }
 
 # الويب: ١٩٢ و٥١٢، وآبل ١٨٠ من غير شفافية، وmaskable بحواف آمنة
 r $S/icon.svg 192x192 $PUB/icon-192.png
@@ -22,7 +22,7 @@ for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   n=${d%%:*}; px=${d##*:}
   mkdir -p $R/mipmap-$n
   r $S/icon.svg ${px}x${px} $R/mipmap-$n/ic_launcher.png
-  r $S/icon.svg ${px}x${px} $R/mipmap-$n/ic_launcher_round.png
+  r $S/round.svg ${px}x${px} $R/mipmap-$n/ic_launcher_round.png
 done
 
 # الأيقونة المتكيّفة (أندرويد ٨+): طبقة قدّام + خلفية + طبقة أحادية اللون

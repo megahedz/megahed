@@ -2,6 +2,7 @@ package eg.megahed.home;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -673,6 +674,20 @@ public class MainActivity extends Activity {
                 o.put("code", live ? ReminderService.LAST_CODE : p.getInt("poll_code", 0));
                 o.put("n", live ? ReminderService.LAST_N : p.getInt("poll_n", 0));
                 o.put("err", live ? ReminderService.LAST_ERR : p.getString("poll_err", ""));
+                o.put("base", live ? ReminderService.LAST_BASE : p.getString("poll_base", ""));
+                o.put("fails", live ? ReminderService.LAST_FAILS : p.getInt("poll_fails", 0));
+                // قناة التذكيرات نفسها: أهميتها من أندرويد، مش من عندنا
+                int imp = -1;
+                try {
+                    NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null && Build.VERSION.SDK_INT >= 26) {
+                        NotificationChannel ch = nm.getNotificationChannel(ReminderService.CHANNEL);
+                        imp = ch == null ? 99 : ch.getImportance();
+                    }
+                } catch (Throwable ignored) { }
+                o.put("ch", imp);
+                o.put("exact", AlarmScheduler.exactAllowed(MainActivity.this));
+                o.put("batt", ReminderService.batteryOk(MainActivity.this));
                 return o.toString();
             } catch (Throwable t) { say("diag: " + t); return "{}"; }
         }
@@ -750,16 +765,17 @@ public class MainActivity extends Activity {
         } catch (Throwable t) { say("notify allowed: " + t); return false; }
     }
 
-    /** one notification right now; says what happened instead of hoping it landed */
+    /**
+     * تجربة الإشعار: بيتحجز منبّه بعد ٥ ثواني، والمنبّه بينزّل إشعار من نفس القناة اللي التذكيرات
+     * بتستخدمها. ليه ٥ ثواني ومش على طول؟ عشان يقدر يقفل البرنامج ويشوفه وهو مقفول — التجربة
+     * الفورية بتنجح حتى لو المنبّهات مكسورة، فمابتفرّقش بين عطل القناة وعطل السلسلة.
+     */
     private String notifyTest() {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return "no_service";
             if (!hasNotifPermission()) return "no_perm";
             if (!nm.areNotificationsEnabled()) return "blocked";
-            // الحاجات اللي بتخلي الإشعار يوصل في وقته: الإذن الدقيق والبطرية. التجربة بتقول
-            // السبب الحقيقي بدل «التجربة ماجاتش»
-            if (!AlarmScheduler.exactAllowed(this)) return "no_exact";
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationChannel ch = new NotificationChannel(ReminderService.CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH);
                 ch.setShowBadge(true);
@@ -767,14 +783,24 @@ public class MainActivity extends Activity {
                 NotificationChannel existing = nm.getNotificationChannel(ReminderService.CHANNEL);
                 if (existing != null && existing.getImportance() == NotificationManager.IMPORTANCE_NONE) return "channel_off";
             }
-            PendingIntent pi = PendingIntent.getActivity(this, 9, new Intent(this, MainActivity.class),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, ReminderService.CHANNEL) : new Notification.Builder(this);
-            // a small icon has to be a monochrome drawable: the launcher bitmap turns into a grey square
-            nm.notify(4713, b.setSmallIcon(R.drawable.ic_stat_reminder).setContentTitle("Megahed's Home")
-                .setContentText("تجربة: التنبيهات شغالة").setContentIntent(pi).setAutoCancel(true)
-                .setPriority(Notification.PRIORITY_HIGH).build());
-            say("notify test sent");
+            long when = System.currentTimeMillis() + 5000;
+            Intent fire = new Intent(this, AlarmReceiver.class).setAction(AlarmReceiver.ACTION)
+                .putExtra("key", "test:" + when)
+                .putExtra("title", "Megahed's Home")
+                .putExtra("body", "تجربة: التنبيهات شغالة")
+                .putExtra("url", "/#/account")
+                .putExtra("at", when);
+            PendingIntent pi = PendingIntent.getBroadcast(this, 4713, fire,
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return "no_service";
+            try {
+                if (AlarmScheduler.exactAllowed(this)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+            } catch (SecurityException e) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+            }
+            say("notify test scheduled +5s");
             return "sent";
         } catch (Throwable t) { say("notify test: " + t); return "error"; }
     }

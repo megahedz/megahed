@@ -12,19 +12,34 @@ export const shellNotify = () => { try { return window.MHNotify && window.MHNoti
 
 export async function shellDiag() {
   const sn = shellNotify();
-  if (!sn || !sn.diag) return '';
+  if (!sn || !sn.diag) return [];
   let d = null;
-  try { d = JSON.parse(String(sn.diag() || '{}')); } catch { return ''; }
+  try { d = JSON.parse(String(sn.diag() || '{}')); } catch { return []; }
   const hm = (ms) => { if (!ms) return ''; const t = new Date(Number(ms)); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
-  const bits = [d.run ? (d.start ? `الخدمة شغالة من ${hm(d.start)}` : 'الخدمة شغالة') : 'الخدمة واقفة'];
-  if (!d.perm) bits.push('إذن الإشعارات مش مدّي');
-  else if (!d.allowed) bits.push('إشعارات التطبيق مقفولة من أندرويد');
-  const n = Number(d.n) || 0;
-  const howMany = n === 0 ? 'مفيش حاجة مستنية' : n === 1 ? 'تذكير واحد مستني' : n === 2 ? 'تذكيرين مستنيين' : n <= 10 ? `${n} تذكيرات مستنية` : `${n} تذكير مستني`;
-  if (d.at) bits.push(d.code === 200 ? `آخر سؤال للسيرفر ${hm(d.at)} · ${howMany}` : `آخر محاولة ${hm(d.at)} · ${d.err || 'مفيش رد'}`);
-  else bits.push('لسه مسألش السيرفر ولا مرة');
-  return bits.join(' · ');
+  const howMany = (n) => (n === 0 ? 'مفيش حاجة مستنية' : n === 1 ? 'تذكير واحد مستني' : n === 2 ? 'تذكيرين مستنيين' : n <= 10 ? `${n} تذكيرات مستنية` : `${n} تذكير مستني`);
+  const where = (b) => (!b ? '' : b.includes('192.168.') ? 'شبكة البيت' : b.includes('100.') ? 'تيلسكيل' : b.includes('ts.net') ? 'الفانل' : b);
+  // سطر لكل حلقة في السلسلة: الخدمة، آخر سؤال، الإذن، القناة، المنبّهات، البطارية.
+  // الشاشة بتعرضهم كلهم، عشان «مفيش إشعار» يبقى معروف سببه من أول نظرة.
+  const lines = [];
+  lines.push(d.run ? `الخدمة: شغالة${d.start ? ' من ' + hm(d.start) : ''}` : 'الخدمة: واقفة — مفيش حاجة بتسأل السيرفر');
+  const okAt = Number(d.ok) || 0, tryAt = Number(d.at) || 0;
+  if (okAt) lines.push(`آخر سؤال نجح ${hm(okAt)} · السيرفر رد ${d.code || '—'} · ${howMany(Number(d.n) || 0)}${d.base ? ' · من ' + where(d.base) : ''}`);
+  else if (tryAt) lines.push(`آخر محاولة ${hm(tryAt)} فشلت${d.fails ? ` (${d.fails === 1 ? 'محاولة واحدة' : d.fails === 2 ? 'محاولتين' : `${d.fails} محاولات`} ورا بعض)` : ''}${d.err ? ' · ' + d.err : ' · مفيش رد'}`);
+  else lines.push('السيرفر: لسه مسألش ولا مرة');
+  if (okAt && Number(d.fails) > 0) lines.push(`بعد آخر نجاح: ${d.fails === 1 ? 'محاولة فشلت' : `${d.fails} محاولات فشلت`}`);
+  lines.push(d.perm ? (d.allowed ? 'الإذن: ممنوح' : 'الإذن: ممنوح، بس أندرويد قافل إشعارات التطبيق') : 'الإذن: مش مدّي — مش هيوصلك حاجة');
+  const imp = Number(d.ch);
+  if (imp === 99) lines.push('القناة: لسه ماتعملتش (هتتعمل أول تذكير)');
+  else if (imp === -1) lines.push('القناة: أندرويد قديم، مفيش قنوات');
+  else if (imp === 0) lines.push('القناة: مقفولة من إعدادات الإشعارات');
+  else if (imp >= 4) lines.push(`القناة: عالية (${imp}) — صوت وبانر`);
+  else if (imp >= 3) lines.push(`القناة: متوسطة (${imp}) — من غير صوت`);
+  else lines.push(`القناة: ${imp} — هادية، ممكن تبان في السجل بس`);
+  lines.push(d.exact ? 'المنبّهات الدقيقة: مسموحة' : 'المنبّهات الدقيقة: ممنوعة — التذكير بييجي متأخر دقايق');
+  lines.push(d.batt ? 'البطارية: البرنامج مستثنى' : 'البطارية: محسّنة — أندرويد ممكن يقفل الخدمة');
+  return lines;
 }
+
 // التذكير اللي وقته عدّى قبل ما الموبايل يسأل: بيتقال على الشاشة بدل ما يختفي،
 // إلا لو هو قارا الأذكار خلاص — ساعتها مفيش حاجة فاتته
 
