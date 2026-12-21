@@ -10,6 +10,7 @@ public class WidgetProvider extends AppWidgetProvider {
     @Override public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
         WidgetUpdate.schedule(ctx);
         for (int id : ids) WidgetUpdate.render(ctx, m, id);
+        WidgetUpdate.arm(ctx);
         WidgetJob.start(ctx);
     }
 

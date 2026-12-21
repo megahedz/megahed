@@ -53,6 +53,9 @@ final class WidgetUpdate {
             int[] ids = m.getAppWidgetIds(new ComponentName(ctx, WidgetProvider.class));
             for (int id : ids) render(ctx, m, id);
         } catch (Throwable ignored) { }
+        // كل ما البيانات تتحدّث، المنبّه اللي على وقت الصلاة بيتحجز من جديد — من غير كده الشاشة
+        // بتفضل على صلاة فاتت لحد ما حاجة تانية تصحّيها
+        arm(ctx);
     }
 
     /** المواقيت المخزّنة: [{key,name,at,label,at_ms}] بالترتيب */
