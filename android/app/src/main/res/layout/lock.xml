@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- شاشة القفل: بتتغطّى على البرنامج لحد ما البصمة تعدّي، وفيها طريق رجوع لباسورد الحساب -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/lock_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="32dp"
+    android:background="#FFFFFF"
+    android:clickable="true"
+    android:focusable="true">
+
+    <ImageView
+        android:layout_width="88dp"
+        android:layout_height="88dp"
+        android:layout_marginBottom="18dp"
+        android:contentDescription="@string/app_name"
+        android:src="@mipmap/ic_launcher" />
+
+    <TextView
+        android:id="@+id/lock_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/lock_title"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:textColor="#17161F" />
+
+    <TextView
+        android:id="@+id/lock_sub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="@string/lock_sub"
+        android:textSize="14sp"
+        android:lineSpacingExtra="3dp"
+        android:textColor="#6B6880" />
+
+    <Button
+        android:id="@+id/lock_bio"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="26dp"
+        android:backgroundTint="#1E6FD9"
+        android:text="@string/lock_bio"
+        android:textColor="#FFFFFF"
+        android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/lock_pw"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@android:color/transparent"
+        android:text="@string/lock_password"
+        android:textColor="#6B6880"
+        android:textSize="14sp" />
+</LinearLayout>

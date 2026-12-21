@@ -3533,6 +3533,9 @@ async function pushTo(userId, payload) {
 // waking at noon must not get a "thirty minutes before sunrise" notification.
 const ADHKAR_GRACE_MIN = 90;
 const ROUTINE_GRACE_MIN = 120;
+// لو الموبايل كان مقفول أو الشبكة واقعة، التذكير مابيضيعش: بيوصل متأخر لحد ١٢ ساعة ومكتوب عليه
+// وقته الأصلي. اللي أقدم من كده بقى مش مفيد (ومكتوب في «فات النهارده» على الشاشة).
+const CATCHUP_MIN = 12 * 60;
 const APPT_GRACE_MIN = 90;
 const PRAYER_GRACE_MIN = 30;   // تنبيه صلاة متأخر نص ساعة لسه ينفع؛ بعده بقى مش صلاة الوقت ده
 
@@ -3556,8 +3559,8 @@ async function dueFor(user, ctx = {}) {
       AND NOT EXISTS (SELECT 1 FROM routine_logs l WHERE l.routine_id=r.id AND l.day=$4)`, user.id, now, dk, day);
   for (const r of routines) {
     const late = nowMin - hhmmMin(r.at);
-    if (late > ROUTINE_GRACE_MIN) continue; // too late to be useful; waking at noon must not replay the morning
-    items.push({ key: 'routine:' + r.id, day, ...routinePayload(r.title, r.at, late > 10) });
+    if (late > CATCHUP_MIN) continue;   // أقدم من ١٢ ساعة: مش مفيد، ومكانه «فات النهارده»
+    items.push({ key: 'routine:' + r.id, day, ...routinePayload(r.title, r.at, late > 10), late: late > ROUTINE_GRACE_MIN, due: r.at });
   }
   // appointments on today: the wird and anything else on the list; hers stays hers
   const appts = await all(`SELECT s.id, s.title, s.user_id, to_char(s.start_time,'HH24:MI') AS at FROM schedules s
@@ -3567,8 +3570,9 @@ async function dueFor(user, ctx = {}) {
   for (const a of appts) {
     if (a.user_id && a.user_id !== user.id) continue;
     const at = hhmmMin(a.at);
-    if (nowMin < at || nowMin >= at + APPT_GRACE_MIN) continue;
-    items.push({ key: 'appt:' + a.id, day, ...appointmentPayload(a.title, a.at, nowMin - at > 10) });
+    if (nowMin < at) continue;                                  // لسه مجاش وقته
+    if (nowMin - at > CATCHUP_MIN) continue;                    // أقدم من ١٢ ساعة
+    items.push({ key: 'appt:' + a.id, day, ...appointmentPayload(a.title, a.at, nowMin - at > 10), late: nowMin - at > APPT_GRACE_MIN, due: a.at });
   }
   // adhkar: half an hour before sunrise and half an hour before maghrib, for Alexandria
   for (const part of ['morning', 'evening']) {

@@ -11,4 +11,12 @@
   <string name="widget_desc">الخمس مواقيت والصلاة الجاية، بمقاس ١×٤ أو ١×٥ أو ٢×٥</string>
   <string name="widget_prayer">الصلاة الجاية</string>
   <string name="widget_dash">—</string>
+  <string name="lock_title">افتح البرنامج</string>
+  <string name="lock_sub">بصمة إصبعك أو وشّك — أو اكتب باسورد حسابك.</string>
+  <string name="lock_bio">افتح بالبصمة</string>
+  <string name="lock_password">اكتب باسورد حسابي</string>
+  <string name="lock_cancel">إلغاء</string>
+  <string name="lock_failed">مفتحش. جرّب البصمة تاني، أو اكتب باسورد حسابك.</string>
+  <string name="lock_setting">افتح البرنامج بالبصمة</string>
+  <string name="lock_setting_sub">البصمة بتحرس فتح البرنامج على الجهاز ده. البصمة نفسها مابتتخزنش في البرنامج، ولو شيلتها من الموبايل بيرجع يطلب باسورد حسابك.</string>
 </resources>

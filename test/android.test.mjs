@@ -100,6 +100,19 @@ assert.ok(main.includes('o.put("base"'), 'وأنهي عنوان رد');
 assert.ok(main.includes('o.put("fails"'), 'وكام محاولة فشلت ورا بعض');
 assert.ok(page.includes('alarms()'), 'والشاشة بتقرا حالة المنبّهات');
 
+// 9. قفل البصمة: قفل محلي بمفتاح من أندرويد نفسه، ورجوع للباسورد
+const bio = read('android/app/src/main/java/eg/megahed/home/BiometricGate.java');
+assert.ok(bio.includes('BiometricPrompt'), 'القفل بيستخدم بصمة أندرويد');
+assert.ok(bio.includes('Build.VERSION.SDK_INT < 28'), 'وعلى الأقدم بيتخطّى بدل ما يقع');
+assert.ok(bio.includes('isDeviceSecure'), 'ولازم يكون فيه قفل شاشة أصلاً');
+assert.ok(main.includes('showLock()'), 'والبرنامج بيتقفل عند الفتح');
+assert.ok(main.includes('onResume'), 'وبيتقفل تاني لما يرجع من الخلفية');
+assert.ok(main.includes('passwordFallback'), 'وفيه رجوع لباسورد الحساب');
+assert.ok(main.includes("/api/logout"), 'والرجوع بيسجّل خروج فعلًا مش بيفتح بمجرد لمسة');
+assert.ok(main.includes('bioSet'), 'والتبديل من شاشة حسابك');
+const lock = read('android/app/src/main/res/layout/lock.xml');
+assert.ok(lock.includes('@string/lock_title') && lock.includes('lock_pw'), 'وشاشة القفل فيها العنوان وزرار الباسورد');
+
 console.log('ok التحديث من جوّه التطبيق: بيسأل السيرفر، ينزّل بنفسه، ويسلّم للمسطّب');
 // 8. libVLC: المشغّل الأصلي، والمكتبة بنسخة مثبّتة ومتحقّق من بصمتها
 const docker = read('deploy/android/Dockerfile');

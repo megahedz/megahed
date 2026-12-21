@@ -49,6 +49,9 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private WebView web;
     private FrameLayout root;
+    // قفل البصمة: طبقة بتتغطّى على البرنامج لحد ما يتفتح
+    private android.view.View lockView;
+    private boolean unlocked = false;
     private TextView status;
     private TextView build;          // which build this is, always on screen
 
@@ -176,6 +179,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         applyTheme(dark);          // bars, their icons, and the loading line follow the same theme
+        if (BiometricGate.enabled(this)) showLock();
 
         showCrashIfAny();
 
@@ -238,6 +242,50 @@ public class MainActivity extends Activity {
 
     /** keep the reminder service up: the one thing every path that wants reminders calls */
     /** كل كام ساعة: فيه نسخة أحدث؟ مابيسألش مع كل تنقّل، ومابيعطّلش أي حاجة. */
+    /** طبقة القفل فوق البرنامج: بتتشال لما البصمة تعدّي أو لما يختار الباسورد */
+    private void showLock() {
+        try {
+            if (lockView != null) { lockView.setVisibility(android.view.View.VISIBLE); return; }
+            final android.view.View v = getLayoutInflater().inflate(R.layout.lock, root, false);
+            v.setBackgroundColor(dark ? Color.parseColor("#0E1014") : Color.parseColor("#FFFFFF"));
+            android.widget.TextView t = v.findViewById(R.id.lock_title);
+            android.widget.TextView sub = v.findViewById(R.id.lock_sub);
+            if (dark) { if (t != null) t.setTextColor(Color.parseColor("#E8EEF7")); if (sub != null) sub.setTextColor(Color.parseColor("#9DB2C7")); }
+            lockView = v;
+            root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+            android.widget.Button bio = v.findViewById(R.id.lock_bio);
+            if (bio != null) bio.setOnClickListener(x -> askBiometric());
+            android.widget.Button pw = v.findViewById(R.id.lock_pw);
+            if (pw != null) pw.setOnClickListener(x -> passwordFallback());
+            askBiometric();
+        } catch (Throwable t) { say("lock: " + t); unlocked = true; }
+    }
+
+    private void askBiometric() {
+        BiometricGate.prompt(this, getString(R.string.lock_title), getString(R.string.lock_sub),
+            () -> runOnUiThread(this::unlockNow),
+            () -> runOnUiThread(() -> {
+                android.widget.TextView sub = lockView == null ? null : lockView.findViewById(R.id.lock_sub);
+                if (sub != null) sub.setText(getString(R.string.lock_failed));
+            }));
+    }
+
+    private void unlockNow() {
+        unlocked = true;
+        if (lockView != null) { try { root.removeView(lockView); } catch (Throwable ignored) { } lockView = null; }
+    }
+
+    /** مفيش بصمة؟ بريد الباسورد: بنخرّج من الجلسة وبنفتح شاشة الدخول — مش بنفتح البرنامج بمجرد لمسة */
+    private void passwordFallback() {
+        try {
+            if (web != null) web.evaluateJavascript(
+                "(async()=>{try{await fetch('/api/logout',{method:'POST'});}catch(e){}" +
+                "try{if(window.MHToken&&window.MHToken.clear)window.MHToken.clear();}catch(e){}" +
+                "location.hash='#/login';location.reload();})()", null);
+        } catch (Throwable t) { say("lock pw: " + t); }
+        unlockNow();
+    }
+
     private void maybeCheckUpdate() {
         long last = Prefs.of(this).getLong("update_checked", 0);
         if (System.currentTimeMillis() - last < 6L * 60 * 60 * 1000) return;
@@ -503,6 +551,12 @@ public class MainActivity extends Activity {
         web.setVisibility(View.INVISIBLE);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        // رجع للبرنامج بعد ما سابه: يتقفل تاني، ولو القفل مفعّل بيسأل البصمة
+        if (BiometricGate.enabled(this)) { unlocked = false; showLock(); }
+    }
+
     @Override protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
@@ -709,6 +763,24 @@ public class MainActivity extends Activity {
         }
         /** المنبّهات: كام محجوز، وأول واحد إمتى، وهل دقيق، والبطرية مسموحة ولا لأ */
         @JavascriptInterface public String alarms() { return AlarmScheduler.state(MainActivity.this); }
+
+        /** قفل البصمة: متاح؟ شغال؟ — والتبديل من شاشة الحساب */
+        @JavascriptInterface public boolean bioSupported() { return BiometricGate.supported(MainActivity.this); }
+        @JavascriptInterface public boolean bioOn() { return BiometricGate.enabled(MainActivity.this); }
+        @JavascriptInterface public void bioSet(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) {
+                    // أول ما يفعّله: بصمة واحدة عشان يتأكد إنها شغالة، وبعدها بيتسجل
+                    BiometricGate.prompt(MainActivity.this, getString(R.string.lock_title), getString(R.string.lock_setting_sub),
+                        () -> runOnUiThread(() -> { Prefs.of(MainActivity.this).edit().putBoolean(BiometricGate.PREF, true).apply(); unlocked = true; say("bio on"); }),
+                        () -> runOnUiThread(() -> say("bio enable cancelled")));
+                } else {
+                    Prefs.of(MainActivity.this).edit().putBoolean(BiometricGate.PREF, false).apply();
+                    unlocked = true;
+                    if (lockView != null) { try { root.removeView(lockView); } catch (Throwable ignored) { } lockView = null; }
+                }
+            });
+        }
 
         /** إذن المنبّهات الدقيقة (أندرويد ١٢+): من غيره المنبّه بييجي متأخر دقايق */
         @JavascriptInterface public void askExact() {

@@ -477,7 +477,12 @@ try {
   const due = (await dueRes.json()).items;
   assert.ok(Array.isArray(due) && due.length > 0, 'something is due at this hour');
   assert.ok(due.some((i) => i.key === 'appt:' + fresh && i.url === '/#/habits'), 'an appointment five minutes ago is due, and opens المواعيد');
-  assert.ok(!due.some((i) => i.key === 'appt:' + stale), 'one from three hours ago is not replayed');
+  // اتغيّر بقراره: التذكير اللي وقته فات والموبايل كان مقفول بيوصل متأخر ومكتوب عليه وقته،
+  // بدل ما يختفي في صمت. الأقدم من ١٢ ساعة بس هو اللي مابيتكررش.
+  const lateOne = due.find((i) => i.key === 'appt:' + stale);
+  assert.ok(lateOne, 'one from three hours ago still arrives');
+  assert.equal(lateOne.late, true, 'and it is marked late');
+  assert.ok(String(lateOne.body).includes('وقته كان'), 'with the time it was due');
   const every5 = (await him('POST', '/api/routines', { title: 'تذكير كل ٥', kind: 'other', every_days: 5, at: cairoBack(5) })).body.id;
   const dueNow = (await (await fetch(base + '/api/reminders/due', { headers: { Authorization: 'Bearer ' + tok } })).json()).items;
   assert.ok(dueNow.some((i) => i.key === 'routine:' + every5), 'تذكير «كل ٥ أيام» بيوصل في وقته زي أي تذكير تاني');

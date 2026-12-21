@@ -8,11 +8,11 @@ assert.equal(adhkarPayload('morning', 'x').title, 'أذكار الصباح');
 console.log('ok the adhkar reminder carries the set it is about');
 
 assert.equal(routinePayload('متابعة حفظ الولاد', '19:30').url, '/#/today');
-assert.equal(routinePayload('متابعة حفظ الولاد', '19:30', true).body, 'متابعة حفظ الولاد · كان 19:30');
+assert.equal(routinePayload('متابعة حفظ الولاد', '19:30', true).body, 'متابعة حفظ الولاد · وقته كان 19:30');
 console.log('ok a routine reminder opens الرئيسية, where the routines are');
 
 assert.equal(appointmentPayload('وردي', '19:00').url, '/#/habits');
-assert.equal(appointmentPayload('وردي', '19:00', true).body, 'وردي · كان 19:00');
+assert.equal(appointmentPayload('وردي', '19:00', true).body, 'وردي · وقته كان 19:00');
 console.log('ok an appointment reminder opens المواعيد');
 
 assert.equal(notePayload('حضانة عبدالله', 'هتتأخر شوية').url, '/#/habits');

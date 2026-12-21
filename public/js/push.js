@@ -10,11 +10,15 @@ export const shellNotify = () => { try { return window.MHNotify && window.MHNoti
 // the shell's own account of the reminder chain: is the service asking, and what did the server answer.
 // Shown under التنبيهات, because a reminder that stopped asking looks exactly like one with nothing to say.
 
-export async function shellDiag() {
+export function shellDiagRaw() {
   const sn = shellNotify();
-  if (!sn || !sn.diag) return [];
-  let d = null;
-  try { d = JSON.parse(String(sn.diag() || '{}')); } catch { return []; }
+  if (!sn || !sn.diag) return null;
+  try { return JSON.parse(String(sn.diag() || '{}')); } catch { return null; }
+}
+
+export async function shellDiag() {
+  const d = shellDiagRaw();
+  if (!d) return [];
   const hm = (ms) => { if (!ms) return ''; const t = new Date(Number(ms)); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
   const howMany = (n) => (n === 0 ? 'مفيش حاجة مستنية' : n === 1 ? 'تذكير واحد مستني' : n === 2 ? 'تذكيرين مستنيين' : n <= 10 ? `${n} تذكيرات مستنية` : `${n} تذكير مستني`);
   const where = (b) => (!b ? '' : b.includes('192.168.') ? 'شبكة البيت' : b.includes('100.') ? 'تيلسكيل' : b.includes('ts.net') ? 'الفانل' : b);
@@ -50,6 +54,23 @@ export function missedLine(missed, read) {
 }
 
 export const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4); const b = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map((c) => c.charCodeAt(0))); };
+
+/**
+ * عنوان الكارت من حالة السلسلة نفسها، مش جملة مطمّنة ثابتة.
+ * لو المنبّهات الدقيقة ممنوعة أو البطارية محسّنة، مابنقولش «بتوصل والبرنامج مقفول» — بنقول الحقيقة.
+ */
+export function pushHeadline(d, ps) {
+  if (!d || !d.run === undefined) return null;
+  if (d.perm === false) return { on: false, title: 'مقفولة', sub: 'أندرويد مش مدّي للتطبيق إذن الإشعارات. مش هيوصلك حاجة.' };
+  if (d.allowed === false) return { on: false, title: 'مقفولة', sub: 'إشعارات التطبيق مقفولة من إعدادات الموبايل.' };
+  if (Number(d.ch) === 0) return { on: false, title: 'مقفولة', sub: 'قناة التذكيرات نفسها مقفولة في إعدادات الإشعارات.' };
+  if (d.run === false) return { on: false, title: 'واقفة', sub: 'مفيش حاجة بتسأل السيرفر دلوقتي. دوس «شغّل» وترجع تسأل كل دقيقة.' };
+  if (d.exact === false && d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة، والبطارية محسّنة. اسمح بالاتنين تحت عشان تيجي في وقتها.' };
+  if (d.exact === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة. اسمح له تحت عشان تيجي في وقتها.' };
+  if (d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'تحسين البطارية ممكن يقفل الخدمة. اسمح بالبطارية تحت.' };
+  if (!d.ok) return { on: true, title: 'شغالة، بس السيرفر مش رادّ', sub: 'الخدمة شغالة وآخر سؤال للسيرفر فشل. شوف السطر اللي تحت.' };
+  return { on: true, title: 'شغالة في وقتها', sub: 'بتوصل والبرنامج مقفول، والمنبّهات مسموحة.' };
+}
 
 export async function pushState() {
   const sn = shellNotify();

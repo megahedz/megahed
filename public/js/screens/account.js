@@ -1,7 +1,7 @@
 // حسابك: هويتك، دعوة المدام، النسخة الاحتياطية، والخروج.
 
 import { act, api, cairoNow, closeSheet, esc, go, shell, sheet, state, time12, toast } from '../core.js';
-import { disablePush, enablePush, missedLine, pushState, shellDiag, shellNotify } from '../push.js';
+import { disablePush, enablePush, missedLine, pushHeadline, pushState, shellDiag, shellDiagRaw, shellNotify } from '../push.js';
 import { render } from '../router.js';
 import { usersPanel } from './control.js';
 
@@ -16,12 +16,13 @@ export async function accountView() {
   shell('account', `
   <div class="mnav"><b>حسابك</b><span></span></div>
   <section class="card"><h2>التنبيهات</h2>
-    <div class="row flat"><div><div class="t">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
+    <div class="row flat"><div><div class="t" id="pushtitle">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m" id="pushsub">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
     ${ps.on ? '<button class="btn alt sm" id="pushtest">جرّب إشعار</button><button class="link muted13" id="pushoff">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
     <div class="sub mt8" id="pushdiag"></div>
     ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
     <div class="sub mt8" id="alarmline"></div>
   </section>
+  ${bioCard()}
   <section class="card"><h2>${esc(me.name)}</h2>
     <div class="sub">${me.role === 'owner' ? 'صاحب البيت' : 'فرد في البيت'} · ${esc(me.members.map((m) => m.name).join(' · '))}</div>
     ${me.phone ? `<div class="sub tend" dir="ltr">${esc(me.phone.replace('+20', '0'))}</div>` : ''}
@@ -54,6 +55,12 @@ export async function accountView() {
     }
   }
   const pdl = document.getElementById('pushdiag');
+  // العنوان من حالة السلسلة نفسها: لو المنبّهات أو البطارية ممانعين، مابنقولش «بتوصل»
+  const raw = shellDiagRaw();
+  const head = pushHeadline(raw, ps);
+  const tEl = document.getElementById('pushtitle');
+  const sEl = document.getElementById('pushsub');
+  if (head && tEl && sEl) { tEl.textContent = head.title; sEl.textContent = head.sub; }
   if (pdl) shellDiag().then((lines) => {
     if (!lines || !lines.length || !pdl.isConnected) return;
     // كل سطر حلقة في السلسلة، عشان اللي يقرا يعرف فين بالظبط الوقفة
@@ -121,6 +128,15 @@ export async function accountView() {
     toast('اتغيّر. سجّل دخول تاني بالباسورد الجديد.');
     state.me = null; go('#/');
   });
+  const bio = document.getElementById('biotoggle');
+  if (bio) bio.onclick = () => {
+    const sn = shellNotify();
+    if (!sn || typeof sn.bioSet !== 'function') { toast('قفل البصمة في التطبيق بس'); return; }
+    const on = !(typeof sn.bioOn === 'function' && sn.bioOn());
+    sn.bioSet(on);
+    toast(on ? 'القفل اتفعّل — بصمة واحدة عشان يتأكد' : 'القفل اتقفل');
+    setTimeout(render, 800);
+  };
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {
@@ -165,6 +181,18 @@ export async function accountView() {
     if (window.caches) await caches.delete('mh-data');
     state.me = null; go('#/login');
   });
+}
+
+/** قفل البصمة: شطر في حسابك، وبيبان بس لو الجهاز بيدعمه */
+function bioCard() {
+  const sn = shellNotify();
+  if (!sn || typeof sn.bioSupported !== 'function' || !sn.bioSupported()) return '';
+  let on = false;
+  try { on = !!(sn.bioOn && sn.bioOn()); } catch { on = false; }
+  return `<section class="card"><h2>قفل البرنامج</h2>
+    <div class="row flat"><div><div class="t">افتح البرنامج بالبصمة</div><div class="m">البصمة بتحرس فتح البرنامج على الجهاز ده. البصمة نفسها مابتتخزنش، ولو شيلتها من الموبايل بيرجع يطلب باسورد حسابك.</div></div>
+    <button class="btn ${on ? 'alt' : ''} sm" id="biotoggle">${on ? 'اقفله' : 'شغّله'}</button></div>
+  </section>`;
 }
 
 // ---------- router ----------
