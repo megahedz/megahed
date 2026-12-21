@@ -8,7 +8,7 @@
   <string name="rem_title">تذكيرات البيت شغالة</string>
   <string name="rem_text">الأذكار والمواعيد هتوصلك هنا حتى لو البرنامج مقفول</string>
   <string name="widget_name">البيت</string>
-  <string name="widget_desc">الصلاة الجاية والعداد، واللي جاي من النهارده، والفواتير المستنية</string>
+  <string name="widget_desc">الخمس مواقيت والصلاة الجاية، بمقاس ١×٤ أو ١×٥ أو ٢×٥</string>
   <string name="widget_prayer">الصلاة الجاية</string>
   <string name="widget_dash">—</string>
 </resources>

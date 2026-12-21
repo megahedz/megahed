@@ -9,4 +9,14 @@
   <color name="widget_accent">#7FB4FF</color>
   <color name="widget_gold">#E0B877</color>
   <color name="widget_line">#2A2F38</color>
+  <color name="w_card1">#2F7FE0</color>
+  <color name="w_card2">#1E6FD9</color>
+  <color name="w_card3">#155BB8</color>
+  <color name="w_ink">#FFFFFF</color>
+  <color name="w_sub">#D9E8FB</color>
+  <color name="w_chip">#29FFFFFF</color>
+  <color name="w_chip_line">#33FFFFFF</color>
+  <color name="w_on_bg">#FFFFFF</color>
+  <color name="w_on_ink">#14539F</color>
+  <color name="w_on_sub">#5C7FAF</color>
 </resources>

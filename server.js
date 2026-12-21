@@ -2399,24 +2399,14 @@ route('GET', '/api/widget', {}, async ({ user }) => {
   const day = cairo();
   const now = Date.now();
   const p = prayerOfDay(hhmm(), day);
-  const next = p && p.next ? { name: p.next.name, at: p.next.at, at_ms: (() => {
-    const ms = Date.parse(`${day}T00:00:00Z`) + (hhmmMin(p.next.at) - 120) * 60e3;
-    return p.next.day === 'tomorrow' ? ms + 86400e3 : ms;
-  })() } : null;
-  const rows = [];
-  const hb = await habitData(user, day);
-  for (const x of hb.schedules) {
-    if (!x.today) continue;
-    if (x.user_id != null && x.user_id !== user.id) continue;
-    rows.push({ title: x.title, at: x.start || null, url: '/#/habits' });
-  }
-  for (const r of hb.routines) {
-    if (!r.today || r.done) continue;
-    rows.push({ title: r.title, at: r.at || null, url: '/#/today' });
-  }
-  rows.sort((a, b) => (a.at ? 0 : 1) - (b.at ? 0 : 1) || String(a.at || '').localeCompare(String(b.at || '')));
-  const bills = (await billsSoon(user)).map((b) => ({ title: b.title, due: b.due_date, days: b.days, amount: b.amount, url: '/#/bills' }));
-  return { v: 1, ts: now, day, prayer: next, items: rows.slice(0, 3), bills: bills.slice(0, 3), money: null };
+  // الشاشة الرئيسية بتعرض الخمس مواقيت بنفس ترتيب الكارت، فبتبعتها كلها مرة واحدة مع وقت كل واحدة
+  // بالميلي ثانية — عشان الشل يحسب الصلاة الجاية والعداد على الجهاز من غير ما يسأل تاني.
+  const prayers = PRAYERS.map(([key, name]) => ({
+    key, name, at: p.times[key], label: time12(p.times[key]), at_ms: cairoMs(day, p.times[key]),
+  }));
+  const next = p.next ? { name: p.next.name, at: p.next.at, at_ms: p.next.day === 'tomorrow'
+    ? cairoMs(day, p.next.at) + 86400e3 : cairoMs(day, p.next.at) } : null;
+  return { v: 2, ts: now, day, prayer: next, prayers };
 });
 
 // ---------- ورق البيت: مستندات مشفّرة على السيرفر ----------
@@ -3506,6 +3496,21 @@ async function setupPush() {
 
 const hhmm = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 const hhmmMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+// ٩:٠٠ ص بدل 09:00 — نفس time12 اللي الشاشة بتستخدمه، عشان الويدجت والبرنامج يقولوا نفس الكلام
+const time12 = (t) => {
+  if (!t) return '';
+  const [h0, m] = String(t).split(':').map(Number);
+  const part = h0 < 12 ? 'ص' : 'م';
+  const h = h0 % 12 === 0 ? 12 : h0 % 12;
+  return `${h}:${String(m).padStart(2, '0')} ${part}`;
+};
+// وقت القاهرة → ميلي ثانية. بنحسب الفرق من الساعة نفسها بدل ما نفترض +٢، عشان التوقيت الصيفي
+// المصري (اللي رجع سنة ٢٠٢٣) ما يخليش العداد غلط بساعة في الصيف.
+const cairoMs = (dayISO, hhmmStr) => {
+  const guess = Date.parse(`${dayISO}T${hhmmStr}:00Z`);
+  const diff = hhmmMin(hhmmStr) - hhmmMin(hhmm(new Date(guess)));
+  return guess + diff * 60e3;
+};
 
 // A reminder is worth waking the phone for, and it is not worth delivering hours late.
 // urgency high is what stops Android holding it until the next maintenance window (Doze), and a

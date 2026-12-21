@@ -66,7 +66,7 @@ if ! javac -source 11 -target 11 -encoding UTF-8 -classpath "$PLATFORM:$VLC_JAR"
 fi
 grep -v 'bootstrap class path' "$OUT/javac.log" || true
 # كل كلاس لازم يكون اتبني، وإلا يبقى فيه ملف اتسقط في السكات
-for c in MainActivity ReminderService LocationService Shell Crash Prefs BootReceiver BuildInfo Updater InstallReceiver AlarmScheduler AlarmReceiver PlayerActivity WidgetProvider WidgetJob WidgetUpdate UnlockReceiver; do
+for c in MainActivity ReminderService LocationService Shell Crash Prefs BootReceiver BuildInfo Updater InstallReceiver AlarmScheduler AlarmReceiver PlayerActivity WidgetProvider WidgetJob WidgetUpdate WidgetTick UnlockReceiver; do
   [ -f "$OUT/classes/eg/megahed/home/$c.class" ] || { echo "ناقص كلاس: $c"; exit 1; }
 done
 

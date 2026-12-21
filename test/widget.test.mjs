@@ -1,4 +1,4 @@
-// الويدجت: القراءة الصغيرة اللي الشاشة الرئيسية بتسألها، وربطها في الشل (ملفات ومانيفست وبناء).
+// الويدجت: الخمس مواقيت اللي الشاشة الرئيسية بتسألها (بمقاساتها التلاتة)، وربطها في الشل.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { scratchDb, startServer, client } from './lib.mjs';
@@ -17,43 +17,62 @@ try {
   assert.equal((await fetch(base + '/api/widget')).status, 401, 'الويدجت محتاج توكن الجهاز');
   ok('الصلاحية: من غير توكن مفيش قراءة');
 
-  // 2. الشكل: صلاة جاية + حاجات النهارده + فواتير
+  // 2. الشكل: الخمس مواقيت + الصلاة الجاية، وكل واحدة بوقتها بالميلي ثانية
   const tok = (await him('POST', '/api/device/token', { label: 'شاشة' })).body.token;
   const r = await fetch(base + '/api/widget', { headers: { Authorization: 'Bearer ' + tok } });
   assert.equal(r.status, 200, 'بتوكن الجهاز بتشتغل');
   const w = await r.json();
-  assert.equal(w.v, 1);
+  assert.equal(w.v, 2);
   assert.equal(w.day, TODAY, 'اليوم بتوقيت القاهرة');
+  assert.ok(Array.isArray(w.prayers) && w.prayers.length === 5, 'الخمس مواقيت كلهم في الرد');
+  assert.deepEqual(w.prayers.map((p) => p.name), ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'], 'بالترتيب');
+  for (const p of w.prayers) {
+    assert.match(p.at, /^\d\d:\d\d$/, `${p.name} بوقت ٢٤ ساعة`);
+    assert.match(p.label, /^\d{1,2}:\d{2} [صم]$/, `${p.name} بصيغة ١٢ ساعة عربي`);
+    assert.ok(p.at_ms > 0, `${p.name} بوقتها بالميلي ثانية`);
+  }
+  for (let i = 1; i < 5; i++) assert.ok(w.prayers[i].at_ms > w.prayers[i - 1].at_ms, 'المواقيت بالترتيب الزمني');
   assert.ok(w.prayer && w.prayer.name && /^\d\d:\d\d$/.test(w.prayer.at), 'الصلاة الجاية باسمها ووقتها');
-  assert.ok(w.prayer.at_ms > Date.now(), 'ووقتها بالميلي ثانية في المستقبل (العداد بيتحسب منه على الجهاز)');
-  assert.ok(Array.isArray(w.items) && w.items.length <= 3, '٣ حاجات على الأكثر');
-  assert.ok(Array.isArray(w.bills) && w.bills.length <= 3);
-  ok('القراءة: صلاة جاية بوقتها بالميلي ثانية، ٣ حاجات، وفواتير');
+  assert.ok(w.prayer.at_ms > Date.now(), 'ووقتها في المستقبل (العداد بيتحسب منه على الجهاز)');
+  ok('القراءة: خمس مواقيت بترتيبها وبصيغة ١٢ ساعة، والصلاة الجاية بوقتها بالميلي ثانية');
 
-  // 3. الفاتورة القريبة بتوصل للويدجت
+  // 3. الشاشة بقت مواقيت بس: مفيش قوايم احتياجات ولا فواتير
   await him('POST', '/api/bills', { title: 'كهرباء', expected: '300', due_day: Number(TODAY.slice(8, 10)) });
   const w2 = await (await fetch(base + '/api/widget', { headers: { Authorization: 'Bearer ' + tok } })).json();
-  assert.ok(w2.bills.some((b) => b.title === 'كهرباء'), 'الفاتورة المستحقة النهارده ظاهرة في الويدجت');
-  ok('الفواتير: المستحق خلال ٣ أيام بيوصل للشاشة الرئيسية');
+  assert.equal(w2.items, undefined, 'مفيش قايمة حاجات في الويدجت');
+  assert.equal(w2.bills, undefined, 'ومفيش فواتير');
+  ok('الويدجت: مواقيت وصلاة جاية بس، والفواتير والقوايم اتشالت');
 
-  // 4. الشل: الملفات والمانيفست والبناء
+  // 4. الشل: التلات layouts والمانيفست والبناء
   const man = fs.readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
   assert.match(man, /android:name="\.WidgetProvider"/, 'الـprovider مسجّل');
   assert.match(man, /android.appwidget.action.APPWIDGET_UPDATE/, 'وبيسمع لتحديث الويدجت');
   assert.match(man, /@xml\/widget_info/, 'ومعه ملف الإعدادات');
   assert.match(man, /android:name="\.WidgetJob"/, 'والـJobService مسجّل');
+  assert.match(man, /android:name="\.WidgetTick"/, 'ومستقبل منبّه الصلاة مسجّل');
   assert.match(man, /android:name="\.UnlockReceiver"/, 'وفتح الشاشة بيحدّث');
   const info = fs.readFileSync('android/app/src/main/res/xml/widget_info.xml', 'utf8');
-  assert.match(info, /minWidth="110dp"/, 'الحجم الصغير ٢×٢');
-  assert.match(info, /resizeMode="horizontal\|vertical"/, 'وبيكبر لـ٤×٢');
-  for (const f of ['widget_small.xml', 'widget_wide.xml']) assert.ok(fs.existsSync('android/app/src/main/res/layout/' + f), `${f} موجود`);
+  assert.match(info, /targetCellWidth="4"/, 'بيبدأ ١×٤');
+  assert.match(info, /minHeight="40dp"/, 'وصف واحد');
+  assert.match(info, /resizeMode="horizontal\|vertical"/, 'وبيكبر لـ١×٥ و٢×٥');
+  const L = 'android/app/src/main/res/layout/';
+  for (const f of ['widget_1x4.xml', 'widget_1x5.xml', 'widget_2x5.xml']) assert.ok(fs.existsSync(L + f), `${f} موجود`);
+  assert.ok(!fs.existsSync(L + 'widget_small.xml') && !fs.existsSync(L + 'widget_wide.xml'), 'والقديمين اتشالوا');
+  for (const f of ['widget_1x4.xml', 'widget_1x5.xml', 'widget_2x5.xml']) {
+    const x = fs.readFileSync(L + f, 'utf8');
+    for (const i of [0, 1, 2, 3, 4]) assert.match(x, new RegExp(`@\\+id/w_n${i}"`), `${f}: خانة ${i + 1}`);
+  }
   assert.ok(fs.existsSync('android/app/src/main/res/values-night/colors.xml'), 'والألوان الليلية موجودة');
   const java = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetUpdate.java', 'utf8');
   assert.match(java, /setChronometerCountDown/, 'العداد بيتحسب على الجهاز');
-  assert.match(java, /آخر تحديث/, 'ولما القراءة تقدم، بيقول آخر تحديث');
+  assert.match(java, /setExactAndAllowWhileIdle/, 'ومنبّه على كل وقت صلاة عشان الشاشة تقلب في اللحظة');
+  assert.match(java, /optJSONArray\("prayers"\)/, 'والصلاة الجاية بتتحسب من المواقيت المخزّنة');
+  const tick = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetTick.java', 'utf8');
+  assert.match(tick, /WidgetUpdate\.updateAll/, 'المنبّه بيرسم الشاشة');
+  assert.match(tick, /WidgetUpdate\.arm/, 'وبيحجز اللي بعده');
   const build = fs.readFileSync('android/build.sh', 'utf8');
-  assert.match(build, /WidgetProvider WidgetJob WidgetUpdate UnlockReceiver/, 'والبناء بيتأكد إن كلاسات الويدجت اتبنت');
-  ok('الشل: provider وjob وunlock مسجّلين، الحجمين موجودين، والعداد بيتحسب على الجهاز');
+  assert.match(build, /WidgetProvider WidgetJob WidgetUpdate WidgetTick UnlockReceiver/, 'والبناء بيتأكد إن كلاسات الويدجت اتبنت');
+  ok('الشل: تلات مقاسات مسجّلين، منبّه لكل صلاة، والعداد على الجهاز');
 } finally {
   srv.kill(); await db.drop();
 }

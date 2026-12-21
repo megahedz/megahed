@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- الحجمين: ٢×٢ (أقل عرض ١١٠dp) و٤×٢ (بيكبر أفقي) — نفس الـprovider بيرسم على حسب العرض -->
+<!-- تلات مقاسات: ١×٤ و١×٥ و٢×٥ — نفس الخمس مواقيت، والفرق في المساحة وحجم الخط.
+     الـprovider بيختار الـlayout من عرض الخانة وطولها. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="110dp"
-    android:minHeight="110dp"
-    android:targetCellWidth="2"
-    android:targetCellHeight="2"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical"
-    android:minResizeWidth="110dp"
-    android:minResizeHeight="110dp"
-    android:updatePeriodMillis="1800000"
-    android:initialLayout="@layout/widget_small"
-    android:previewLayout="@layout/widget_small"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="40dp"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_1x4"
+    android:previewLayout="@layout/widget_2x5"
     android:widgetCategory="home_screen"
     android:description="@string/widget_desc" />

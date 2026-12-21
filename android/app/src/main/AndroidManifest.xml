@@ -80,6 +80,8 @@
     </receiver>
     <service android:name=".WidgetJob" android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
+    <!-- وقت صلاة دخل: الويدجت بيترسم تاني في اللحظة (منبّه على كل وقت صلاة) -->
+    <receiver android:name=".WidgetTick" android:exported="false" />
     <receiver android:name=".InstallReceiver" android:exported="false" />
 </application>
 </manifest>

@@ -1,5 +1,6 @@
 package eg.megahed.home;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
@@ -17,11 +18,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * الشاشة الرئيسية: الصلاة الجاية والعداد، واللي جاي من النهارده، والفواتير المستنية.
+ * الشاشة الرئيسية: الخمس مواقيت في تلات مقاسات (١×٤، ١×٥، ٢×٥)، والصلاة الجاية بوقتها.
  *
- * القاعدة: الويدجت مابيخترعش رقم. اللي جاي من السيرفر بيتخزن في Prefs مع وقته، والعداد بيتحسب
- * على الجهاز من وقت الصلاة نفسه (Chronometer) عشان يفضل صح بين السؤالين. لو السيرفر مش راد،
- * الشاشة بتعرض آخر حاجة وصلتها ومعاها «آخر تحديث»، ومش بتعدّل الأرقام.
+ * القاعدة: الويدجت مابيخترعش رقم. المواقيت بتيجي من السيرفر (نفس حساب lib/prayer.js) وبتتخزن في
+ * Prefs مع وقت كل صلاة بالميلي ثانية. الصلاة الجاية بتتحسب هنا على الجهاز من المخزّن، والعداد
+ * Chronometer بيتحرك من وقت الصلاة نفسه — يعني الشاشة بتقلب في اللحظة من غير ما نسأل السيرفر.
+ * ومع كل رسمة بنحجز منبّه على أول وقت صلاة جاي، فالقلبة بتحصل حتى لو الجهاز نايم أو الـjob اتأخر.
  */
 final class WidgetUpdate {
     private WidgetUpdate() {}
@@ -30,6 +32,7 @@ final class WidgetUpdate {
     static final String AT = "widget_at";        // إمتى وصل
     static final long EVERY_MS = 30 * 60_000L;   // نص ساعة
     static final int JOB = 7311;
+    static final int TICK_RC = 7312;
 
     /** بينادي السيرفر في الخلفية (JobScheduler)، وبيحدّث الشاشة بعدها */
     static void schedule(Context ctx) {
@@ -52,69 +55,119 @@ final class WidgetUpdate {
         } catch (Throwable ignored) { }
     }
 
+    /** المواقيت المخزّنة: [{key,name,at,label,at_ms}] بالترتيب */
+    static JSONArray prayers(Context ctx) {
+        try {
+            JSONObject d = new JSONObject(Prefs.of(ctx).getString(KEY, "{}"));
+            JSONArray a = d.optJSONArray("prayers");
+            if (a != null) return a;
+        } catch (Throwable ignored) { }
+        return new JSONArray();
+    }
+
+    /** أول وقت صلاة لسه جاي؛ ولو كله فات، فجر بكرة (نفس اللي السيرفر بيقول عليه) */
+    static long nextAt(Context ctx) {
+        JSONArray ps = prayers(ctx);
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < ps.length(); i++) {
+            JSONObject p = ps.optJSONObject(i);
+            long t = p == null ? 0 : p.optLong("at_ms", 0);
+            if (t > now) return t;
+        }
+        JSONObject f = ps.optJSONObject(0);
+        return f == null ? 0 : f.optLong("at_ms", 0) + 86400_000L;
+    }
+
+    /** منبّه على أول وقت صلاة جاي، عشان الشاشة تقلب في اللحظة مش بعد نص ساعة */
+    static void arm(Context ctx) {
+        long at = nextAt(ctx);
+        if (at <= System.currentTimeMillis()) return;
+        try {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            Intent fire = new Intent(ctx, WidgetTick.class).setAction(WidgetTick.ACTION);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(ctx, TICK_RC, fire, flags);
+            long when = at + 2000;   // بعد الوقت بشوية، عشان مايقلبش قبل الوقت بجزء من ثانية
+            if (AlarmScheduler.exactAllowed(ctx)) {
+                try {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+                    return;
+                } catch (SecurityException ignored) { }
+            }
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+        } catch (Throwable ignored) { }
+    }
+
     static void render(Context ctx, AppWidgetManager m, int id) {
-        SharedPreferences p = Prefs.of(ctx);
-        JSONObject d = null;
-        try { d = new JSONObject(p.getString(KEY, "{}")); } catch (Throwable ignored) { }
-        long at = p.getLong(AT, 0);
-        int minW = 110;
-        try { Bundle o = m.getAppWidgetOptions(id); minW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110); } catch (Throwable ignored) { }
-        boolean wide = minW >= 220;
-        RemoteViews v = new RemoteViews(ctx.getPackageName(), wide ? R.layout.widget_wide : R.layout.widget_small);
+        int minW = 250, minH = 40;
+        try {
+            Bundle o = m.getAppWidgetOptions(id);
+            minW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
+            minH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 40);
+        } catch (Throwable ignored) { }
+        // صفين = ٢×٥، عمود واحد بس فيه مساحة للعداد فوق = ١×٥، وإلا ١×٤
+        final int size = minH >= 100 ? 25 : (minW >= 290 ? 5 : 4);
+        int layout = size == 25 ? R.layout.widget_2x5 : (size == 5 ? R.layout.widget_1x5 : R.layout.widget_1x4);
+        RemoteViews v = new RemoteViews(ctx.getPackageName(), layout);
 
-        JSONObject prayer = d == null ? null : d.optJSONObject("prayer");
-        String name = prayer == null ? "" : prayer.optString("name", "");
-        String when = prayer == null ? "" : prayer.optString("at", "");
-        long atMs = prayer == null ? 0 : prayer.optLong("at_ms", 0);
-        v.setTextViewText(R.id.w_prayer, name.isEmpty() ? "مواقيت الصلاة" : "الصلاة الجاية · " + name);
-        v.setTextViewText(R.id.w_time, when.isEmpty() ? "—" : when);
-        // العداد: من وقت الصلاة نفسه، بيتحرك على الجهاز من غير ما نسأل السيرفر
-        if (atMs > System.currentTimeMillis() && Build.VERSION.SDK_INT >= 24) {
-            v.setViewVisibility(R.id.w_count, View.VISIBLE);
-            v.setChronometer(R.id.w_count, atMs, "باقي %s", true);
-            v.setChronometerCountDown(R.id.w_count, true);
-        } else {
-            v.setViewVisibility(R.id.w_count, View.GONE);
+        JSONArray ps = prayers(ctx);
+        long now = System.currentTimeMillis();
+        int next = -1; long nextMs = 0;
+        for (int i = 0; i < ps.length() && i < 5; i++) {
+            JSONObject p = ps.optJSONObject(i);
+            long t = p == null ? 0 : p.optLong("at_ms", 0);
+            if (t > now) { next = i; nextMs = t; break; }
+        }
+        if (next < 0) {
+            JSONObject f = ps.optJSONObject(0);
+            next = 0;
+            nextMs = f == null ? 0 : f.optLong("at_ms", 0) + 86400_000L;
         }
 
-        if (wide) {
-            JSONArray items = d == null ? null : d.optJSONArray("items");
-            int[] rows = { R.id.w_row1, R.id.w_row2, R.id.w_row3 };
-            for (int i = 0; i < rows.length; i++) {
-                String line = "";
-                if (items != null && i < items.length()) {
-                    JSONObject it = items.optJSONObject(i);
-                    if (it != null) {
-                        String t = it.optString("title", "");
-                        String a = it.optString("at", "");
-                        line = a.isEmpty() ? t : t + " · " + a;
-                    }
-                }
-                v.setTextViewText(rows[i], line);
-                v.setViewVisibility(rows[i], line.isEmpty() ? View.GONE : View.VISIBLE);
-            }
-            JSONArray bills = d == null ? null : d.optJSONArray("bills");
-            String billLine = "";
-            if (bills != null && bills.length() > 0) {
-                JSONObject b = bills.optJSONObject(0);
-                if (b != null) {
-                    int days = b.optInt("days", 0);
-                    billLine = "فاتورة: " + b.optString("title", "") + " · " + (days < 0 ? "فات معادها" : days == 0 ? "النهارده" : "بعد " + days + " يوم");
-                }
-            }
-            v.setTextViewText(R.id.w_bill, billLine);
-            v.setViewVisibility(R.id.w_bill, billLine.isEmpty() ? View.GONE : View.VISIBLE);
+        int[] nId = { R.id.w_n0, R.id.w_n1, R.id.w_n2, R.id.w_n3, R.id.w_n4 };
+        int[] tId = { R.id.w_t0, R.id.w_t1, R.id.w_t2, R.id.w_t3, R.id.w_t4 };
+        String nextName = "", nextLabel = "";
+        for (int i = 0; i < 5; i++) {
+            JSONObject p = ps.optJSONObject(i);
+            String nm = p == null ? "" : p.optString("name", "");
+            String lb = p == null ? "" : p.optString("label", "");
+            if (i == next) { nextName = nm; nextLabel = lb; }
+            v.setTextViewText(nId[i], nm.isEmpty() ? ctx.getString(R.string.widget_dash) : nm);
+            v.setTextViewText(tId[i], lb.isEmpty() ? ctx.getString(R.string.widget_dash) : lb);
+            boolean on = i == next;
+            int bg = size == 25 ? (on ? R.drawable.w_chip_on_big : R.drawable.w_chip_big) : (on ? R.drawable.w_chip_on : R.drawable.w_chip);
+            v.setInt(nId[i], "setBackgroundResource", bg);
+            v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_on_sub : R.color.w_sub));
+            v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_on_ink : R.color.w_ink));
         }
 
-        // «آخر تحديث»: بيبان بس لما القراءة تبقى قديمة، ومابيشغلش مكان لو الحاجة حديثة
-        boolean stale = at == 0 || System.currentTimeMillis() - at > 2 * 60 * 60_000L;
-        if (wide) {
-            String line = at == 0 ? "لسه مافيش قراءة" : "آخر تحديث " + ago(at);
-            v.setTextViewText(R.id.w_stale, line);
-            v.setViewVisibility(R.id.w_stale, stale ? View.VISIBLE : View.GONE);
+        boolean ticking = nextMs > now && Build.VERSION.SDK_INT >= 24;
+        if (size == 4) {
+            // العداد جوّه خانة الصلاة الجاية نفسها: أضيق حاجة ممكنة، وباقي الخانات زي ما هي
+            int[] cId = { R.id.w_c0, R.id.w_c1, R.id.w_c2, R.id.w_c3, R.id.w_c4 };
+            for (int i = 0; i < 5; i++) v.setViewVisibility(cId[i], View.GONE);
+            if (ticking) {
+                v.setViewVisibility(cId[next], View.VISIBLE);
+                v.setChronometer(cId[next], nextMs, "باقي %s", true);
+                v.setChronometerCountDown(cId[next], true);
+            }
         } else {
-            v.setTextViewText(R.id.w_stale, at == 0 ? "—" : ago(at));
-            v.setViewVisibility(R.id.w_stale, View.VISIBLE);
+            if (size == 5) {
+                v.setTextViewText(R.id.w_prayer, nextName.isEmpty() ? "مواقيت الصلاة" : nextName);
+                v.setTextViewText(R.id.w_time, nextLabel.isEmpty() ? "—" : nextLabel);
+            } else {
+                v.setTextViewText(R.id.w_next_text,
+                    (nextName.isEmpty() ? "مواقيت الصلاة" : nextName) + (nextLabel.isEmpty() ? "" : " " + nextLabel));
+            }
+            if (ticking) {
+                v.setViewVisibility(R.id.w_count, View.VISIBLE);
+                v.setChronometer(R.id.w_count, nextMs, "فاضل %s", true);
+                v.setChronometerCountDown(R.id.w_count, true);
+            } else {
+                v.setViewVisibility(R.id.w_count, View.GONE);
+            }
         }
 
         Intent open = new Intent(ctx, MainActivity.class);
@@ -123,13 +176,5 @@ final class WidgetUpdate {
         PendingIntent pi = PendingIntent.getActivity(ctx, 0, open, flags);
         v.setOnClickPendingIntent(R.id.w_root, pi);
         m.updateAppWidget(id, v);
-    }
-
-    static String ago(long ms) {
-        long mins = Math.max(0, (System.currentTimeMillis() - ms) / 60_000L);
-        if (mins < 60) return "قبل " + mins + " دقيقة";
-        long hours = mins / 60;
-        if (hours < 24) return "قبل " + hours + " ساعة";
-        return "قبل " + (hours / 24) + " يوم";
     }
 }
