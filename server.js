@@ -409,7 +409,7 @@ route('POST', '/api/salary', { owner: true }, async ({ user, body }) => {
 });
 route('DELETE', '/api/salary/:id', { owner: true }, async ({ user, params }) => {
   const s = await one('SELECT * FROM salaries WHERE id=$1 AND user_id=$2', Number(params.id), user.id); if (!s) throw new HttpError(404, 'مش موجود');
-  await tx(async (t) => { await t.q('DELETE FROM salaries WHERE id=$1', s.id); await adjust(t, s.account_id, user.id, -s.amount); }); return { ok: true };
+  await tx(async (t) => { await t.q('DELETE FROM salaries WHERE id=$1', s.id); await adjust(t, s.account_id, -s.amount); }); return { ok: true };
 });
 route('POST', '/api/expenses', {}, async ({ user, body }) => {
   const a = await myAccount(await hhIds(user), body.account_id); const category = ['house', 'car', 'card', 'other'].includes(body.category) ? body.category : null; if (!category) throw bad('التصنيف غلط');
