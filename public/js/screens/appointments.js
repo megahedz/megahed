@@ -5,6 +5,11 @@ import { render } from '../router.js';
 
 export const KIND_OPTS = [['nursery', 'حضانة'], ['training', 'تمرين'], ['wird', 'ورد'], ['other', 'موعد']];
 
+// الموعد اللي بيوم واحد (امتحان) بيتقال بتاريخه، والأسبوعي بيتقال بأيامه
+export const apptWhen = (a) => (a.on_date
+  ? new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' }).format(new Date(`${a.on_date}T12:00:00`))
+  : daysLabel(a.days));
+
 export function appointmentForm(a) {
   const s = sheet(`<form id="apf" class="f">
     <h2>${a ? 'تعديل موعد' : 'ميعاد جديد'}</h2>
@@ -45,17 +50,18 @@ export async function appointmentsView() {
   <section class="card"><h2>المواعيد (${nf.format(active.length)})</h2>
     ${active.length ? active.map((a) => `<div class="appt" data-aid="${a.id}">
       <div class="row flat">
-        <div><div class="t">${esc(a.title)}</div><div class="m">${daysLabel(a.days)} · ${a.start}${a.end ? ' – ' + a.end : ''}${a.place ? ' · ' + esc(a.place) : ''}</div></div>
+        <div><div class="t">${esc(a.title)}</div><div class="m">${apptWhen(a)} · ${a.start}${a.end ? ' – ' + a.end : ''}${a.place ? ' · ' + esc(a.place) : ''}</div></div>
         <div class="acts"><button class="link" data-edit="${a.id}">تعديل</button><button class="link red" data-cancel="${a.id}">إلغاء</button></div>
       </div>
       ${noteRow(a)}
     </div>`).join('') : '<div class="empty">مفيش مواعيد</div>'}
   </section>
-  ${gone.length ? `<section class="card"><h2>ملغية (${nf.format(gone.length)})</h2>${gone.map((a) => `<div class="row"><div><div class="t done">${esc(a.title)}</div><div class="m">${daysLabel(a.days)} · ${a.start}</div></div><button class="link" data-restore="${a.id}">رجّعها</button></div>`).join('')}</section>` : ''}`);
+  ${gone.length ? `<section class="card"><h2>ملغية (${nf.format(gone.length)})</h2>${gone.map((a) => `<div class="row"><div><div class="t done">${esc(a.title)}</div><div class="m">${apptWhen(a)} · ${a.start}</div></div><button class="link" data-restore="${a.id}">رجّعها</button><button class="link red" data-purge="${a.id}">امسحها</button></div>`).join('')}</section>` : ''}`);
   document.getElementById('addap').onclick = () => appointmentForm(null);
   $app.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => appointmentForm(active.find((x) => String(x.id) === b.dataset.edit)); });
   $app.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => { if (confirm('تلغي الموعد ده؟')) act(async () => { await api('DELETE', `/api/appointments/${b.dataset.cancel}`); render(); }); }; });
   $app.querySelectorAll('[data-restore]').forEach((b) => { b.onclick = () => act(async () => { await api('PATCH', `/api/appointments/${b.dataset.restore}`, { active: true }); render(); }); });
+  $app.querySelectorAll('[data-purge]').forEach((b) => { b.onclick = () => { if (confirm('تمسح الموعد الملغي نهائي؟ مش هيرجع.')) act(async () => { await api('DELETE', `/api/appointments/${b.dataset.purge}?purge=1`); toast('اتمسح'); render(); }); }; });
   $app.querySelectorAll('[data-send]').forEach((b) => {
     b.onclick = () => act(async () => {
       const box = b.parentElement.querySelector('input'); const text = box.value.trim();

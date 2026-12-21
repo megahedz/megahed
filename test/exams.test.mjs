@@ -67,5 +67,22 @@ try {
   assert.ok(nextWeek.schedules.filter((s) => s.title.includes('التربية الدينية')).length === 0, 'امتحان ٢ يناير مابيرجعش ٩ يناير');
   ok('اليوم الواحد: الامتحان مابيتكررش كل أسبوع');
 
+  // شاشة المواعيد لازم تقول التاريخ، مش سايباه فاضي
+  const list = (await him('GET', '/api/appointments')).body.items.filter((a) => a.active && a.title.startsWith('امتحان أحمد'));
+  assert.equal(list.length, 5, 'خمس امتحانات في الشاشة');
+  assert.deepEqual(list.map((a) => a.on_date).sort(), ['2027-01-02', '2027-01-03', '2027-01-09', '2027-01-11', '2027-01-12'], 'وكل واحد بتاريخه');
+  ok('شاشة المواعيد بترجّع تاريخ كل امتحان (كانت راجعة فاضي)');
+
+  // المسح النهائي: للملغي بس، والشغال بيترفض
+  const live = list[0].id;
+  const refuse = await him('DELETE', `/api/appointments/${live}?purge=1`);
+  assert.equal(refuse.status, 400, 'موعد شغال مايتسمحش');
+  await him('DELETE', `/api/appointments/${live}`);
+  const purge = await him('DELETE', `/api/appointments/${live}?purge=1`);
+  assert.equal(purge.status, 200, 'الملغي بيتمسح نهائي');
+  const left = (await pgc.query('SELECT count(*)::int c FROM schedules WHERE id=$1', [live])).rows[0].c;
+  assert.equal(left, 0, 'ومش فاضل منه صف');
+  ok('«امسحها» بتمسح الموعد الملغي نهائي، والشغال بيترفض');
+
   console.log(`\nall ${n} checks passed`);
 } catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await pgc.end(); srv.kill(); await db.drop(); }

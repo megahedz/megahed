@@ -2981,10 +2981,11 @@ route('GET', '/api/adhkar', {}, ({ query }) => {
 // A note on an appointment is pushed to the other person in the household; when they open the
 // appointments screen the app marks it seen, and that push goes back to whoever wrote it.
 const SCHED_KINDS = ['training', 'nursery', 'other'];
-const schedOut = (r) => ({ id: r.id, title: r.title, kind: r.kind, days: r.days, start: r.start_time, end: r.end_time, place: r.place, active: r.active, who: r.user_id ? r.who : null });
+// on_date: الموعد اللي بيوم واحد (امتحان) مالوش أيام أسبوع، فالتاريخ هو اللي بيقول إمتى
+const schedOut = (r) => ({ id: r.id, title: r.title, kind: r.kind, days: r.days, start: r.start_time, end: r.end_time, place: r.place, active: r.active, who: r.user_id ? r.who : null, on_date: r.on_date || null });
 
 route('GET', '/api/appointments', {}, async ({ user }) => {
-  const rows = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, u.name AS who
+  const rows = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start_time, to_char(s.end_time,'HH24:MI') AS end_time, to_char(s.on_date,'YYYY-MM-DD') AS on_date, u.name AS who
     FROM schedules s LEFT JOIN users u ON u.id=s.user_id
     WHERE s.household_id=$1 ORDER BY s.active DESC, s.start_time, s.id`, user.household_id);
   const notes = await all(`SELECT n.id, n.schedule_id, n.author_id, n.body, to_char(n.created_at,'YYYY-MM-DD"T"HH24:MI:SSOF') AS at,
@@ -3019,9 +3020,16 @@ route('PATCH', '/api/appointments/:id', {}, async ({ user, params, body }) => {
   if ('user_id' in body) await q('UPDATE schedules SET user_id=$1 WHERE id=$2', body.user_id ? Number(body.user_id) : null, s.id);
   return { ok: true };
 });
-route('DELETE', '/api/appointments/:id', {}, async ({ user, params }) => {
-  const s = await one('SELECT id FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
+route('DELETE', '/api/appointments/:id', {}, async ({ user, params, query, ip }) => {
+  const s = await one('SELECT id, title, active FROM schedules WHERE id=$1 AND household_id=$2', Number(params.id), user.household_id);
   if (!s) throw new HttpError(404, 'الموعد مش موجود');
+  // purge: مسح نهائي لموعد ملغي خلاص (مش لموعد شغال) — عشان قايمة «ملغية» ماتبقاش مقبرة
+  if (String(query.purge || '') === '1') {
+    if (s.active) throw new HttpError(400, 'الموعد لسه شغال — الغيه الأول وبعدين امسحه');
+    await q('DELETE FROM schedules WHERE id=$1 AND household_id=$2 AND active=false', s.id, user.household_id);
+    await audit(user, 'appointment_purge', s.title, 'اتمسح نهائي', ip);
+    return { ok: true, purged: true };
+  }
   await q('UPDATE schedules SET active=false WHERE id=$1', s.id);
   return { ok: true };
 });
