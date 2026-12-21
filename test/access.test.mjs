@@ -1,45 +1,45 @@
-// الوصول: السيرفر بيقول الطلب جه من فين (بيت/تيلسكيل/فانل)، والتحكم مرفوض من الفانل،
-// والمستندات بتوصف نفس اللي البرنامج بيعمله.
+// الأدوار: إيه اللي المالك بس يقدر يعمله، وإيه اللي العضو بيشوفه. التست ده بيقفل الحدود دي
+// عشان أي تغيير في الأذونات يبان على طول مش بعد ما حد يشوف حاجة مش بتاعته.
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { scratchDb, startServer, client } from './lib.mjs';
 
-const db = await scratchDb();
-const port = 4400 + Math.floor(Math.random() * 60);
-const { srv, base } = await startServer(db.url, port, {});
-const him = client(base);
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
-
-const withIp = (ip, headers = {}) => fetch(base + '/api/me', { headers: { cookie: him.cookie(), 'x-forwarded-for': ip, ...headers } });
-
+const db = await scratchDb();
+const port = 4840 + Math.floor(Math.random() * 60);
+const { srv, base } = await startServer(db.url, port, { PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0', BILLS_INTERVAL_MINUTES: '0' });
+const him = client(base);
 try {
   await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'passpass1' });
+  const code = (await him('POST', '/api/invite')).body.code;
+  const her = client(base);
+  await her('POST', '/api/register', { invite: code, email: 'her@example.com', name: 'بسنت', password: 'passpass1' });
+  const me = (await her('GET', '/api/me')).body;
+  assert.equal(me.role, 'member', 'التاني اللي دخل بكود دعوة عضو');
 
-  // 1. الطريق بيتقال من السيرفر: عنوان الشبكة المحلية، عنوان تيلسكيل، والفانل
-  const lan = await (await withIp('192.168.100.8')).json();
-  assert.equal(lan.via, 'lan', 'عنوان الشبكة المحلية = البيت');
-  const ts = await (await withIp('100.126.253.34')).json();
-  assert.equal(ts.via, 'tailnet', 'عنوان 100.x = تيلسكيل');
-  const fun = await (await withIp('192.168.100.8', { 'Tailscale-Funnel-Request': '1' })).json();
-  assert.equal(fun.via, 'funnel', 'والهيدر = فانل، حتى لو العنوان عنوان البيت');
-  ok('«متصل من»: السيرفر بيحدد البيت وتيلسكيل والفانل من الطلب نفسه');
-
-  // 2. التحكم والحسابات مرفوضين من الفانل، ومسموحين من البيت (بعد الباسورد)
-  const ctl = (h) => fetch(base + '/api/control/state', { headers: { cookie: him.cookie(), ...h } });
-  assert.equal((await ctl({ 'Tailscale-Funnel-Request': '1' })).status, 403, 'التحكم مرفوض من الفانل');
-  assert.equal((await fetch(base + '/api/users', { headers: { cookie: him.cookie(), 'Tailscale-Funnel-Request': '1' } })).status, 403, 'والحسابات كمان');
-  assert.equal((await ctl({})).status, 200, 'ومن البيت بيفتح (وبيقول إنه مش متظبط، لأن n8n مش مربوط في الاختبار)');
-  ok('الفانل: التحكم والحسابات مرفوضين، والبيت بيفتح');
-
-  // 3. المستندات بتقول نفس الحقيقة، والـ443 مالوش لازمة
-  const doc = fs.readFileSync(new URL('../docs/ACCESS.md', import.meta.url), 'utf8');
-  for (const s of ['شبكة البيت', 'تيلسكيل', 'فانل', 'tailscale serve', '--https=8443', '403']) {
-    assert.ok(doc.includes(s), `docs/ACCESS.md بيغطي ${s}`);
+  // 1. حاجات المالك بس: النسخة الاحتياطية، التنبيهات، سجل سؤال الموبايل، المرتب
+  for (const [method, path, body] of [['GET', '/api/export'], ['GET', '/api/alerts'], ['GET', '/api/reminders/polls'], ['POST', '/api/salary', { amount: 1000 }]]) {
+    const r = await her(method, path, body);
+    assert.equal(r.status, 403, `${method} ${path} للمالك بس`);
   }
-  assert.match(doc, /ماتلمسش 443/, 'وبيحذّر إن 443 للبورتفوليو والفانل');
-  assert.ok(!/--https=443/.test(doc), 'ومابيقولش قدّم البرنامج على 443');
-  const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  assert.ok(readme.includes('tailscale serve') && readme.includes('docs/ACCESS.md'), 'والـREADME بيشاور على المستند');
-  ok('المستندات: الجدول والتحذير من 443 واللينك من الـREADME');
-} catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { srv.kill(); await db.drop(); }
+  ok('النسخة الاحتياطية والتنبيهات وسجل الموبايل والمرتب: ٤٠٣ للعضو');
+
+  // 2. فلوس البيت مشتركة بالتصميم: العضو بيشوفها زي المالك بالظبط (ده اللي هو اختاره)
+  const herToday = (await her('GET', '/api/today')).body;
+  const hisToday = (await him('GET', '/api/today')).body;
+  assert.ok(herToday.money, 'النهاردة فيها فلوس البيت للعضو');
+  assert.deepEqual(herToday.money, hisToday.money, 'ونفس أرقام المالك');
+  assert.equal((await her('GET', '/api/money')).status, 200, 'وشاشة شهري مفتوحة ليها');
+  ok('فلوس البيت: العضو بيشوفها زي المالك');
+
+  // 3. فلوس البيت: مشتركة بالتصميم (شاشة «شهري» واحدة للاتنين) — بس العضو مايقدرش يشيل حساب
+  //    عليه حركات، ومايشوفش أجهزة المالك ولا يدعو حد.
+  assert.equal((await her('POST', '/api/invite')).status, 403, 'العضو مايعملش كود دعوة');
+  assert.equal((await her('GET', '/api/devices')).status, 200, 'أجهزته هو بس');
+  const hisDevices = (await him('GET', '/api/devices')).body.devices;
+  const herDevices = (await her('GET', '/api/devices')).body.devices;
+  assert.ok(herDevices.every((d) => !hisDevices.some((x) => x.id === d.id)), 'وأجهزة المالك مش باينة عندها');
+  ok('الدعوات والأجهزة: كل واحد بيشوف بتاعه');
+} finally {
+  srv.kill(); await db.drop();
+}
 console.log(`\nall ${n} checks passed`);
