@@ -112,3 +112,38 @@ assert.ok(!page.includes('<video src="${esc(it.url)}"'), 'والمتصفح لس�
 
 console.log('ok المنبّهات: دقيقة في أندرويد، بتتحجز مع كل سؤال ومع الإقلاع والتحديث، واللي بيمنعها بيتقال');
 console.log('ok libVLC: نسخة مثبّتة وبصمة متحقّقة، مكاتب arm64 جوه الـAPK، والمشغّل بياخد رابط موقّع');
+
+// 6. النشاط بيموت والشبكة بتتغيّر بعده: كل لمسة للـWebView بتعدي على حاجز واحد،
+//    والحاجز ده اترمي عليه كراش حقيقي (NullPointerException في recheckAddress).
+const goAt = main.indexOf('private boolean go(String url)');
+const postAt = main.indexOf('private boolean postToken(String url, byte[] body)');
+assert.ok(goAt > 0 && postAt > 0, 'فيه طريقتين بس لفتح صفحة أو إرسال توكن');
+assert.equal((main.match(/web\.loadUrl\(/g) || []).length, 1, 'مفيش loadUrl على الحقل إلا جوه go()');
+assert.equal((main.match(/web\.postUrl\(/g) || []).length, 1, 'مفيش postUrl على الحقل إلا جوه postToken()');
+assert.ok(goAt < main.indexOf('web.loadUrl(') && postAt < main.indexOf('web.postUrl('),
+  'والاتنين جوّه الدالتين المحميتين');
+assert.ok(main.includes('static boolean canTouch(boolean dead, Object view) { return !dead && view != null; }'),
+  'الحاجز: ميت أو مفيش WebView = مفيش لمسة');
+assert.ok(main.includes('private volatile boolean dead = false;'), 'فيه علم للنشاط الميت');
+
+//    الشبكة لازم تتشال في onDestroy، وإلا onAvailable/onLost بيفضلوا بينادوا نشاط ميت
+assert.ok(main.includes('netcb = new ConnectivityManager.NetworkCallback()'), 'الـcallback محفوظ في متغير');
+assert.ok(main.includes('cm.unregisterNetworkCallback(netcb)'), 'وبيتشال في onDestroy');
+const destroy = main.slice(main.indexOf('@Override protected void onDestroy()'));
+assert.ok(destroy.indexOf('dead = true;') < destroy.indexOf('web = null;'),
+  'العلم بيتظبط قبل ما الـWebView يتمسح');
+assert.ok(destroy.indexOf('unregisterNetworkCallback') < destroy.indexOf('web = null;'),
+  'والـcallback بيتشال قبل ما الـWebView يتمسح');
+
+//    النقل نفسه: القرار من غير شاشة، والاختبار الحقيقي في test/android-logic
+assert.ok(main.includes('static Move planMove(String was, String now, String token, String path)'),
+  'قرار النقل دالة نقية، فبيتختبر على JVM');
+const recheck = main.slice(main.indexOf('private void recheckAddress()'), main.indexOf('private void relogin(int code)'));
+assert.ok(recheck.trim().startsWith('private void recheckAddress() {\n        if (dead) return;'),
+  'recheckAddress مابيعملش حاجة لو النشاط راح');
+assert.ok(recheck.includes('if (!alive()) { say("move skipped: the screen is gone"); return; }'),
+  'وcallback الواجهة بيفحص الحاجز قبل أي لمسة');
+assert.ok(recheck.indexOf('Prefs.of(this).edit().putString("base", move.origin).apply();') < recheck.indexOf('runOnUiThread('),
+  'العنوان بيتحفظ قبل لمس الشاشة، فلو النشاط مات الفتحة الجاية تلاقيه');
+assert.ok(recheck.includes('if (!postToken(move.url, deviceBody(move.token, move.path))) go(move.fallbackUrl);'),
+  'ولو الـpost اتخطّى، الفتح العادي هو البديل');

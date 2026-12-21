@@ -54,6 +54,10 @@ public class MainActivity extends Activity {
     private boolean loaded = false;
     private String tried = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
+    // النشاط ده ممكن يموت في أي لحظة، والشبكة بتتغيّر بعد ما يموت: الحاجز ده هو اللي بيمنع أي كود بعد
+    // كده من إنه يلمس WebView اتدمر (ده اللي كان بيرمي NullPointerException في recheckAddress).
+    private volatile boolean dead = false;
+    private ConnectivityManager.NetworkCallback netcb;   // محفوظ عشان يتشال في onDestroy
     private String base = Shell.TS;
     private final java.util.List<String> fallbacks = new java.util.ArrayList<>();   // what to try if a load fails
     private String startPath = "/";
@@ -102,9 +106,10 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView v, String url) {
                 super.onPageFinished(v, url);
+                if (v == null || dead) return;
                 loaded = true;
                 status.setVisibility(View.GONE);
-                web.setVisibility(View.VISIBLE);
+                v.setVisibility(View.VISIBLE);
                 String ck = CookieManager.getInstance().getCookie(url);
                 say("done " + url + " | cookie:" + (ck != null && ck.contains("mh=") ? "yes" : "no"));
                 CookieManager.getInstance().flush();
@@ -149,10 +154,11 @@ public class MainActivity extends Activity {
         try {
             ConnectivityManager netcm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
             if (netcm != null) {
-                netcm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+                netcb = new ConnectivityManager.NetworkCallback() {
                     @Override public void onAvailable(Network n) { recheckAddress(); }
                     @Override public void onLost(Network n) { recheckAddress(); }
-                });
+                };
+                netcm.registerDefaultNetworkCallback(netcb);
             }
         } catch (Throwable t) { say("network callback: " + t); }
 
@@ -210,6 +216,7 @@ public class MainActivity extends Activity {
             final String token = Prefs.of(this).getString("token", "");
             say("token: " + (token.isEmpty() ? "none" : "present") + " | remembered: " + (remembered.isEmpty() ? "none" : remembered));
             runOnUiThread(() -> {
+                if (dead) return;          // الشاشة راحت وهو لسه بيسأل: مفيش حاجة تتحمّل
                 if (token.isEmpty()) { open(p + start + sep + "shell=" + BuildInfo.ID); return; }
                 // hand the phone's own credential to the server; it sets the session and sends us to the app
                 base = originOf(p);
@@ -217,8 +224,7 @@ public class MainActivity extends Activity {
                 status.setVisibility(View.VISIBLE);
                 ui.postDelayed(() -> { if (!loaded && !isFinishing()) diagnose(); }, 9000);
                 say("post token -> " + tried);
-                try { web.postUrl(p + "/auth/device", deviceBody(token, start)); }
-                catch (Throwable t) { say("postUrl threw: " + t); open(p + start + sep + "shell=" + BuildInfo.ID); }
+                if (!postToken(p + "/auth/device", deviceBody(token, start))) open(p + start + sep + "shell=" + BuildInfo.ID);
             });
         }).start();
     }
@@ -226,7 +232,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String url = intent == null ? null : intent.getStringExtra("url");
-        if (url != null && !url.isEmpty() && web != null) web.loadUrl(base + url);
+        if (url != null && !url.isEmpty()) go(base + url);
     }
 
     /** keep the reminder service up: the one thing every path that wants reminders calls */
@@ -236,7 +242,7 @@ public class MainActivity extends Activity {
         if (System.currentTimeMillis() - last < 6L * 60 * 60 * 1000) return;
         if (Prefs.of(this).getString("token", "").isEmpty()) return;
         Prefs.of(this).edit().putLong("update_checked", System.currentTimeMillis()).apply();
-        new Thread(() -> { Updater.check(this); say("update: " + Updater.state()); }).start();
+        new Thread(() -> { Updater.check(getApplicationContext()); say("update: " + Updater.state()); }).start();
     }
 
     private void startReminders() {
@@ -330,31 +336,74 @@ public class MainActivity extends Activity {
      * is handed over once more; if the server refuses that too, the screen says so in plain Arabic.
      */
     private volatile long lastNetCheck = 0;
-
-    /** الشبكة اتغيّرت: نشوف العنوان اللي بيرد دلوقتي، ولو اتغيّر ننقل الجلسة عليه */
+    /** كل عنوان ورد بإيه، بتتعرض في شاشة الإعدادات */
     private String lastCodes = "";
 
+    /**
+     * هل ينفع نلمس الشاشة؟ لأ لو النشاط بيروح، ولأ لو مفيش WebView. دي الحاجة الوحيدة اللي بتقرر،
+     * وكل لمسة للـWebView بتعدي عليها — عشان مايبقاش فيه مسار بيوصل لـnull (الكراش كان بالظبط كده).
+     */
+    static boolean canTouch(boolean dead, Object view) { return !dead && view != null; }
+
+    private boolean alive() { return canTouch(dead, web); }
+
+    /** الطريقة الوحيدة لفتح صفحة: لو الشاشة راحت، مفيش حاجة بتحصل ومفيش حاجة بتتبلّغ */
+    private boolean go(String url) {
+        if (url == null || !alive()) return false;
+        try { web.loadUrl(url); return true; }
+        catch (Throwable t) { say("load " + url + ": " + t); return false; }
+    }
+
+    /** والطريقة الوحيدة لإرسال التوكن: نفس الحاجز */
+    private boolean postToken(String url, byte[] body) {
+        if (url == null || !alive()) return false;
+        try { web.postUrl(url, body); return true; }
+        catch (Throwable t) { say("post " + url + ": " + t); return false; }
+    }
+
+    /**
+     * قرار «ننقل الجلسة فين» من غير أي لمسة للشاشة، عشان يبقى قابل للاختبار لوحده:
+     * نفس العنوان = مفيش نقل؛ عنوان جديد ومعانا توكن = post على /auth/device؛ من غير توكن = فتح عادي.
+     */
+    static final class Move {
+        final String origin, url, fallbackUrl, token, path; final boolean post;
+        Move(String origin, String url, String fallbackUrl, String token, String path, boolean post) {
+            this.origin = origin; this.url = url; this.fallbackUrl = fallbackUrl;
+            this.token = token; this.path = path; this.post = post;
+        }
+    }
+
+    static Move planMove(String was, String now, String token, String path) {
+        if (now == null || now.isEmpty() || now.equals(was)) return null;
+        String p = (path == null || path.isEmpty()) ? "/" : path;
+        if (token == null || token.isEmpty()) return new Move(now, now + p, now + p, "", p, false);
+        return new Move(now, now + "/auth/device", now + p, token, p, true);
+    }
+
     private void recheckAddress() {
+        if (dead) return;                                               // النشاط راح: مفيش حاجة تتعمل
         if (System.currentTimeMillis() - lastNetCheck < 4000) return;   // الشبكة بتتبلّغ مرتين
         lastNetCheck = System.currentTimeMillis();
         final String was = base;
         new Thread(() -> {
+            String now;
             try {
-                Shell.Choice c = Shell.choose(Prefs.of(this).getString("base", ""));
-                final String now = c.origin;
-                say("network changed: " + was + " -> " + now);
-                if (now == null || now.isEmpty() || now.equals(was)) return;
-                final String token = Prefs.of(this).getString("token", "");
-                runOnUiThread(() -> {
-                    base = now;
-                    Prefs.of(this).edit().putString("base", now).apply();
-                    loaded = false;
-                    if (token.isEmpty()) { web.loadUrl(now + startPath); return; }
-                    // نفس الجهاز، عنوان تاني: التوكن هو اللي بيفتح الجلسة على العنوان الجديد
-                    try { web.postUrl(now + "/auth/device", deviceBody(token, startPath)); }
-                    catch (Throwable t) { say("move session: " + t); web.loadUrl(now + startPath); }
-                });
-            } catch (Throwable t) { say("network recheck: " + t); }
+                now = Shell.choose(Prefs.of(this).getString("base", "")).origin;
+            } catch (Throwable t) { say("network recheck: " + t); return; }
+            say("network changed: " + was + " -> " + now);
+            final Move move = planMove(was, now, Prefs.of(this).getString("token", ""), startPath);
+            if (move == null) return;
+            // العنوان بيتحفظ قبل أي لمسة للشاشة: لو النشاط مات في النص، الفتحة الجاية بتلاقي العنوان
+            // الجديد محفوظ والتوكن لسه معاها، فبتبني الجلسة عليه من جديد — يعني النقل يتخطّى بأمان
+            Prefs.of(this).edit().putString("base", move.origin).apply();
+            runOnUiThread(() -> {
+                if (!alive()) { say("move skipped: the screen is gone"); return; }
+                base = move.origin;
+                loaded = false;
+                if (!move.post) { go(move.url); return; }
+                // نفس الجهاز، عنوان تاني: التوكن هو اللي بيفتح الجلسة على العنوان الجديد
+                if (!postToken(move.url, deviceBody(move.token, move.path))) go(move.fallbackUrl);
+            });
         }).start();
     }
 
@@ -364,13 +413,14 @@ public class MainActivity extends Activity {
             authRetried = true;
             say("session refused (" + code + "): asking again with the device token");
             runOnUiThread(() -> {
+                if (!alive()) return;
                 loaded = false;
-                try { web.postUrl(base + "/auth/device", deviceBody(token, startPath)); }
-                catch (Throwable t) { say("postUrl threw: " + t); }
+                postToken(base + "/auth/device", deviceBody(token, startPath));
             });
             return;
         }
         runOnUiThread(() -> {
+            if (!alive()) return;
             web.setVisibility(View.INVISIBLE);
             status.setVisibility(View.VISIBLE);
             status.setText("الجلسة انتهت على الجهاز ده.\nاقفل التطبيق وافتحه تاني، أو سجّل دخول من جديد.\n(shell " + BuildInfo.ID + " · " + code + ")");
@@ -383,24 +433,23 @@ public class MainActivity extends Activity {
      * Tailscale name does not resolve still reaches the app over the network it can reach.
      */
     private void nextAddress(String why) {
-        if (fallbacks.isEmpty() || isFinishing()) return;
+        if (dead || fallbacks.isEmpty() || isFinishing()) return;
         final String next = fallbacks.remove(0);
         say("fallback -> " + next + " (" + why + ")");
         final String path = startPath;
         final String token = Prefs.of(this).getString("token", "");
         runOnUiThread(() -> {
+            if (!alive()) return;
             loaded = false;
             open(next + path + (path.contains("?") ? "&" : "?") + "shell=" + BuildInfo.ID);
             // the session cookie belongs to the address it was set on, so the phone's own token goes
             // to the new one too, and the app opens signed in instead of asking for a password
-            if (!token.isEmpty()) {
-                try { web.postUrl(next + "/auth/device", deviceBody(token, path)); }
-                catch (Throwable ignored) { /* the page is already loading */ }
-            }
+            if (!token.isEmpty()) postToken(next + "/auth/device", deviceBody(token, path));
         });
     }
 
     private void open(String url) {
+        if (dead) return;
         base = originOf(url);
         Prefs.of(this).edit().putString("base", base).apply();
         tried = url;
@@ -412,8 +461,7 @@ public class MainActivity extends Activity {
         status.setVisibility(View.VISIBLE);
         // the watchdog: if the page never finishes, say what was tried and what came back
         ui.postDelayed(() -> { if (!loaded && !isFinishing()) diagnose(); }, 9000);
-        try { web.loadUrl(url); }
-        catch (Throwable t) { fail(url, String.valueOf(t.getMessage())); }
+        if (!go(url) && !dead) fail(url, "مش عارف يفتح");
     }
 
     /** everything we would otherwise have to ask him for, printed on the screen */
@@ -423,7 +471,7 @@ public class MainActivity extends Activity {
             int out = Shell.code(Shell.OUT, 2500);
             final String token = Prefs.of(this).getString("token", "");
             runOnUiThread(() -> {
-                if (loaded || isFinishing()) return;
+                if (!alive() || loaded || isFinishing()) return;
                 status.setVisibility(View.VISIBLE);
                 web.setVisibility(View.INVISIBLE);
                 status.setText("الصفحة مفتحتش\nshell " + BuildInfo.ID
@@ -448,7 +496,7 @@ public class MainActivity extends Activity {
 
     /** says out loud what went wrong, instead of leaving a white screen */
     private void fail(String url, String why) {
-        if (isFinishing()) return;
+        if (dead || isFinishing()) return;
         status.setVisibility(View.VISIBLE);
         status.setText("مش عارف يفتح البرنامج\n" + url + "\n" + why);
         web.setVisibility(View.INVISIBLE);
@@ -465,7 +513,7 @@ public class MainActivity extends Activity {
      */
     @Override public void onBackPressed() {
         if (fullscreen) { applyFullscreen(false); return; }
-        if (web != null && web.canGoBack()) { web.goBack(); return; }
+        if (web != null && !dead && web.canGoBack()) { web.goBack(); return; }
         long now = System.currentTimeMillis();
         if (now - lastBack < 2000) { finishAndClose(); return; }
         lastBack = now;
@@ -474,7 +522,7 @@ public class MainActivity extends Activity {
 
     /** closing means closing: nothing of the UI is left behind, only the reminder service stays */
     private void finishAndClose() {
-        try { if (web != null) web.loadUrl("about:blank"); } catch (Throwable ignored) { /* it is going away anyway */ }
+        if (web != null) go("about:blank");
         if (Build.VERSION.SDK_INT >= 21) finishAndRemoveTask(); else finish();
     }
 
@@ -509,25 +557,36 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        // الحاجز الأول: من هنا ورايح مفيش أي كود بيلمس الشاشة، حتى لو الشبكة بلّغت بعد كده
+        dead = true;
+        // والشبكة نفسها بتتشال: من غير السطر ده onAvailable/onLost بيفضلوا بينادوا نشاط ميت
+        try {
+            if (netcb != null) {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) cm.unregisterNetworkCallback(netcb);
+            }
+        } catch (Throwable t) { say("network callback off: " + t); }
+        netcb = null;
         // the WebView holds the activity, the interfaces hold the activity, and the watchdog holds the
         // activity for nine more seconds: all of it goes, or the process stays up with nothing on screen
         try { ui.removeCallbacksAndMessages(null); } catch (Throwable ignored) { }
         try {
-            if (web != null) {
-                web.stopLoading();
-                web.setWebChromeClient(null);
-                web.setWebViewClient(null);
-                web.removeJavascriptInterface("MHLocation");
-                web.removeJavascriptInterface("MHToken");
-                web.removeJavascriptInterface("MHTheme");
-                web.removeJavascriptInterface("MHNotify");
-                web.removeJavascriptInterface("MHPlayer");
-                web.loadUrl("about:blank");
-                if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
-                web.destroy();
-                web = null;
+            WebView w = web;
+            if (w != null) {
+                w.stopLoading();
+                w.setWebChromeClient(null);
+                w.setWebViewClient(null);
+                w.removeJavascriptInterface("MHLocation");
+                w.removeJavascriptInterface("MHToken");
+                w.removeJavascriptInterface("MHTheme");
+                w.removeJavascriptInterface("MHNotify");
+                w.removeJavascriptInterface("MHPlayer");
+                w.loadUrl("about:blank");
+                if (w.getParent() instanceof ViewGroup) ((ViewGroup) w.getParent()).removeView(w);
+                w.destroy();
             }
         } catch (Throwable t) { say("destroy: " + t); }
+        web = null;
         super.onDestroy();
     }
 
@@ -540,6 +599,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean play(final String streamUrl, final String title, final long startMs) {
             if (streamUrl == null || streamUrl.isEmpty()) return false;
             runOnUiThread(() -> {
+                if (dead) return;
                 try {
                     Intent i = new Intent(MainActivity.this, PlayerActivity.class);
                     i.putExtra(PlayerActivity.EXTRA_URL, streamUrl.startsWith("http") ? streamUrl : base + streamUrl);
@@ -659,7 +719,8 @@ public class MainActivity extends Activity {
 
         /** إعادة حجز المنبّهات من آخر قايمة، عشان فتح البرنامج يصلّح أي حاجة ضاعت */
         @JavascriptInterface public void reschedule() {
-            new Thread(() -> { AlarmScheduler.reschedule(MainActivity.this); say("alarms: " + AlarmScheduler.state(MainActivity.this)); }).start();
+            final Context app = MainActivity.this.getApplicationContext();
+            new Thread(() -> { AlarmScheduler.reschedule(app); say("alarms: " + AlarmScheduler.state(app)); }).start();
         }
 
         /** answers with what actually happened, so the page never claims a notification it did not send */
@@ -761,7 +822,7 @@ public class MainActivity extends Activity {
     private class UpdaterBridge {
         @JavascriptInterface public String state() { return Updater.state(); }
         @JavascriptInterface public String check() {
-            new Thread(() -> { Updater.check(MainActivity.this); say("update: " + Updater.state()); }).start();
+            new Thread(() -> { Updater.check(MainActivity.this.getApplicationContext()); say("update: " + Updater.state()); }).start();
             return Updater.state();
         }
         @JavascriptInterface public String install() {
