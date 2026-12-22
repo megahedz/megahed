@@ -85,7 +85,7 @@ try {
   let last = null;
   for (let i = 0; i < 5; i++) last = await atk('POST', '/api/login', { email: '01202009889', password: 'wrong' + i });
   assert.equal(last.status, 429, 'بعد ٥ غلطات الحساب بيتقفل');
-  assert.match(last.body.error, /مقفول \d+ دقيقة/);
+  assert.match(last.body.error, /اتقفل \d+ دقيقة/, 'القفل بيقول كام دقيقة، والقفل بقى على الجهاز (A7)');
   const right = await atk('POST', '/api/login', { email: '01202009889', password: '1992' });
   assert.equal(right.status, 429, 'والباسورد الصح وهو مقفول مابيدخلش');
   const fails = (await pgc.query('SELECT count(*)::int c FROM login_fails WHERE user_id=$1', [her.id])).rows[0].c;
@@ -96,6 +96,7 @@ try {
 
   // القفل بيتشال يدويًا (زي ما السكربت بيعمل لما يعيد تعيين الباسورد) ونكمّل
   await pgc.query('DELETE FROM login_locks WHERE user_id=$1', [her.id]);
+  await pgc.query('DELETE FROM login_pair_locks WHERE user_id=$1', [her.id]);
 
   // 6. تغيير الباسورد: باسورد ضعيف لـ٨ حروف، وبعدها الفانل بقى مسموح
   const hers = client(base);

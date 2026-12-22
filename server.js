@@ -190,6 +190,33 @@ async function lockState(userId) {
   return { fails: l.fails, level: l.level, until: l.until, locked, minutes: locked ? Math.ceil((until - Date.now()) / 60000) : 0 };
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** قفل الجهاز: نفس الحساب من نفس الـIP. ٥ غلطات = ١٥ دقيقة، وكل ٥ بعدهم بيضاعفوا */
+async function pairState(userId, ip) {
+  const l = await one('SELECT * FROM login_pair_locks WHERE user_id=$1 AND ip=$2', userId, String(ip || ''));
+  if (!l) return { fails: 0, level: 0, until: null, locked: false, minutes: 0 };
+  const until = l.until ? new Date(l.until).getTime() : 0;
+  const locked = until > Date.now();
+  return { fails: l.fails, level: l.level, until: l.until, locked, minutes: locked ? Math.ceil((until - Date.now()) / 60000) : 0 };
+}
+
+async function notePairFail(userId, ip) {
+  const key = String(ip || '');
+  const l = await one('SELECT * FROM login_pair_locks WHERE user_id=$1 AND ip=$2', userId, key);
+  const fails = (l ? l.fails : 0) + 1;
+  let level = l ? l.level : 0;
+  let until = l ? l.until : null;
+  if (fails % LOCK_AFTER === 0) {
+    level += 1;
+    const mins = Math.min(LOCK_BASE_MIN * Math.pow(2, level - 1), LOCK_MAX_MIN);
+    until = new Date(Date.now() + mins * 60e3);
+  }
+  await q(`INSERT INTO login_pair_locks (user_id, ip, fails, level, until) VALUES ($1,$2,$3,$4,$5)
+           ON CONFLICT (user_id, ip) DO UPDATE SET fails=$3, level=$4, until=$5`, userId, key, fails, level, until);
+  return pairState(userId, ip);
+}
+
 async function noteLoginFail(userId, who, ip) {
   await q('INSERT INTO login_fails (user_id, who, ip) VALUES ($1,$2,$3)', userId, String(who).slice(0, 80), String(ip || '').slice(0, 60));
   const l = await one('SELECT * FROM login_locks WHERE user_id=$1', userId);
@@ -225,21 +252,25 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
   // حساب مقفول من شاشة «الحسابات»: الباسورد الصح نفسه مابيدخلش، وبيقوله ليه
   if (u.locked) throw new HttpError(403, 'الحساب ده مقفول من صاحب البيت. كلّمه يفتحه من شاشة الحسابات.');
 
-  // القفل بيتقرا من الداتابيز، فإعادة تشغيل السيرفر مابتفتحش الباب من جديد
-  const lock = await lockState(u.id);
-  if (lock.locked) {
-    throw new HttpError(429, `الحساب مقفول ${lock.minutes} دقيقة بعد محاولات غلط كتير. جرّب بعد كده.`);
+  // قفل الجهاز: الغلطات من نفس الـIP بتقفل الجهاز ده بس. حد تاني على شبكة تانية بيدخل عادي.
+  const pair = await pairState(u.id, ip);
+  if (pair.locked) {
+    throw new HttpError(429, `محاولات غلط كتير من الجهاز ده. اتقفل ${pair.minutes} دقيقة.`);
   }
+  // القفل العام (غلطات من أجهزة كتير) مش بيرفض الدخول: بيبطّأ الرد شوية وبيطول مع المستوى.
+  // الرفض الحقيقي هو قفل الجهاز فوق، فصاحب الحساب مش بيتقفل بره حسابه بسبب حد تاني.
+  const lock = await lockState(u.id);
+  if (lock.level) await sleep(Math.min(lock.level, 4) * 400);
   // باسورد ضعيف (سنة الميلاد): مقبول من الشبكة وتيلسكيل بس، مش من الفانل العام.
   // الفحص ده بعد التأكد من الباسورد مش قبله: لو قبلها، أي حد على الفانل يعرف الحساب موجود
   // ولا لأ من شكل الرد (403 للحساب الموجود و401 للمش موجود).
   const weakOnFunnel = u.weak_password_ok && funnel(req);
   if (!checkPass(String(body.password || ''), u.pass)) {
     noteFail(key); noteFail(`acct:${acctKey}`);
-    const after = await noteLoginFail(u.id, who, ip);
-    if (after.until && new Date(after.until).getTime() > Date.now()) {
-      const mins = Math.ceil((new Date(after.until).getTime() - Date.now()) / 60000);
-      throw new HttpError(429, `باسورد غلط. الحساب اتقفل ${mins} دقيقة.`);
+    const pairAfter = await notePairFail(u.id, ip);
+    await noteLoginFail(u.id, who, ip);
+    if (pairAfter.locked) {
+      throw new HttpError(429, `باسورد غلط. الجهاز ده اتقفل ${pairAfter.minutes} دقيقة.`);
     }
     throw new HttpError(401, 'الإيميل/الرقم أو الباسورد غلط');
   }
@@ -251,6 +282,8 @@ route('POST', '/api/login', { auth: false }, async ({ req, body, res, ip }) => {
     return { ok: false, need_totp: true, ticket: totpTicket(u.id) };
   }
   await q('DELETE FROM login_locks WHERE user_id=$1', u.id);
+  await q('DELETE FROM login_pair_locks WHERE user_id=$1', u.id);
+  await q('DELETE FROM login_pair_locks WHERE user_id=$1 AND ip=$2', u.id, String(ip || ''));
   setSession(req, res, u.id);
   return { ok: true, weak: !!u.weak_password_ok };
 });
@@ -291,6 +324,7 @@ route('POST', '/api/login/totp', { auth: false }, async ({ req, res, body, ip })
   if (okStep === null) { noteFail(key); throw new HttpError(401, 'الكود غلط أو خلص وقته. جرّب الكود اللي بعده.'); }
   if (okStep > 0) await q('UPDATE users SET totp_step=$2 WHERE id=$1', u.id, okStep);
   await q('DELETE FROM login_locks WHERE user_id=$1', u.id);
+  await q('DELETE FROM login_pair_locks WHERE user_id=$1', u.id);
   setSession(req, res, u.id);
   return { ok: true, used_recovery: okStep === -1, left: await one('SELECT count(*)::int AS n FROM recovery_codes WHERE user_id=$1 AND used_at IS NULL', u.id).then((r) => r.n) };
 });
@@ -4131,6 +4165,7 @@ route('POST', '/api/users/:id/lock', { owner: true }, async ({ req, user, params
   // القفل معناه إن كل جهاز داخل بحسابه يخرج: التوكنات بتتمسح، والجلسات بترفض من العمود
   await q('DELETE FROM device_tokens WHERE user_id=$1', id);
   await q('DELETE FROM login_locks WHERE user_id=$1', id);
+  await q('DELETE FROM login_pair_locks WHERE user_id=$1', id);
   await audit(user, 'user_lock', target.name, 'اتقفل', ip);
   return { ok: true };
 });
@@ -4142,6 +4177,7 @@ route('POST', '/api/users/:id/unlock', { owner: true }, async ({ req, user, para
   if (!target) throw new HttpError(404, 'الحساب مش موجود');
   await q('UPDATE users SET locked=false, locked_at=NULL WHERE id=$1', id);
   await q('DELETE FROM login_locks WHERE user_id=$1', id);
+  await q('DELETE FROM login_pair_locks WHERE user_id=$1', id);
   await audit(user, 'user_unlock', target.name, 'اتفتح', ip);
   return { ok: true };
 });
