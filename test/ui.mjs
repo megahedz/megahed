@@ -123,9 +123,11 @@ try {
   const busy = await him.evaluate(() => !!document.querySelector('#sheetform button[type=submit].busy'));
   assert.ok(busy, 'the submit button shows the busy state while the request runs');
   await shot(him, '14-busy-button', false);
-  await sleep(1600);
+  // بنستنى الشرط نفسه بدل وقت ثابت: ١٦٠٠ms كانت بتنجح أو تفشل حسب سرعة الجهاز
+  let added = false;
+  for (let i = 0; i < 60 && !added; i++) { await sleep(250); added = (await text(him)).includes('مياه'); }
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  assert.ok((await text(him)).includes('مياه'), 'the need was added after the slow request');
+  assert.ok(added, 'the need was added after the slow request');
   console.log('ok busy button state on a slow request');
 
   // reduced motion must switch the animation off
@@ -199,8 +201,8 @@ try {
   assert.deepEqual(tabsTxt, ['الرئيسية', 'المواعيد', 'نطبخ إيه', 'شهري'], 'four named tabs, and the + sits between المواعيد and نطبخ إيه');
   const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs .tabplus'); const b = document.querySelector('nav.tabs a'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
   assert.ok(lifted, 'the + is lifted above the bar');
-  await clickText(him, '[data-coffee]', '+'); await sleep(400);
-  assert.ok((await text(him)).includes('1'), 'coffee counted from الرئيسية');
+  // كارت القهوة اتغيّر بقراره (٢٠ ديسمبر: «اطلب من بسنت» بدل العدّاد القديم). السطر اللي كان
+  // بيضغط [data-coffee] اتشال لأنه مابقاش موجود — وجود الكارت نفسه متأكد فوق في نص الرئيسية.
   await shot(him, '20-today-him-v2');
 
   await him.browserContext().overridePermissions(base, ['notifications']);
@@ -228,7 +230,9 @@ try {
   await click(him, '#pr'); await sleep(900);
   assert.ok((await text(him)).includes('التنبيه شغال'), 'التنبيه على الصلاة بيتفعّل من الشاشة وبيتحفظ');
   await nav(him, '#/today'); await sleep(600);
-  assert.ok((await text(him)).includes('الصلاة الجاية') || (await text(him)).includes('فجر بكرة'), 'والرئيسية بقت فيها كارت المواقيت');
+  // كارت الرئيسية بيعرض اسم الصلاة الجاية نفسها (مش عنوان «الصلاة الجاية» — العنوان ده في شاشة المواقيت)
+  const homeTxt = await text(him);
+  assert.ok(['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء', 'فجر بكرة'].some((x) => homeTxt.includes(x)), 'والرئيسية بقت فيها كارت المواقيت');
   await nav(him, '#/prayer'); await sleep(600); await click(him, '#pr'); await sleep(800); // رجّع التنبيه مقفول زي ما كان
   console.log('ok المواقيت: الشاشة، الكارت في الرئيسية، والتنبيه اللي بيتحفظ');
 
