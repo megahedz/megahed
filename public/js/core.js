@@ -77,7 +77,23 @@ export const waitLine = (m) => { if (m <= 0) return 'دلوقتي'; if (m < 60) 
 
 export const prayerTimesLine = (d) => `<div class="ptimes">${d.list.map((p) => `<span class="${p.key === d.next.key ? 'on' : ''}">${p.name} <b>${p.at}</b></span>`).join('')}<span>الشروق <b>${d.times.sunrise}</b></span></div>`;
 
-export function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); }
+// أي نص بيتعرض له (توست، رسالة خطأ، نص إشعار) بيتعمله مسح للأسرار الأول: توكن في رسالة خطأ
+// على الشاشة هو نفس التسريب اللي في لوج. نفس أشكال اللي في lib/serverctl.js
+const SECRETS = [
+  [/\b(authorization|cookie|set-cookie)\b\s*[:=][^\n]*/gi, '$1: •••'],
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/-]{8,}=*/gi, '$1 •••'],
+  [/\b(auth|token|access_token|refresh_token|api[_-]?key|apikey|secret|password|passwd|pwd)\b["']?\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&"']+)/gi, '$1: •••'],
+  [/\b(postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s"'@/]+:[^\s"'@/]+@/gi, (m) => m.replace(/\/\/[^@]*@/, '//•••@')],
+  [/\b(ghp|gho|ghs|github_pat|sk|xoxb|glpat|AKIA)[_-][A-Za-z0-9_\-]{8,}/g, '•••'],
+  [/\b[A-Fa-f0-9]{32,}\b/g, (m) => (/[0-9]/.test(m) && /[a-f]/i.test(m) ? '•••' : m)],
+];
+export function maskSecrets(text) {
+  let out = String(text == null ? '' : text);
+  for (const [re, rep] of SECRETS) out = out.replace(re, rep);
+  return out;
+}
+
+export function toast(msg) { const t = document.getElementById('toast'); t.textContent = maskSecrets(msg); t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); }
 
 export async function api(method, url, body, headers = {}) {
   let r;
@@ -98,7 +114,7 @@ document.addEventListener('pointerdown', (e) => { const b = e.target.closest && 
 export const act = async (fn) => {
   const b = lastPress.el && Date.now() - lastPress.at < 4000 && lastPress.el.isConnected ? lastPress.el : null;
   if (b) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
-  try { await fn(); } catch (e) { toast(e.message); }
+  try { await fn(); } catch (e) { toast(maskSecrets(e.message)); }
   finally { if (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
 };
 

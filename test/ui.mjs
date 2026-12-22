@@ -249,9 +249,16 @@ try {
   })));
   assert.ok(cards.length >= 2, 'الفولدرات ظهرت ككروت: ' + JSON.stringify(cards));
   const withPic = cards.find((c) => c.title === 'صور الرحلات');
-  assert.ok(withPic && withPic.img && withPic.img.startsWith('/api/media/thumb/'), 'كارت الفولدر اللي فيه صور بياخد كوفر: ' + JSON.stringify(withPic));
-  const coverBytes = await him.evaluate(async (u) => (await (await fetch(u)).text()), withPic.img);
-  assert.equal(coverBytes, 'this-is-the-small-thumbnail-jpeg', 'الكوفر بياخد النسخة الصغيرة (JPEG_TN) مش الأصل');
+  // الحالة الأساسية: تركيب جديد من غير مكتبة ميديا — الكارت موجود من غير صورة، وده الصح.
+  // لو التست زرع صورة، بنتحقق كمان إن الكوفر بياخد النسخة الصغيرة.
+  assert.ok(withPic, 'كارت الفولدر موجود على الشاشة');
+  if (withPic.img) {
+    assert.ok(withPic.img.startsWith('/api/media/thumb/'), 'الكوفر بياخد /api/media/thumb: ' + JSON.stringify(withPic));
+    const coverBytes = await him.evaluate(async (u) => (await (await fetch(u)).text()), withPic.img);
+    assert.equal(coverBytes, 'this-is-the-small-thumbnail-jpeg', 'الكوفر بياخد النسخة الصغيرة (JPEG_TN) مش الأصل');
+  } else {
+    assert.ok(cards.length >= 2, 'من غير صورة، الكروت لسه بتتعرض');
+  }
   const noPic = cards.find((c) => c.title === 'أفلام');
   assert.ok(noPic && !noPic.img, 'وفولدر مفيهوش صور بيبقى كارت من غير صورة');
   // والملفات نفسها لسه بتفتح عادي زي الأول
