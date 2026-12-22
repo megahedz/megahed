@@ -195,3 +195,19 @@ const bridge = main.slice(main.indexOf('@JavascriptInterface public void enable(
 assert.ok(bridge.includes('putBoolean("notify_decided", true)'), 'وزرار التشغيل بيسجّل القرار');
 assert.ok(main.slice(main.indexOf('@JavascriptInterface public void disable()')).includes('putBoolean("notify_decided", true)'),
   'وزرار القفل كمان، فاللي هو قافله بنفسه مابيتفتحش لوحده تاني');
+
+// B3-fix: عنوان التايلنت آخر واحد، واللي نجح آخر مرة بيتجرب الأول
+const shell = read('android/app/src/main/java/eg/megahed/home/Shell.java');
+assert.ok(/ORDER = \{ LAN, OUT, TS \}/.test(shell), 'الترتيب: LAN، الفانل، والتايلنت آخر واحد — عنوان 100.x مابيردش من بره التايلنت');
+const choose = shell.slice(shell.indexOf('static Choice choose(String remembered)'));
+assert.ok(choose.indexOf('remembered') < choose.indexOf('String origin = null;'),
+  'العنوان اللي نجح آخر مرة بيتجرب قبل أي حاجة، فمفيش مهلة بتدفع كل تنقل');
+assert.ok(choose.includes('if (codes[i] != -1) continue;'), 'واللي اتجرب فوق مابيتجربش تاني');
+
+// B3-fix: كارت التنبيهات بيفتح شاشة الإعدادات الصح لكل عطل
+assert.ok(main.includes('public void settings(String kind)'), 'الجسر فيه settings(kind)');
+assert.ok(main.includes('ACTION_APP_NOTIFICATION_SETTINGS'), 'وبيفتح إعدادات إشعارات التطبيق نفسها');
+assert.ok(main.includes('ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS'), 'وإعدادات البطارية');
+const acct = read('public/js/screens/account.js');
+assert.ok(acct.includes("data-fix=\"${k}\"") && acct.includes("sn.settings(b.dataset.fix)"), 'والكارت بيرسم زرار لكل سطر معطول وبينادي الجسر');
+assert.ok(acct.includes('أندرويد رافض إشعارات التطبيق ده'), 'وبيقول صريح إن أندرويد هو اللي رافض، مش يسيبله يكتشف');

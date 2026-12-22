@@ -20,9 +20,11 @@ final class Shell {
     /** كل عناوين البرنامج بالترتيب اللي بيتجربوا بيه: شبكة البيت، بعدين تيلسكيل، وبعدين الفانل العام.
      *  الترتيب ده مقصود: على شبكة البيت الـLAN أسرع وأرخص، وبره البيت تيلسكيل لو شغال، والفانل آخر
      *  حل عشان يشتغل حتى لو تطبيق تيلسكيل مقفول على الموبايل. */
-    static final String[] ORDER = { LAN, TS, OUT };
+    // تيلسكيل آخر واحد: عنوان 100.x مابيردش خالص من جهاز مش على التايلنت، فكل تنقل كان بيدفع
+    // مهلة كاملة على عنوان ميت قبل ما يروح للفانل. الفانل بيشتغل من أي شبكة، فمكانه قبل التايلنت.
+    static final String[] ORDER = { LAN, OUT, TS };
     /** مهلة كل محاولة: قصيرة عشان الشاشة ما تقفش، والفانل أطول شوية لأنه على النت */
-    static final int[] TIMEOUTS = { 1200, 1200, 3500 };
+    static final int[] TIMEOUTS = { 900, 2500, 1200 };
 
     private Shell() {}
 
@@ -93,9 +95,20 @@ final class Shell {
      */
     static Choice choose(String remembered) {
         int[] codes = new int[ORDER.length];
+        for (int i = 0; i < codes.length; i++) codes[i] = -1;
+        // ١) اللي نجح آخر مرة الأول: جهاز بيستخدم عنوان واحد معظم الوقت، فمفيش داعي نسأل التانيين
+        if (remembered != null && !remembered.isEmpty()) {
+            for (int i = 0; i < ORDER.length; i++) {
+                if (!ORDER[i].equals(remembered)) continue;
+                codes[i] = code(ORDER[i], TIMEOUTS[i]);
+                if (codes[i] != -1) return new Choice(ORDER[i], codes);
+                break;
+            }
+        }
         String origin = null;
-        // the first address that answers wins, in the order above
+        // ٢) وبعدها أول عنوان بيرد بالترتيب: LAN، الفانل، والتايلنت آخر واحد
         for (int i = 0; i < ORDER.length; i++) {
+            if (codes[i] != -1) continue;   // already tried above
             codes[i] = code(ORDER[i], TIMEOUTS[i]);
             if (origin == null && codes[i] != -1) origin = ORDER[i];
         }

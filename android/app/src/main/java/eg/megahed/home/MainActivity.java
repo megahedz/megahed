@@ -765,6 +765,28 @@ public class MainActivity extends Activity {
                 return o.toString();
             } catch (Throwable t) { say("diag: " + t); return "{}"; }
         }
+        /** فتح شاشة الإعدادات الصح للعطل اللي على الكارت: إذن الإشعارات، البطارية، أو التطبيق نفسه */
+        @JavascriptInterface public void settings(String kind) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i;
+                    String k = kind == null ? "app" : kind;
+                    if (k.equals("notif")) {
+                        i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                        if (Build.VERSION.SDK_INT >= 26) i.putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+                    } else if (k.equals("battery")) {
+                        i = new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                    } else {
+                        i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:" + getPackageName()));
+                    }
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Throwable t) { say("settings refused: " + t); }
+            });
+        }
+
         @JavascriptInterface public void enable() {
             runOnUiThread(() -> {
                 Prefs.of(MainActivity.this).edit().putBoolean("notify_on", true).putBoolean("notify_decided", true).apply();

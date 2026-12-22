@@ -65,6 +65,21 @@ export async function accountView() {
     if (!lines || !lines.length || !pdl.isConnected) return;
     // كل سطر حلقة في السلسلة، عشان اللي يقرا يعرف فين بالظبط الوقفة
     pdl.innerHTML = lines.map((l) => `<div class="sub mt6">${esc(l)}</div>`).join('');
+    // كل سطر ممكن يبقى غلط وله إعداد بيفتح من هنا، والإذن أهمهم:
+    // من غير إذن أندرويد مفيش إشعار بيطلع أصلاً، مهما عملت الخدمة.
+    const fixes = [];
+    if (!raw || !raw.perm || !raw.allowed) {
+      fixes.push(['notif', 'افتح إعدادات إشعارات التطبيق', 'أندرويد رافض إشعارات التطبيق ده. من الشاشة اللي هتفتح: الإشعارات ← اسمح.']);
+    }
+    if (raw && !raw.batt) fixes.push(['battery', 'افتح إعدادات البطارية', 'أندرويد ممكن يقفل الخدمة وهي شغالة. استثني التطبيق من تحسين البطارية.']);
+    fixes.push(['app', 'افتح إعدادات التطبيق', 'لو فيه حاجة تانية مقفولة (منبّهات دقيقة، بيانات في الخلفية).']);
+    pdl.insertAdjacentHTML('beforeend', fixes.map(([k, label, why]) =>
+      `<div class="mt8"><button class="btn alt sm" data-fix="${k}">${esc(label)}</button><div class="sub mt6">${esc(why)}</div></div>`).join(''));
+    pdl.querySelectorAll('[data-fix]').forEach((b) => { b.onclick = () => act(async () => {
+      const sn = shellNotify();
+      if (!sn || !sn.settings) { toast('الإعدادات دي في التطبيق بس'); return; }
+      sn.settings(b.dataset.fix);
+    }); });
   });
   // التطبيق: رقم البناء اللي على الموبايل، واللي على السيرفر، والتحديث من جوّه البرنامج نفسه
   const upBox = document.getElementById('appup');
