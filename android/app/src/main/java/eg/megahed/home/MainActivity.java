@@ -186,6 +186,7 @@ public class MainActivity extends Activity {
         // الخدمة كانت بتتقفل مع تحديث التطبيق (تحديث الـAPK بيقتل العملية) وماكانش فيه حاجة بترجّعها:
         // التوكن موجود بالفعل فالصفحة مش بتبعتّه تاني، والتذكيرات تفضل ميتة لحد ما الموبايل يتقفل ويتفتح.
         // دلوقتي كل فتحة للبرنامج بتتأكد إن الخدمة شغالة، فالتحديث بيسيب نفسه لوحده.
+        autoEnableOnFirstSignIn();
         if (!Prefs.of(this).getString("token", "").isEmpty()) startReminders();
         // الويدجت: تسجيل السؤال الدوري، وطلب تحديث دلوقتي (لو الجهاز فاتح التطبيق، يبقى فيه شبكة)
         WidgetUpdate.schedule(this);
@@ -292,6 +293,25 @@ public class MainActivity extends Activity {
         if (Prefs.of(this).getString("token", "").isEmpty()) return;
         Prefs.of(this).edit().putLong("update_checked", System.currentTimeMillis()).apply();
         new Thread(() -> { Updater.check(getApplicationContext()); say("update: " + Updater.state()); }).start();
+    }
+
+    /**
+     * B2: أول دخول على الجهاز = التنبيهات شغالة.
+     * من غير كده، أي تركيب جديد (أو بعد تحديث بيمسح البيانات) بيسيبه من غير تنبيهات وهو مش عارف،
+     * لأن المفتاح بيبدأ مقفول. «notify_decided» بيتحط أول ما يقرر بنفسه (شغّل أو قفل)،
+     * فلو هو قفلها بنفسه بعد كده مابنرجعش نفتحها عليه.
+     */
+    private void autoEnableOnFirstSignIn() {
+        try {
+            SharedPreferences p = Prefs.of(this);
+            if (p.getString("token", "").isEmpty()) return;
+            if (p.getBoolean("notify_decided", false)) return;
+            p.edit().putBoolean("notify_on", true).putBoolean("notify_decided", true).apply();
+            say("notifications: اتفتحت أوتوماتيك بعد أول دخول");
+            if (!hasNotifPermission() && Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
+            }
+        } catch (Throwable t) { say("auto enable failed: " + t); }
     }
 
     private void startReminders() {
@@ -747,7 +767,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void enable() {
             runOnUiThread(() -> {
-                Prefs.of(MainActivity.this).edit().putBoolean("notify_on", true).apply();
+                Prefs.of(MainActivity.this).edit().putBoolean("notify_on", true).putBoolean("notify_decided", true).apply();
                 if (!hasNotifPermission()) {
                     // Android 13 and later: without this the notification is dropped without a word
                     if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
@@ -757,7 +777,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void disable() {
             runOnUiThread(() -> {
-                Prefs.of(MainActivity.this).edit().putBoolean("notify_on", false).apply();
+                Prefs.of(MainActivity.this).edit().putBoolean("notify_on", false).putBoolean("notify_decided", true).apply();
                 try { stopService(new Intent(MainActivity.this, ReminderService.class)); } catch (Throwable t) { say("notify disable: " + t); }
             });
         }
@@ -908,6 +928,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 SharedPreferences p = Prefs.of(MainActivity.this);
                 p.edit().putString("token", t).putString("base", base).apply();
+                autoEnableOnFirstSignIn();
                 startReminders();
             });
         }

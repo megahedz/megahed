@@ -181,3 +181,17 @@ assert.ok(recheck.indexOf('Prefs.of(this).edit().putString("base", move.origin).
   'العنوان بيتحفظ قبل لمس الشاشة، فلو النشاط مات الفتحة الجاية تلاقيه');
 assert.ok(recheck.includes('if (!postToken(move.url, deviceBody(move.token, move.path))) go(move.fallbackUrl);'),
   'ولو الـpost اتخطّى، الفتح العادي هو البديل');
+
+// B2: أول دخول على الجهاز بيفتح التنبيهات لوحده، والقرار اليدوي هو اللي بيتحترم بعد كده
+assert.ok(main.includes('private void autoEnableOnFirstSignIn()'), 'فيه دالة بتفعّل التنبيهات بعد أول دخول');
+const auto = main.slice(main.indexOf('private void autoEnableOnFirstSignIn()'), main.indexOf('private void startReminders()'));
+assert.ok(auto.includes('if (p.getString("token", "").isEmpty()) return;'), 'مابتشتغلش قبل ما يكون فيه توكن');
+assert.ok(auto.includes('if (p.getBoolean("notify_decided", false)) return;'),
+  'ولو هو قرر بنفسه (شغّل أو قفل) مابنغيّرش قراره');
+assert.ok(auto.includes('putBoolean("notify_on", true).putBoolean("notify_decided", true)'), 'أول دخول بيفتح التنبيهات ويسجّل إنه اتقرر');
+assert.ok(main.indexOf('autoEnableOnFirstSignIn();') < main.indexOf('if (!Prefs.of(this).getString("token", "").isEmpty()) startReminders();'),
+  'وبتتنادى قبل تشغيل الخدمة في onCreate');
+const bridge = main.slice(main.indexOf('@JavascriptInterface public void enable()'), main.indexOf('@JavascriptInterface public void disable()'));
+assert.ok(bridge.includes('putBoolean("notify_decided", true)'), 'وزرار التشغيل بيسجّل القرار');
+assert.ok(main.slice(main.indexOf('@JavascriptInterface public void disable()')).includes('putBoolean("notify_decided", true)'),
+  'وزرار القفل كمان، فاللي هو قافله بنفسه مابيتفتحش لوحده تاني');
