@@ -233,3 +233,28 @@ try {
 } catch (e) {
   console.log('skip اختيار العنوان على JVM: مفيش JDK في البيئة دي');
 }
+
+// B3: منبّه حراسة كل ١٥ دقيقة + جوب شبكة، والاتنين بيرجّعوا الخدمة من نفس المسار
+const alarm = read('android/app/src/main/java/eg/megahed/home/AlarmScheduler.java');
+assert.ok(alarm.includes('WATCHDOG_MIN = 15'), 'الحراسة كل ١٥ دقيقة');
+assert.ok(alarm.includes('setExactAndAllowWhileIdle') && alarm.includes('setAndAllowWhileIdle'),
+  'منبّه دقيق لو مسموح، وبديل لو أندرويد رافض — مش «مفيش منبّه»');
+const arec = read('android/app/src/main/java/eg/megahed/home/AlarmReceiver.java');
+assert.ok(arec.includes('AlarmScheduler.WATCHDOG_ACTION.equals(i.getAction())'), 'الريسيفر بيفرق بين الحراسة وتذكير عادي');
+assert.ok(arec.slice(arec.indexOf('WATCHDOG_ACTION.equals')).includes('AlarmScheduler.watchdog(c)'), 'والحراسة بتحجز نفسها تاني بعد ما تصحى');
+const poll = read('android/app/src/main/java/eg/megahed/home/PollJob.java');
+const jobInfo = read('android/app/src/main/java/eg/megahed/home/JobInfoCompat.java');
+assert.ok(jobInfo.includes('15 * 60_000L'), 'الجوب كل ١٥ دقيقة');
+assert.ok(jobInfo.includes('NETWORK_TYPE_ANY'), 'وبشرط شبكة');
+assert.ok(poll.includes('static void startService(Context c)'), 'وبيشغّل نفس خدمة التذكيرات');
+const manifest = read('android/app/src/main/AndroidManifest.xml');
+assert.ok(/PollJob[^>]*BIND_JOB_SERVICE/s.test(manifest), 'الجوب مسجّل في المانيفست بإذن JobService');
+
+// B4: الإقلاع مايوقعش البرنامج لو أندرويد رفض الخدمة
+const bootRec = read('android/app/src/main/java/eg/megahed/home/BootReceiver.java');
+assert.ok(/try\s*\{[^}]*startForegroundService/s.test(bootRec), 'تشغيل الخدمة من الريسيفر جوه try');
+assert.ok(bootRec.includes('catch (Throwable t)'), 'والفشل بيتمسك مش بيرمي');
+assert.ok(bootRec.includes('AlarmScheduler.watchdog(c)') && bootRec.includes('PollJob.schedule(c)'),
+  'ولو اترفضت، المنبّه والجوب هما البديل');
+assert.ok(main.includes('AlarmScheduler.watchdog(this)') && main.includes('PollJob.schedule(this)'),
+  'وكل فتحة للبرنامج بتحجز الاتنين من جديد');

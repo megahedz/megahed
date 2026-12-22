@@ -192,6 +192,11 @@ public class MainActivity extends Activity {
         WidgetUpdate.schedule(this);
         WidgetUpdate.updateAll(this);
         AlarmScheduler.reschedule(this);
+        // B3: منبّه الحراسة كل ١٥ دقيقة + جوب شبكة، بيتحجوزوا من كل فتحة للبرنامج
+        if (!Prefs.of(this).getString("token", "").isEmpty()) {
+            AlarmScheduler.watchdog(this);
+            PollJob.schedule(this);
+        }
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);

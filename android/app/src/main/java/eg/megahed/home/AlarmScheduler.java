@@ -30,6 +30,32 @@ final class AlarmScheduler {
 
     private AlarmScheduler() {}
 
+    /** منبّه الحراسة: كل ١٥ دقيقة بيسأل «الخدمة لسه شغالة؟» ويشغّلها لو وقعت. */
+    static final String WATCHDOG_ACTION = "eg.megahed.home.WATCHDOG";
+    static final int WATCHDOG_REQ = 9001;
+    static final long WATCHDOG_MIN = 15;
+
+    /** بيحجز منبّه الحراسة مرة واحدة؛ اللي بيصحى بيرجع يحجزه تاني (كل ١٥ دقيقة) */
+    static void watchdog(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        PendingIntent pi = watchdogIntent(c);
+        long at = System.currentTimeMillis() + WATCHDOG_MIN * 60_000L;
+        try {
+            if (exactAllowed(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        } catch (Throwable t) {
+            try { am.set(AlarmManager.RTC_WAKEUP, at, pi); } catch (Throwable ignored) { }
+        }
+    }
+
+    static PendingIntent watchdogIntent(Context c) {
+        Intent i = new Intent(c, AlarmReceiver.class).setAction(WATCHDOG_ACTION);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(c, WATCHDOG_REQ, i, flags);
+    }
+
     static boolean exactAllowed(Context c) {
         if (Build.VERSION.SDK_INT < 31) return true;
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);

@@ -12,6 +12,14 @@ import java.io.StringWriter;
 final class Crash {
     private Crash() {}
 
+    /** سطر واحد في سجل الشل، من غير ما نوقع التطبيق: الأعطال اللي بنمسكها بنفسنا */
+    static void note(Context context, String line) {
+        try {
+            Prefs.of(context).edit().putString("last_note", String.valueOf(line).substring(0, Math.min(400, String.valueOf(line).length()))).apply();
+            android.util.Log.w("mh-shell", String.valueOf(line));
+        } catch (Throwable ignored) { }
+    }
+
     static void install(final Context context) {
         final Context app = context.getApplicationContext();
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();

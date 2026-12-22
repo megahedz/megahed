@@ -78,6 +78,9 @@
         <action android:name="android.intent.action.USER_PRESENT" />
       </intent-filter>
     </receiver>
+    <!-- B3: جوب شبكة كل ١٥ دقيقة بيرجّع خدمة التذكيرات لو أندرويد قفلها -->
+    <service android:name=".PollJob" android:exported="false"
+             android:permission="android.permission.BIND_JOB_SERVICE" />
     <service android:name=".WidgetJob" android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
     <!-- وقت صلاة دخل: الويدجت بيترسم تاني في اللحظة (منبّه على كل وقت صلاة) -->

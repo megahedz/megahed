@@ -18,6 +18,12 @@ public class AlarmReceiver extends BroadcastReceiver {
 
     @Override public void onReceive(Context c, Intent i) {
         if (i == null) return;
+        // منبّه الحراسة: بيشغّل الخدمة لو واقعة، وبيحجز نفسه تاني بعد ١٥ دقيقة
+        if (AlarmScheduler.WATCHDOG_ACTION.equals(i.getAction())) {
+            AlarmScheduler.watchdog(c);
+            PollJob.startService(c);
+            return;
+        }
         String title = i.getStringExtra("title");
         String body = i.getStringExtra("body");
         String url = i.getStringExtra("url");

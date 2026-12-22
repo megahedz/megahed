@@ -22,7 +22,17 @@ public class BootReceiver extends BroadcastReceiver {
         if (!ours) return;
         if (Prefs.of(c).getString("token", "").isEmpty()) return;
         AlarmScheduler.reschedule(c);
-        Intent s = new Intent(c, ReminderService.class);
-        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s); else c.startService(s);
+        // الحراسة والجوب بيتحجوزوا في كل الأحوال: لو أندرويد رفض تشغيل الخدمة دلوقتي،
+        // دول هما الطريق البديل اللي بيرجّعها من غير ما التطبيق يقع.
+        AlarmScheduler.watchdog(c);
+        PollJob.schedule(c);
+        // B4: startForegroundService من الـreceiver ممكن يترمي (ForegroundServiceStartNotAllowedException
+        // على أندرويد ١٢+). قبل كده كان بيوقع البرنامج عند الإقلاع؛ دلوقتي بنمسكه وبنسجّل بديل.
+        try {
+            Intent s = new Intent(c, ReminderService.class);
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s); else c.startService(s);
+        } catch (Throwable t) {
+            Crash.note(c, "boot: خدمة التذكيرات اترفضت (" + t + ") — المنبّه والجوب هما البديل");
+        }
     }
 }
