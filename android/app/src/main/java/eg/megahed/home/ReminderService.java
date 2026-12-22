@@ -39,6 +39,8 @@ public class ReminderService extends Service {
     static final String QUIET = "mh-service";             // the line that keeps the service alive: silent and small
     static final int FOREGROUND_ID = 4712;
     private static final long EVERY_MS = 60_000L;
+    // لون البرنامج على أيقونة الإشعار (أندرويد بيلوّنها لو حطينا اللون ده)
+    static final int ACCENT = 0xFF1E6FD9;
 
     // what the last round did, read by MainActivity.Notify.diag() for the screen
     static volatile boolean RUNNING = false;
@@ -87,7 +89,7 @@ public class ReminderService extends Service {
     private Notification quiet() {
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, QUIET) : new Notification.Builder(this);
         return b.setContentTitle(getString(R.string.rem_title)).setContentText(getString(R.string.rem_text))
-            .setSmallIcon(R.drawable.ic_stat_reminder).setOngoing(true)
+            .setSmallIcon(R.drawable.ic_stat_reminder).setColor(ACCENT).setOngoing(true)
             .setPriority(Notification.PRIORITY_MIN).build();
     }
 
@@ -186,7 +188,7 @@ public class ReminderService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
         b.setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
-            .setSmallIcon(R.drawable.ic_stat_reminder).setAutoCancel(true)
+            .setSmallIcon(R.drawable.ic_stat_reminder).setColor(ACCENT).setAutoCancel(true)
             .setContentIntent(pi).setPriority(Notification.PRIORITY_HIGH);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify((title + url).hashCode(), b.build());

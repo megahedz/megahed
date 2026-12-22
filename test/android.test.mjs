@@ -110,6 +110,19 @@ assert.ok(main.includes('onResume'), 'وبيتقفل تاني لما يرجع م
 assert.ok(main.includes('passwordFallback'), 'وفيه رجوع لباسورد الحساب');
 assert.ok(main.includes("/api/logout"), 'والرجوع بيسجّل خروج فعلًا مش بيفتح بمجرد لمسة');
 assert.ok(main.includes('bioSet'), 'والتبديل من شاشة حسابك');
+// 10. الأيقونة: السبلايش متجه مش صورة mipmap (ده كان سبب البكسلة اللي شافها)
+const splash = read('android/app/src/main/res/drawable/splash.xml');
+assert.ok(splash.includes('@drawable/ic_splash'), 'السبلاش بيرسم أيقونة متجهة');
+assert.ok(!/android:drawable="@mipmap\//.test(splash), 'ومش الـmipmap اللي بيتكبّر');
+const v31 = read('android/app/src/main/res/values-v31/styles.xml');
+assert.ok(v31.includes('@drawable/ic_splash'), 'وأندرويد ١٢+ بيستخدم نفس المتجه');
+for (const f of ['ic_launcher_foreground', 'ic_launcher_monochrome', 'ic_stat_reminder']) {
+  const v = read('android/app/src/main/res/drawable-anydpi-v26/' + f + '.xml');
+  assert.ok(v.includes('<vector'), f + ' متجه');
+}
+const statIcon = read('android/app/src/main/res/drawable-anydpi-v26/ic_stat_reminder.xml');
+assert.ok(!statIcon.includes('<gradient'), 'أيقونة الإشعار بيت بس من غير شمس');
+assert.ok(svc.includes('setColor(ACCENT)'), 'وبتتلوّن بلون البرنامج');
 const lock = read('android/app/src/main/res/layout/lock.xml');
 assert.ok(lock.includes('@string/lock_title') && lock.includes('lock_pw'), 'وشاشة القفل فيها العنوان وزرار الباسورد');
 
