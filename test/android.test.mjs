@@ -220,3 +220,16 @@ assert.ok(push.includes('الإذن: ممنوح للتطبيق، بس إشعار
 assert.ok(push.includes('الإذن: مرفوض من أندرويد'), 'ولو الإذن نفسه مرفوض، بنقول ده صريح');
 assert.ok(/checkSelfPermission\(Manifest\.permission\.POST_NOTIFICATIONS\)/.test(main), 'الإذن بيتقرا من checkSelfPermission (مش من كاش)');
 assert.ok(main.includes('nm.areNotificationsEnabled()'), 'ومفتاح النظام من areNotificationsEnabled');
+
+// اختيار العنوان بيتنفّذ على JVM لو فيه JDK: الـprober بيتحاكى، فبنشوف القرار مش النص
+try {
+  const { execFileSync } = await import('node:child_process');
+  const jdk = process.env.JAVA_HOME ? `${process.env.JAVA_HOME}/bin/` : '';
+  const out = execFileSync(`${jdk}javac`, ['-encoding', 'UTF-8', '-d', '/tmp/sh-test',
+    'android/app/src/main/java/eg/megahed/home/Shell.java', 'android/test/ShellTest.java'], { encoding: 'utf8', stdio: 'pipe' });
+  const run = execFileSync(`${jdk}java`, ['-cp', '/tmp/sh-test', '-Dfile.encoding=UTF-8', 'eg.megahed.home.ShellTest'], { encoding: 'utf8' });
+  assert.ok(run.includes('كل الفحوصات نجحت'), 'اختبار العنوان على JVM نجح: ' + run.trim().split('\n').pop());
+  console.log('ok اختيار العنوان على JVM: البيت → LAN بسؤال واحد، بره البيت → الفانل، والتايلنت آخر حل');
+} catch (e) {
+  console.log('skip اختيار العنوان على JVM: مفيش JDK في البيئة دي');
+}

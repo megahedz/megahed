@@ -93,14 +93,19 @@ final class Shell {
      * the LAN is used. The address that worked last time wins a tie, because the session belongs to
      * that origin. Nothing here touches a view, so it is safe on any thread.
      */
-    static Choice choose(String remembered) {
+    /** اللي بيقيس: بيتحوّل لدالة عادية في الاختبار، وبيبقى HTTP في التطبيق */
+    interface Probe { int code(String base, int timeoutMs); }
+
+    static Choice choose(String remembered) { return choose(remembered, Shell::code); }
+
+    static Choice choose(String remembered, Probe probe) {
         int[] codes = new int[ORDER.length];
         for (int i = 0; i < codes.length; i++) codes[i] = -1;
         // ١) اللي نجح آخر مرة الأول: جهاز بيستخدم عنوان واحد معظم الوقت، فمفيش داعي نسأل التانيين
         if (remembered != null && !remembered.isEmpty()) {
             for (int i = 0; i < ORDER.length; i++) {
                 if (!ORDER[i].equals(remembered)) continue;
-                codes[i] = code(ORDER[i], TIMEOUTS[i]);
+                codes[i] = probe.code(ORDER[i], TIMEOUTS[i]);
                 if (codes[i] != -1) return new Choice(ORDER[i], codes);
                 break;
             }
@@ -109,8 +114,8 @@ final class Shell {
         // ٢) وبعدها أول عنوان بيرد بالترتيب: LAN، الفانل، والتايلنت آخر واحد
         for (int i = 0; i < ORDER.length; i++) {
             if (codes[i] != -1) continue;   // already tried above
-            codes[i] = code(ORDER[i], TIMEOUTS[i]);
-            if (origin == null && codes[i] != -1) origin = ORDER[i];
+            codes[i] = probe.code(ORDER[i], TIMEOUTS[i]);
+            if (codes[i] != -1) { origin = ORDER[i]; break; }   // أول واحد بيرد يكفي
         }
         // nothing answered: stay on the one that worked last time rather than jumping somewhere random
         // مفيش حاجة ردّت: بنفضل على اللي كان شغال قبل كده، ولو مفيش، الفانل — لأنه الوحيد اللي
