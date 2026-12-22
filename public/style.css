@@ -766,6 +766,11 @@ header.top2 .ndot{
   background:var(--card);background-image:var(--sheen);border:1px solid var(--glass-line);border-radius:var(--r);
   padding:12px 14px;box-shadow:var(--edge);display:flex;flex-direction:column;gap:3px;min-height:86px;
 }
+.ncard.wide{grid-column:1 / -1}
+.ncard .gdollars{display:flex;gap:14px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line);width:100%}
+.ncard .gdollars span{display:flex;flex-direction:column;gap:1px}
+.ncard .gdollars i{font-style:normal;font-size:11px;color:var(--ink2);font-weight:700}
+.ncard .gdollars b{font-size:15px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
 .ncard .nl{font-size:11.5px;color:var(--ink2);font-weight:700}
 .ncard .nv{font-size:21px;font-weight:800;color:var(--ink);letter-spacing:-.01em;line-height:1.15}
 .ncard .nv small{font-size:12px;font-weight:700;color:var(--ink2)}

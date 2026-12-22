@@ -37,6 +37,16 @@ export const todayRowHtml = (r) => `<div class="trow ${r.done ? 'done' : ''}">
 
 // «دلوقتي»: أربع خلايا صغيرة من /api/live. مصدر وقع يعني «مش متاح»، مش صفر ولا رقم قديم من غير وقته
 
+/** وقت واحد للدهب، بتوقيت القاهرة، بيتنسّق في مكان واحد وبس */
+function goldWhen(iso, { withDate = false } = {}) {
+  if (!iso) return '';
+  const d = new Date(iso); if (Number.isNaN(d.getTime())) return '';
+  const opts = withDate
+    ? { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }
+    : { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' };
+  return d.toLocaleString('ar-EG', opts);
+}
+
 /** سوق الذهب المصري: ١١:٠٠–٢٣:٥٩ بتوقيت القاهرة */
 function isMarketClosed(now = new Date()) {
   const h = Number(now.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Cairo' }));
@@ -61,19 +71,12 @@ export function liveNow(d) {
   const w = by.weather, f = by.fx, g = by.gold;
   nowCell('now-weather', 'الحرارة · إسكندرية', w && w.ok ? `${nf.format(w.value)}°` : '—',
     w && w.ok ? esc(w.text || '') : 'مش متاح');
-  nowCell('now-fx', 'الدولار', f && f.ok ? `${nf.format(f.value)} <small>ج</small>` : '—',
-    f && f.ok ? esc(f.text || 'سعر السوق') : 'مش متاح');
   const wash = w && w.ok && w.extra ? w.extra.wash : null;
   nowCell('now-wash', 'الغسيل', wash ? esc(wash.verdict) : '—', wash ? esc(wash.reason) : 'مش متاح',
     { tone: wash ? (wash.rain_at != null || wash.rain_pct >= 40 ? 'no' : wash.rain_pct >= 25 ? 'maybe' : 'yes') : '' });
-  // الصاغة: الجرام عيار ٢١ بيع/شراء + الجنيه الذهب + دولار الصاغة المحسوب، وآخر تحديث بتوقيت القاهرة
+  // الصاغة: الجرام عيار ٢١ + دولار الصاغة (محسوب) + دولار البنك، ووقت تحديث واحد
   const x = (g && g.ok && g.extra) || {};
-  const cairoHM = (iso) => {
-    if (!iso) return '';
-    const d0 = new Date(iso); if (Number.isNaN(d0.getTime())) return '';
-    return d0.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
-  };
-  const updHM = cairoHM(x.checked_at || x.at);
+  const updHM = goldWhen(x.checked_at || x.at);
   const closed = isMarketClosed();
   const stale = isGoldStale(x.checked_at || x.at);
   const goldState = !g || !g.ok ? 'none' : closed ? 'closed' : stale ? 'stale' : 'live';
@@ -82,10 +85,17 @@ export function liveNow(d) {
     : goldState === 'stale' ? `مش محدّث${updHM ? ` · آخر تحديث ${updHM}` : ''}`
     : `آخر تحديث ${updHM || '—'} القاهرة`;
   const g21 = x.gram21_sell != null ? x.gram21_sell : x.value;
+  const bank = f && f.ok ? Math.round(f.value * 100) / 100 : null;
   nowCell('now-gold', 'الدهب · عيار 21 · صاغة', g21 != null ? `${nf.format(g21)} <small>ج</small>` : '—', sub);
   const goldEl = document.getElementById('now-gold');
   if (goldEl) {
-    goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — مش سعر عالمي محوّل';
+    goldEl.classList.add('wide');
+    const dollars = `<span class="gdollars">`
+      + `<span><i>دولار الصاغة</i><b>${x.sagha_usd == null ? '—' : esc(String(x.sagha_usd))} <small>ج</small></b></span>`
+      + `<span><i>دولار البنك</i><b>${bank == null ? '—' : nf.format(bank)} <small>ج</small></b></span>`
+      + `</span>`;
+    goldEl.insertAdjacentHTML('beforeend', dollars);
+    goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — دولار الصاغة محسوب من جرام ٢٤ ÷ الجرام العالمي';
     if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
   }
   const cnt = document.getElementById('newscount');
@@ -95,9 +105,7 @@ export function liveNow(d) {
 // باقي العيارات: نفس السعر العالمي محوّل، وكل عيار بنسبته من الجرام ٢٤
 export function goldSheet(g) {
   const x = (g && g.extra) || {};
-  const when = x.at && !Number.isNaN(new Date(x.at).getTime())
-    ? new Date(x.at).toLocaleString('ar-EG', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-    : '';
+  const when = goldWhen(x.checked_at || x.at, { withDate: true });
   const row = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}</div><b>${nf.format(val)} <small>ج</small></b></div>`);
   // buy = اللي المشتري بيدفعه للمحل (المحل بيبيع بيه)، sell = اللي المحل بيشتري بيه
   const pair = (label, buy, sell) => (buy == null && sell == null ? '' : `<div class="row flat"><div class="t">${esc(label)}<br><span class="muted13">المحل بيبيع / بيشتري</span></div><b>${buy == null ? '—' : nf.format(buy)}${sell == null ? '' : ` / ${nf.format(sell)}`} <small>ج</small></b></div>`);
@@ -217,7 +225,6 @@ export async function todayView() {
   <div class="secthead">دلوقتي</div>
   <div class="nowgrid">
     <div class="ncard" id="now-weather"><span class="nl">الحرارة · إسكندرية</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
-    <div class="ncard" id="now-fx"><span class="nl">الدولار</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
     <div class="ncard" id="now-wash"><span class="nl">الغسيل</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
     <div class="ncard gold" id="now-gold"><span class="nl">الدهب · عيار 21</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
   </div>
