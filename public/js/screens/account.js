@@ -17,7 +17,7 @@ export async function accountView() {
   <div class="mnav"><b>حسابك</b><span></span></div>
   <section class="card"><h2>التنبيهات</h2>
     <div class="row flat"><div><div class="t" id="pushtitle">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m" id="pushsub">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
-    ${ps.on ? '<button class="btn alt sm" id="pushtest">جرّب إشعار</button><button class="link muted13" id="pushoff">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
+    ${ps.on ? '<button class="btn alt sm" id="pushtest">جرّب إشعار</button><button class="btn ghost sm" id="serverpush">جرّب من السيرفر</button><button class="link muted13" id="pushoff">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
     <div class="sub mt8" id="pushdiag"></div>
     ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
     <div class="sub mt8" id="alarmline"></div>
@@ -139,6 +139,11 @@ export async function accountView() {
   };
   const pon = document.getElementById('pushon'); if (pon) pon.onclick = () => act(async () => { await enablePush(); render(); });
   const poff = document.getElementById('pushoff'); if (poff) poff.onclick = () => act(async () => { await disablePush(); render(); });
+  // B5: إشعار حقيقي من السيرفر — بيتحط تذكير وقته عدّى، والفون بيسحبه في سؤاله الدوري
+  const sp = document.getElementById('serverpush'); if (sp) sp.onclick = () => act(async () => {
+    const r = await api('POST', '/api/notify/now-test', {});
+    toast(`السيرفر حط تذكير الساعة ${r.at} — هيوصلك مع سحب الفون (خلال دقايق)`);
+  });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {
     const sn = shellNotify();
     if (!sn) { toast('التجربة دي في التطبيق بس'); return; }

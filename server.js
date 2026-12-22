@@ -3580,7 +3580,22 @@ async function dueFor(user, ctx = {}) {
   const now = ctx.now || hhmm(); const nowMin = ctx.nowMin ?? hhmmMin(now);
   const solar = ctx.solar || solarToday();
   const items = [];
-  // التذكيرات اللي وقتها عدّى قبل ما الموبايل يسأل: بتترجّع مع الطلب بدل ما تختفي في السكات،
+  // B5: إشعار تجريبي حقيقي من غير أي تزييف محلي — السيرفر بيعمل تذكير وقته عدّى دقيقة،
+// والفون لازم يسحبه بنفسه (نفس مسار dueFor) ويعرضه. لو ماجاش، سجل السحب على الكارت بيقول
+// السؤال وصل ولا لأ، وبيرجع كام عنصر.
+route('POST', '/api/notify/now-test', {}, async ({ user }) => {
+  const m = (hhmmMin(hhmm()) - 1 + 1440) % 1440;
+  const at = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const title = `اختبار إشعار · ${time12(at)}`;
+  const r = await one(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,private)
+    VALUES ($1,$2,'other',$3,$4,$5::text[],$6,false) RETURNING id`,
+    user.household_id, user.id, title, 'التذكير ده عمله السيرفر بنفسه. مفيش أي حاجة محلية بتعمله.', '{daily}', at);
+  // يتشال بعد ١٠ دقايق عشان مايفضلش في يومه ولا في «فات النهارده»
+  setTimeout(() => { q('DELETE FROM routines WHERE id=$1', r.id).catch(() => {}); }, 10 * 60e3);
+  return { ok: true, id: r.id, at, key: 'routine:' + r.id };
+});
+
+// التذكيرات اللي وقتها عدّى قبل ما الموبايل يسأل: بتترجّع مع الطلب بدل ما تختفي في السكات،
   // عشان الشاشة تقول «فات النهارده» بدل ما يبقى «مفيش إشعار» و«الإشعار ضاع» شكلهم واحد
   const missed = [];
   items.missed = missed;
