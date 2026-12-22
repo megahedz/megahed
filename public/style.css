@@ -49,7 +49,7 @@
   --tabs-gap:16px;
   --fab:62px;
   /* everything the floating bar and the floating chat button cover, so no list ends under them */
-  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + 30px + env(safe-area-inset-bottom));
+  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + 76px + env(safe-area-inset-bottom));
   --font:"Noto Sans Arabic","SF Arabic","Geeza Pro","Segoe UI",Tahoma,system-ui,sans-serif;
 }
 :root[data-theme=dark]{
@@ -802,10 +802,10 @@ header.top2 .ndot{
 /* ---------- the + in the bar, and the quick-add sheet ---------- */
 nav.tabs .tabplus{
   flex:none;width:66px;display:grid;place-items:center;border:0;background:transparent;padding:0;cursor:pointer;
-  margin-top:-26px;color:var(--on-accent);
+  margin-top:-56px;color:var(--on-accent);
 }
 nav.tabs .tabplus svg.pi{
-  width:58px;height:58px;padding:15px;box-sizing:border-box;border-radius:50%;
+  width:52px;height:52px;padding:14px;box-sizing:border-box;border-radius:50%;
   background:linear-gradient(160deg,var(--accent-2),var(--accent));color:var(--on-accent);
   box-shadow:0 18px 32px -16px rgba(20,90,180,.95),inset 0 1px 0 rgba(255,255,255,.35);
   transition:transform .16s var(--ease);
@@ -1116,3 +1116,18 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .pickrow .pn{font-weight:700;font-size:14px}
 .pickrow .pq{width:100%;text-align:center;padding:7px 6px}
 .pickrow .pu{font-size:12.5px;color:var(--ink2);font-weight:600}
+
+/* إجراءات الكارت زي «كل المواعيد»: لينك شكل، مش لينك تحته خط */
+.card a.link,.card .link,.mlink,.chead a,.card h2 a{text-decoration:none}
+/* ===== نظام الواجهة الأزرق (مرجع: تطبيق البايك) — على فرع ui-blue =====
+   نفس التوكنز، بس مطبّقة: أسطح غامقة نيفي بلا بيفيل، صفوف مضغوطة، أرقام على اليمين
+   بخط Tabular، سطوح فاتحة من نفس النظام. مفيش لافندر ومفيش تدرّج بنفسجي. */
+:root{ --r:20px; --r-sm:14px; }
+body{ font-size:var(--fs-14); }
+.card{ border-radius:var(--r-20); }
+.card h2{ font-size:var(--fs-16); letter-spacing:-.1px; }
+.card .row, .appt, .m, .keyline{ font-variant-numeric:tabular-nums; }
+.appt{ padding:10px 0; border-top:1px solid var(--line); }
+.appt:first-of-type{ border-top:0; }
+.tab, .tabs a{ font-size:var(--fs-12); }
+/* الغامق: نيفي عميق بلا بيفيل داخلي — عمق من ظل خارجي ناعم بس */
