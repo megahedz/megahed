@@ -89,12 +89,13 @@ console.log('ok الدهب: من الأونصة العالمية للجرام 21
 // --- الدهب من gold-api: أونصة بالدولار × سعر الدولار، ومفيش أرقام مخترعة لو الرد ناقص ---
 // الصاغة: سعر مصري حقيقي + دولار صاغة محسوب من الجرام ٢٤ ÷ الجرام العالمي
 const local = parseGoldLocal({
-  prices: { '24': { buy: 6531, sell: 6508 }, '21': { buy: 5715, sell: 5695 }, gold_pound: { buy: 45720, sell: 45560 } },
+  prices: { '24': { buy: 6531, sell: 6508 }, '21': { buy: 5715, sell: 5695 }, '18': { buy: 4899, sell: 4882 }, gold_pound: { buy: 45720, sell: 45560 } },
   price_changed_at: '2026-12-21T20:47:03Z', checked_at: '2026-12-21T21:59:03Z', date_cairo: '2026-12-21',
   market_hours: { open: '11:00', close: '23:59' },
 }, { price: 3664.37 });
 assert.equal(local.gram21_sell, 5695, 'جرام ٢١ بيع الصاغة زي ما الفيد رجّعه');
 assert.equal(local.pound_sell, 45560, 'والجنيه الذهب من الفيد مباشرة، مش محسوب');
+assert.equal(local.gram18_sell, 4882, 'وجرام ١٨ كمان من الفيد');
 assert.equal(local.sagha_usd, 55.24, 'دولار الصاغة = ٦٥٠٨ ÷ ١١٧.٨١');
 assert.equal(local.checked_at, '2026-12-21T21:59:03Z', 'ومعاه وقت آخر تحديث');
 assert.throws(() => parseGoldLocal({ prices: {} }, { price: 3600 }), /gold/i, 'فيد من غير عيارات بيفشل');

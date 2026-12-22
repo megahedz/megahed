@@ -115,6 +115,7 @@ export function goldSheet(g) {
       ${pair('الجنيه الذهب (٨ جرام عيار ٢١)', x.pound_buy, x.pound_sell)}
       ${pair('جرام 21', x.gram21_buy, x.gram21_sell)}
       ${pair('جرام 24', x.gram24_buy, x.gram24_sell)}
+      ${pair('جرام 18', x.gram18_buy, x.gram18_sell)}
       ${x.sagha_usd == null ? '' : `<div class="row flat"><div class="t">دولار الصاغة (محسوب)</div><b>${x.sagha_usd} <small>ج</small></b></div>`}
     <div class="mt10">
       ${row('جرام 24', x.gram24)}
