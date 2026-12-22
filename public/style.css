@@ -36,18 +36,28 @@
   --r-sm:14px;   /* الأزرار والحقول والخلايا */
   --sh1:0 1px 2px rgba(16,52,92,.04),0 10px 30px -22px rgba(18,72,140,.35);
   --sh2:0 10px 24px -14px rgba(20,90,180,.55),0 2px 6px -3px rgba(20,90,180,.3);
+  /* ---------- توكنز الواجهة (مقترح المستخدم، بدرجات الأزرق اللي في التطبيق) ----------
+     سلّم الخطوط، الانحناءات، وإيقاع المسافات في مكان واحد. القيم القديمة (--r و--r-sm)
+     لسه موجودة ومابتتغيّرش، دي أسماء زيادة بتتحوّل تدريجيًا على الشاشات. */
+  --fs-12:12px; --fs-14:14px; --fs-16:16px; --fs-20:20px; --fs-24:24px;
+  --r-10:10px; --r-14:14px; --r-20:20px; --r-pill:999px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px;
+  --e1:0 3px 10px -6px rgba(16,52,92,.28),0 1px 2px rgba(16,52,92,.05);
+  --e2:0 14px 30px -20px rgba(16,52,92,.42),0 3px 10px -8px rgba(16,52,92,.20);
   --ease:cubic-bezier(.2,.7,.2,1);
   --tabs:70px;
   --tabs-gap:16px;
   --fab:62px;
   /* everything the floating bar and the floating chat button cover, so no list ends under them */
-  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + 30px + env(safe-area-inset-bottom));
+  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + 76px + env(safe-area-inset-bottom));
   --font:"Noto Sans Arabic","SF Arabic","Geeza Pro","Segoe UI",Tahoma,system-ui,sans-serif;
 }
 :root[data-theme=dark]{
   color-scheme:dark;
   --page:#000000;
-  --page-top:#04080d;
+    --e1:0 3px 10px -6px rgba(0,0,0,.9),0 1px 2px rgba(0,0,0,.7);
+  --e2:0 16px 34px -22px rgba(0,0,0,1),0 3px 10px -8px rgba(0,0,0,.9);
+--page-top:#04080d;
   --glow-1:rgba(30,111,217,.24);
   --glow-2:rgba(86,180,255,.14);
   --glass:rgba(18,18,20,.66);
@@ -792,10 +802,10 @@ header.top2 .ndot{
 /* ---------- the + in the bar, and the quick-add sheet ---------- */
 nav.tabs .tabplus{
   flex:none;width:66px;display:grid;place-items:center;border:0;background:transparent;padding:0;cursor:pointer;
-  margin-top:-26px;color:var(--on-accent);
+  margin-top:-56px;color:var(--on-accent);
 }
 nav.tabs .tabplus svg.pi{
-  width:58px;height:58px;padding:15px;box-sizing:border-box;border-radius:50%;
+  width:52px;height:52px;padding:14px;box-sizing:border-box;border-radius:50%;
   background:linear-gradient(160deg,var(--accent-2),var(--accent));color:var(--on-accent);
   box-shadow:0 18px 32px -16px rgba(20,90,180,.95),inset 0 1px 0 rgba(255,255,255,.35);
   transition:transform .16s var(--ease);
@@ -1106,3 +1116,18 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 .pickrow .pn{font-weight:700;font-size:14px}
 .pickrow .pq{width:100%;text-align:center;padding:7px 6px}
 .pickrow .pu{font-size:12.5px;color:var(--ink2);font-weight:600}
+
+/* إجراءات الكارت زي «كل المواعيد»: لينك شكل، مش لينك تحته خط */
+.card a.link,.card .link,.mlink,.chead a,.card h2 a{text-decoration:none}
+/* ===== نظام الواجهة الأزرق (مرجع: تطبيق البايك) — على فرع ui-blue =====
+   نفس التوكنز، بس مطبّقة: أسطح غامقة نيفي بلا بيفيل، صفوف مضغوطة، أرقام على اليمين
+   بخط Tabular، سطوح فاتحة من نفس النظام. مفيش لافندر ومفيش تدرّج بنفسجي. */
+:root{ --r:20px; --r-sm:14px; }
+body{ font-size:var(--fs-14); }
+.card{ border-radius:var(--r-20); }
+.card h2{ font-size:var(--fs-16); letter-spacing:-.1px; }
+.card .row, .appt, .m, .keyline{ font-variant-numeric:tabular-nums; }
+.appt{ padding:10px 0; border-top:1px solid var(--line); }
+.appt:first-of-type{ border-top:0; }
+.tab, .tabs a{ font-size:var(--fs-12); }
+/* الغامق: نيفي عميق بلا بيفيل داخلي — عمق من ظل خارجي ناعم بس */
