@@ -61,6 +61,9 @@ export async function accountView() {
   const tEl = document.getElementById('pushtitle');
   const sEl = document.getElementById('pushsub');
   if (head && tEl && sEl) { tEl.textContent = head.title; sEl.textContent = head.sub; }
+  // الحالة بتتقرا من جديد كل ما الشاشة تبان: هو بيغيّر الإذن من إعدادات أندرويد ويرجع،
+  // فلازم الكارت يقول الحقيقة وقت ما هو شايفه، مش اللي كان وقت ما الشاشة اترسمت
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); }, { once: true });
   if (pdl) shellDiag().then((lines) => {
     if (!lines || !lines.length || !pdl.isConnected) return;
     // كل سطر حلقة في السلسلة، عشان اللي يقرا يعرف فين بالظبط الوقفة

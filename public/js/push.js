@@ -31,7 +31,19 @@ export async function shellDiag() {
   else if (tryAt) lines.push(`آخر محاولة ${hm(tryAt)} فشلت${d.fails ? ` (${d.fails === 1 ? 'محاولة واحدة' : d.fails === 2 ? 'محاولتين' : `${d.fails} محاولات`} ورا بعض)` : ''}${d.err ? ' · ' + d.err : ' · مفيش رد'}`);
   else lines.push('السيرفر: لسه مسألش ولا مرة');
   if (okAt && Number(d.fails) > 0) lines.push(`بعد آخر نجاح: ${d.fails === 1 ? 'محاولة فشلت' : `${d.fails} محاولات فشلت`}`);
-  lines.push(d.perm ? (d.allowed ? 'الإذن: ممنوح' : 'الإذن: ممنوح، بس أندرويد قافل إشعارات التطبيق') : 'الإذن: مش مدّي — مش هيوصلك حاجة');
+  // الإذن من مصدرين مختلفين، وبنسمّي اللي بيقول «مقفول» بدل ما نجمعهم في كلمة واحدة:
+  //   perm    = checkSelfPermission(POST_NOTIFICATIONS) — إذن أندرويد للتطبيق
+  //   allowed = areNotificationsEnabled() — مفتاح إشعارات التطبيق في إعدادات النظام
+  // الشل القديم مابيبعتش perm أصلاً، و«مش عارف» مش معناها «ممنوع».
+  if (d.perm === undefined || d.perm === null) {
+    lines.push('الإذن: الشل ده مابيبعتش حالة الإذن — حدّث التطبيق عشان السطر ده يبان صح');
+  } else if (!d.perm) {
+    lines.push('الإذن: مرفوض من أندرويد — من غير إذن مفيش إشعار بيطلع، دوس «افتح إعدادات إشعارات التطبيق» تحت');
+  } else if (d.allowed === false) {
+    lines.push('الإذن: ممنوح للتطبيق، بس إشعارات التطبيق مقفولة من إعدادات النظام');
+  } else {
+    lines.push('الإذن: ممنوح');
+  }
   const imp = Number(d.ch);
   if (imp === 99) lines.push('القناة: لسه ماتعملتش (هتتعمل أول تذكير)');
   else if (imp === -1) lines.push('القناة: أندرويد قديم، مفيش قنوات');
@@ -61,8 +73,8 @@ export const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4);
  */
 export function pushHeadline(d, ps) {
   if (!d || !d.run === undefined) return null;
-  if (d.perm === false) return { on: false, title: 'مقفولة', sub: 'أندرويد مش مدّي للتطبيق إذن الإشعارات. مش هيوصلك حاجة.' };
-  if (d.allowed === false) return { on: false, title: 'مقفولة', sub: 'إشعارات التطبيق مقفولة من إعدادات الموبايل.' };
+  if (d.perm === false) return { on: false, title: 'مقفولة', sub: 'أندرويد مرفّض إذن الإشعارات للتطبيق. افتح إعدادات إشعارات التطبيق من تحت واسمح.' };
+  if (d.allowed === false) return { on: false, title: 'مقفولة', sub: 'الإذن ممنوح، بس إشعارات التطبيق مقفولة من إعدادات النظام.' };
   if (Number(d.ch) === 0) return { on: false, title: 'مقفولة', sub: 'قناة التذكيرات نفسها مقفولة في إعدادات الإشعارات.' };
   if (d.run === false) return { on: false, title: 'واقفة', sub: 'مفيش حاجة بتسأل السيرفر دلوقتي. دوس «شغّل» وترجع تسأل كل دقيقة.' };
   if (d.exact === false && d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة، والبطارية محسّنة. اسمح بالاتنين تحت عشان تيجي في وقتها.' };

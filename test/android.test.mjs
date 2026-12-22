@@ -211,3 +211,12 @@ assert.ok(main.includes('ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS'), 'وإع�
 const acct = read('public/js/screens/account.js');
 assert.ok(acct.includes("data-fix=\"${k}\"") && acct.includes("sn.settings(b.dataset.fix)"), 'والكارت بيرسم زرار لكل سطر معطول وبينادي الجسر');
 assert.ok(acct.includes('أندرويد رافض إشعارات التطبيق ده'), 'وبيقول صريح إن أندرويد هو اللي رافض، مش يسيبله يكتشف');
+
+// حالة الإذن: مصدرين، وبنسمّي اللي بيقول «مقفول»، و«مش عارف» مش «ممنوع»
+const push = read('public/js/push.js');
+assert.ok(push.includes("if (d.perm === undefined || d.perm === null)"), 'شل قديم مابيبعتش perm: بنقول مش عارف مش ممنوع');
+assert.ok(push.includes('الإذن: ممنوح للتطبيق، بس إشعارات التطبيق مقفولة من إعدادات النظام'),
+  'لو الإذن ممنوح والنظام قافل، بنسمّي المصدر');
+assert.ok(push.includes('الإذن: مرفوض من أندرويد'), 'ولو الإذن نفسه مرفوض، بنقول ده صريح');
+assert.ok(/checkSelfPermission\(Manifest\.permission\.POST_NOTIFICATIONS\)/.test(main), 'الإذن بيتقرا من checkSelfPermission (مش من كاش)');
+assert.ok(main.includes('nm.areNotificationsEnabled()'), 'ومفتاح النظام من areNotificationsEnabled');
