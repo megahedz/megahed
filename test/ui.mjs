@@ -195,7 +195,8 @@ try {
   assert.ok(!tt.includes('التنبيهات'), 'التنبيهات moved out of الرئيسية to the account screen');
   assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'الرئيسية carries no editors');
   const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs a')].map((a) => a.textContent.trim()));
-  assert.deepEqual(tabsTxt, ['الرئيسية', 'المواعيد', 'الاحتياجات', 'شهري'], 'four named tabs, and the + sits between المواعيد and الاحتياجات');
+  // البار اتغيّر بقراره (٢٠ ديسمبر): «نطبخ إيه» بدل «الاحتياجات» — التست كان لسه على القديم
+  assert.deepEqual(tabsTxt, ['الرئيسية', 'المواعيد', 'نطبخ إيه', 'شهري'], 'four named tabs, and the + sits between المواعيد and نطبخ إيه');
   const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs .tabplus'); const b = document.querySelector('nav.tabs a'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
   assert.ok(lifted, 'the + is lifted above the bar');
   await clickText(him, '[data-coffee]', '+'); await sleep(400);

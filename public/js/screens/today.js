@@ -138,6 +138,9 @@ export async function todayView() {
   state.missed = due.missed || [];
   const read = (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })();
   const pr = t.prayer; const cur = hb.adhkar;
+  // كارت «الباقي من مصروف البيت» رجع للرئيسية (طلب ٢٢ ديسمبر) — الرقم كان في «شهري» بس
+  const over = h.remaining != null && h.remaining < 0;
+  const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
   const rows = todayRows(hb);
   // نصيب اليوم ده هو اللي بلونه المليان؛ التاني بيبان لما تدوس عليه
   const adh = (part) => `<a class="hact ${part === cur ? 'solid' : 'ghost'} ${read[part] ? 'done' : ''}" href="#/adhkar?part=${part}">${read[part] ? '✓ ' : ''}${part === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'}</a>`;
@@ -171,6 +174,16 @@ export async function todayView() {
 
   <section class="card qscard"><h2>روح على طول</h2>
     <div class="qgrid">${quickFor().map(([k, label]) => `<a class="qtile" href="#/${k}">${ICON[k] || ICON.menu}<span>${esc(label)}</span></a>`).join('')}</div>
+  </section>
+
+  <section class="card mcard">
+    <h2>الباقي من مصروف البيت</h2>
+    ${h.budget == null
+      ? `<div class="big muted">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
+      : `<div class="mbig"><b class="${over ? 'neg' : ''}">${egp(h.remaining)}</b><span>من ${egp(h.budget)}</span></div>
+         <div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>
+         <div class="mfoot"><span>اتصرف ${egp(h.spent)}</span><span>${t.open_needs ? `${nf.format(t.open_needs)} احتياجات لسه متشتروش` : 'مفيش احتياجات ناقصة'}</span></div>`}
+    <a class="link mlink" href="#/needs">احتياجات الشهر ‹</a>
   </section>
 
   <div class="secthead">دلوقتي</div>
