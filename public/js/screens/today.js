@@ -37,6 +37,18 @@ export const todayRowHtml = (r) => `<div class="trow ${r.done ? 'done' : ''}">
 
 // «دلوقتي»: أربع خلايا صغيرة من /api/live. مصدر وقع يعني «مش متاح»، مش صفر ولا رقم قديم من غير وقته
 
+/** سوق الذهب المصري: ١١:٠٠–٢٣:٥٩ بتوقيت القاهرة */
+function isMarketClosed(now = new Date()) {
+  const h = Number(now.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Cairo' }));
+  return h < 11;
+}
+/** الفيد قديم لو آخر تحديث أقدم من ٩٠ دقيقة، أو تاريخه مش النهارده في القاهرة */
+function isGoldStale(iso) {
+  if (!iso) return true;
+  const t = new Date(iso).getTime(); if (Number.isNaN(t)) return true;
+  return Date.now() - t > 90 * 60e3;
+}
+
 export function nowCell(id, label, value, sub, { tone = '' } = {}) {
   const el = document.getElementById(id);
   if (!el) return;
@@ -54,18 +66,27 @@ export function liveNow(d) {
   const wash = w && w.ok && w.extra ? w.extra.wash : null;
   nowCell('now-wash', 'الغسيل', wash ? esc(wash.verdict) : '—', wash ? esc(wash.reason) : 'مش متاح',
     { tone: wash ? (wash.rain_at != null || wash.rain_pct >= 40 ? 'no' : wash.rain_pct >= 25 ? 'maybe' : 'yes') : '' });
-  const gr = g && g.ok && g.extra ? g.extra.gram21 : null;
-  // السعر عالمي محوّل من الأونصة + الدولار، ومش سعر الصاغة — وبنقول آخر تحديث امتى
-  const goldAt = gr != null && g.extra.at ? new Date(g.extra.at) : null;
-  const goldWhen = goldAt && !Number.isNaN(goldAt.getTime())
-    ? `آخر تحديث ${goldAt.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })} · عالمي`
-    : 'سعر عالمي محوّل';
-  nowCell('now-gold', 'الدهب · عيار 21', gr != null ? `${nf.format(gr)} <small>ج</small>` : '—', gr != null ? goldWhen : 'مش متاح');
+  // الصاغة: الجرام عيار ٢١ بيع/شراء + الجنيه الذهب + دولار الصاغة المحسوب، وآخر تحديث بتوقيت القاهرة
+  const x = (g && g.ok && g.extra) || {};
+  const cairoHM = (iso) => {
+    if (!iso) return '';
+    const d0 = new Date(iso); if (Number.isNaN(d0.getTime())) return '';
+    return d0.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
+  };
+  const updHM = cairoHM(x.checked_at || x.at);
+  const closed = isMarketClosed();
+  const stale = isGoldStale(x.checked_at || x.at);
+  const goldState = !g || !g.ok ? 'none' : closed ? 'closed' : stale ? 'stale' : 'live';
+  const sub = goldState === 'none' ? 'مش متاح'
+    : goldState === 'closed' ? `السوق مقفول${updHM ? ` · آخر تحديث ${updHM}` : ''}`
+    : goldState === 'stale' ? `مش محدّث${updHM ? ` · آخر تحديث ${updHM}` : ''}`
+    : `آخر تحديث ${updHM || '—'} القاهرة`;
+  const g21 = x.gram21_sell != null ? x.gram21_sell : x.value;
+  nowCell('now-gold', 'الدهب · عيار 21 · صاغة', g21 != null ? `${nf.format(g21)} <small>ج</small>` : '—', sub);
   const goldEl = document.getElementById('now-gold');
   if (goldEl) {
-    goldEl.title = 'محسوب من الأونصة العالمية × سعر الدولار — مش سعر الصاغة (من غير مصنعية ولا دمغة)';
-    // يدوس على الكارت يفتح باقي العيارات (٢٤، ٢٢، ٢١، ١٨) والجنيه الذهب
-    if (gr != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
+    goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — مش سعر عالمي محوّل';
+    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
   }
   const cnt = document.getElementById('newscount');
   if (cnt) cnt.textContent = d && d.sections ? `${d.sections} أقسام` : '';
@@ -78,8 +99,15 @@ export function goldSheet(g) {
     ? new Date(x.at).toLocaleString('ar-EG', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : '';
   const row = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}</div><b>${nf.format(val)} <small>ج</small></b></div>`);
-  sheet(`<div class="f"><h2>الدهب النهارده</h2>
-    <div class="sub">${when ? `آخر تحديث ${esc(when)}` : 'سعر عالمي محوّل'}</div>
+  // buy = اللي المشتري بيدفعه للمحل (المحل بيبيع بيه)، sell = اللي المحل بيشتري بيه
+  const pair = (label, buy, sell) => (buy == null && sell == null ? '' : `<div class="row flat"><div class="t">${esc(label)}<br><span class="muted13">المحل بيبيع / بيشتري</span></div><b>${buy == null ? '—' : nf.format(buy)}${sell == null ? '' : ` / ${nf.format(sell)}`} <small>ج</small></b></div>`);
+  sheet(`<div class="f"><h2>الدهب النهارده · صاغة</h2>
+    <div class="sub">${when ? `آخر تحديث ${esc(when)} القاهرة` : 'مش متاح'}</div>
+    <div class="mt10">
+      ${pair('الجنيه الذهب (٨ جرام عيار ٢١)', x.pound_buy, x.pound_sell)}
+      ${pair('جرام 21', x.gram21_buy, x.gram21_sell)}
+      ${pair('جرام 24', x.gram24_buy, x.gram24_sell)}
+      ${x.sagha_usd == null ? '' : `<div class="row flat"><div class="t">دولار الصاغة (محسوب)</div><b>${x.sagha_usd} <small>ج</small></b></div>`}
     <div class="mt10">
       ${row('جرام 24', x.gram24)}
       ${row('جرام 22', x.gram22)}
@@ -90,11 +118,11 @@ export function goldSheet(g) {
     <h3 class="mt10">الأونصة والدولار</h3>
     <div>
       ${x.ounce_usd != null ? `<div class="row flat"><div class="t">الأونصة بالدولار</div><b>$${nf.format(x.ounce_usd)}</b></div>` : ''}
-      ${x.ounce_egp != null ? `<div class="row flat"><div class="t">الأونصة بالجنيه</div><b>${nf.format(x.ounce_egp)} <small>ج</small></b></div>` : ''}
-      ${x.usd_egp != null ? `<div class="row flat"><div class="t">الدولار</div><b>${esc(String(x.usd_egp))} <small>ج</small></b></div>` : ''}
+      ${x.usd_gram != null ? `<div class="row flat"><div class="t">الجرام العالمي بالدولار</div><b>$${esc(String(x.usd_gram))}</b></div>` : ''}
     </div>
-    <div class="sub mt10">سعر عالمي محوّل من الأونصة × سعر الدولار — <b>مش سعر الصاغة</b>: مفيش مصنعية ولا دمغة ولا فرق محلات.
-    لو هتشتري، سعر المحل بيزيد عن كده.</div>
+    <div class="sub mt10">الأسعار دي <b>سعر الصاغة المصري</b> (بيع وشراء) من <b>api.gramaty.app</b>، وبتتحدّث كل دقيقة خلال ساعات السوق.
+    «دولار الصاغة» محسوب: جرام ٢٤ بالجنيه ÷ الجرام العالمي بالدولار، ومش سعر بنك.
+    الأسعار من غير مصنعية ولا دمغة، فسعر المحل بيزيد عن كده.</div>
     <button class="btn alt mt10" id="goldclose">اقفل</button></div>`);
   const b = document.getElementById('goldclose');
   if (b) b.onclick = closeSheet;

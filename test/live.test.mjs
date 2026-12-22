@@ -1,7 +1,7 @@
 // شريط «دلوقتي»: التحويل من ردّ المصدر للي الشريط بيرسمه. الردود دي اتسحبت فعلًا من المصادر
 // الأربعة ليلة ١٦ ديسمبر ٢٠٢٦، فالتست بيمشي على نفس الشكل اللي رجع، من غير أي طلب لبره.
 import assert from 'node:assert/strict';
-import { parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
+import { parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseGoldLocal, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
 
 // --- الحرارة: open-meteo، إسكندرية، ١٧.٤ في يوم ١٧ ديسمبر ---
 // رد open-meteo بشكل حقيقي (نفس الحقول اللي بيرجعها)، عشان التست يمشي على الشكل اللي جاي مش على اختراع
@@ -87,6 +87,21 @@ assert.ok(noUsd.gram21 > 0, 'وباقي الجرامات شغالة');
 console.log('ok الدهب: من الأونصة العالمية للجرام 21، ومفيش صفر لو الرد فاضي');
 
 // --- الدهب من gold-api: أونصة بالدولار × سعر الدولار، ومفيش أرقام مخترعة لو الرد ناقص ---
+// الصاغة: سعر مصري حقيقي + دولار صاغة محسوب من الجرام ٢٤ ÷ الجرام العالمي
+const local = parseGoldLocal({
+  prices: { '24': { buy: 6531, sell: 6508 }, '21': { buy: 5715, sell: 5695 }, gold_pound: { buy: 45720, sell: 45560 } },
+  price_changed_at: '2026-12-21T20:47:03Z', checked_at: '2026-12-21T21:59:03Z', date_cairo: '2026-12-21',
+  market_hours: { open: '11:00', close: '23:59' },
+}, { price: 3664.37 });
+assert.equal(local.gram21_sell, 5695, 'جرام ٢١ بيع الصاغة زي ما الفيد رجّعه');
+assert.equal(local.pound_sell, 45560, 'والجنيه الذهب من الفيد مباشرة، مش محسوب');
+assert.equal(local.sagha_usd, 55.24, 'دولار الصاغة = ٦٥٠٨ ÷ ١١٧.٨١');
+assert.equal(local.checked_at, '2026-12-21T21:59:03Z', 'ومعاه وقت آخر تحديث');
+assert.throws(() => parseGoldLocal({ prices: {} }, { price: 3600 }), /gold/i, 'فيد من غير عيارات بيفشل');
+const noSpot = parseGoldLocal({ prices: { '24': { sell: 6508 }, '21': { sell: 5695 } } }, {});
+assert.equal(noSpot.sagha_usd, null, 'لو الأونصة وقعت، الصاغة بتفضل ودولار الصاغة بيبقى null مش صفر');
+console.log('ok الصاغة: أسعار مصرية حقيقية، الجنيه من الفيد، ودولار الصاغة محسوب ومعلّم');
+
 const spot = parseGoldSpot({ price: 3657.75, updatedAt: '2026-12-20T09:16:01Z' }, { result: 'success', rates: { EGP: 54.146039 } });
 assert.equal(spot.ounce_usd, 3658);
 assert.equal(spot.ounce_egp, Math.round(3657.75 * 54.146039), 'الأونصة بالجنيه = الدولار × سعر الدولار');
