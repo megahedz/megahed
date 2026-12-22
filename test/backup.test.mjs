@@ -39,7 +39,7 @@ try {
   assert.match(exp.headers.get('content-disposition') || '', /attachment; filename="megaheds-home-\d{4}-\d{2}-\d{2}\.json"/);
   fs.writeFileSync(file, exp.text, { mode: 0o600 });
   const data = JSON.parse(exp.text);
-  assert.equal(data.app, 'megaheds-home'); assert.equal(data.format, 1);
+  assert.equal(data.app, 'megaheds-home'); assert.equal(data.format, 2, 'النسخة بقت فورمات ٢ (جداول بيانات المستخدم اللي كانت ناقصة)');
   assert.equal(data.users.length, 2); assert.equal(data.accounts.length, 1); assert.equal(data.salaries.length, 1);
   assert.equal(data.expenses.length, 1); assert.deepEqual(data.menu_links, [], 'the old drawer buttons table is kept in the backup, and it is empty'); assert.deepEqual(data.files, [], 'the files index is empty now that the screen is gone'); assert.deepEqual(data.alert_state, [], 'the server-alert state table is in the backup too'); assert.equal(data.messages.length, 2); assert.equal(data.budgets.length, 1);
   ok(`export: ${fs.statSync(file).size} bytes, ${data.users.length} users, ${data.messages.length} messages, downloaded as an attachment`);
@@ -71,6 +71,16 @@ try {
     assert.equal((await him2('POST', '/api/needs', { title: 'بعد الاسترجاع', est: '10' })).status, 200);
   assert.ok((await her2('GET', '/api/needs')).body.needs.some((x) => x.title === 'بعد الاسترجاع'));
   ok('restored database: both logins work, money, needs and chat are identical, and new rows still get fresh ids');
+  // أي جدول بيانات مستخدم جديد لازم يدخل النسخة الاحتياطية تلقائيًا. الجداول اللي برّا بقصد:
+  // أسرار/توكنات/لوجز/كاشات/مكتبة جاهزة/إعدادات التطبيق العامة.
+  const dbjs = fs.readFileSync(new URL('../lib/db.js', import.meta.url), 'utf8');
+  const created = [...dbjs.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+  const exported = new Set([...dbjs.matchAll(/\{ name: '(\w+)'/g)].map((m) => m[1]));
+  const NOT_USER_DATA = new Set(['app_settings', 'audit_log', 'device_tokens', 'dish_library', 'live_cache', 'login_fails', 'login_locks', 'poll_log', 'push_log', 'push_subs', 'recovery_codes']);
+  const forgotten = [...new Set(created)].filter((t) => !exported.has(t) && !NOT_USER_DATA.has(t));
+  assert.deepEqual(forgotten, [], 'كل جدول بيانات مستخدم لازم يكون في TABLES: ' + forgotten.join(', '));
+  ok('النسخة الاحتياطية: مفيش جدول بيانات مستخدم ناسي');
+
   console.log(`\nbackup and restore: ${n} checks passed`);
 } catch (err) {
   console.error('FAILED', err); process.exitCode = 1;
