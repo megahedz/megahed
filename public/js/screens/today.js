@@ -116,11 +116,55 @@ export function liveNow(d) {
       + `<span class="ns">${updHM ? `آخر تحديث ${updHM}` : 'مفيش تحديث'}</span>`;
     usdEl.classList.toggle('wide', true);
   }
-  const cnt = document.getElementById('newscount');
-  if (cnt) cnt.textContent = d && d.sections ? `${d.sections} أقسام` : '';
 }
 
 // باقي العيارات: نفس السعر العالمي محوّل، وكل عيار بنسبته من الجرام ٢٤
+// كارت الأخبار اللي بيلف: آخر خبر من كل قسم من الستة، كل واحد ٣ ثواني، والانتقال تلاشي
+// (أهدى من الانزلاق ومابيعملش layout shift). الارتفاع ثابت من الـCSS، والتايمر بيقف لما الشاشة
+// مش ظاهرة أو البرنامج في الخلفية، وبيتشال خالص لو مفيش أخبار.
+const NEWS_EVERY_MS = 3000;
+const newsRot = { els: [], i: 0, timer: null, box: null };
+
+function stopNewsRot() { if (newsRot.timer) { clearInterval(newsRot.timer); newsRot.timer = null; } }
+
+function stepNewsRot() {
+  const els = newsRot.els;
+  if (!els.length) { stopNewsRot(); return; }
+  // الشاشة اتغيّرت (روحنا لصفحة تانية): مفيش داعي نكمل على عناصر مش موجودة
+  if (!newsRot.box || !document.body.contains(newsRot.box)) { stopNewsRot(); newsRot.els = []; return; }
+  if (document.hidden) return;                     // مش ظاهر = مفيش حركة
+  els[newsRot.i].classList.remove('on');
+  newsRot.i = (newsRot.i + 1) % els.length;
+  els[newsRot.i].classList.add('on');
+}
+
+function startNewsRot() {
+  if (newsRot.timer || newsRot.els.length < 2 || document.hidden) return;
+  newsRot.timer = setInterval(stepNewsRot, NEWS_EVERY_MS);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopNewsRot(); else startNewsRot();
+});
+
+async function loadNewsRot() {
+  const box = document.getElementById('newsrot');
+  const body = document.getElementById('nrbody');
+  if (!box || !body) return;
+  newsRot.box = box; newsRot.els = []; newsRot.i = 0;
+  stopNewsRot();
+  let d = null;
+  try { d = await api('GET', '/api/news'); } catch { d = null; }
+  const items = ((d && d.sections) || [])
+    .map((sec) => { const it = (sec.items || [])[0]; return it && it.title ? { title: it.title, section: sec.title } : null; })
+    .filter(Boolean);
+  if (!items.length) { box.hidden = true; return; }   // مفيش أخبار: الكارت مش بيبان فاضي
+  body.innerHTML = items.map((it, i) => `<div class="nri${i === 0 ? ' on' : ''}"><span class="nrt">${esc(it.title)}</span><span class="nrs">${esc(it.section)}</span></div>`).join('');
+  box.hidden = false;
+  newsRot.els = [...body.children];
+  startNewsRot();
+}
+
 // كارت السيرفر في الرئيسية: قراءة بس، من نفس اللي شاشة السيرفر بتقراه (`/api/server/direct`).
 // لو الداتا ناقصة الكارت بيبان مختصر («مش متاح») ومابيوقعش — ومفيش أي أمر كتابة هنا.
 const gb = (n) => `${nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10)} جيجا`;
@@ -273,9 +317,13 @@ export async function todayView() {
 
   ${coffeeCard(hb.coffee)}
 
-  <a class="card newsrow" href="#/news"><div class="ninfo"><b>الأخبار</b><span id="newscount">بيجيب…</span></div><i class="chev">‹</i></a>`);
+  <a class="card newsrot" id="newsrot" href="#/news" hidden>
+    <div class="nrhead"><b>آخر الأخبار</b><i class="chev">‹</i></div>
+    <div class="nrbody" id="nrbody"></div>
+  </a>`);
   bindTicks($app);
   loadLive();
+  loadNewsRot();
   const mini = document.getElementById('srvmini');
   if (mini) loadServerMini(mini);
   // المواعيد بتتعلّم زيّ الورد: علامة لكل يوم
