@@ -11,7 +11,12 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== 'mh-data').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  // نسخة جديدة = مفيش حاجة من القديمة تفضل: الـshell القديم **وكاش البيانات** (mh-data) بيتشالوا
+  // كلهم. قبل كده mh-data كانت بتفضل، فالصفحة الجديدة كانت تقرا ردود قديمة (زي كارت الدهب
+  // اللي فضل «مش متاح» بعد ما الداتا رجعت). الردود دي شبكة-أول أصلاً، فبترجع تتعبى في أول طلب.
+  e.waitUntil(caches.keys()
+    .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request; const url = new URL(req.url);

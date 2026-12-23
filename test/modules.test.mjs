@@ -61,3 +61,12 @@ const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'ut
 assert.ok(css.length > 5000, 'والستايل كله في style.css');
 
 console.log(`ok الموديولات: ${files.length} ملف، كل واحد في مكانه، ومفيش ستايل ثابت في الكود (${dynamic} ستايل ديناميكي بس)`);
+
+// 6. الـservice worker: نسخة جديدة بتمسح كل كاش قديم — الـshell **والداتا** كمان.
+// قبل كده mh-data كانت بتفضل، فالصفحة الجديدة تقرا ردود قديمة (كارت الدهب فضل «مش متاح» بعد ما رجعت).
+const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+const act = sw.slice(sw.indexOf("addEventListener('activate'"), sw.indexOf("addEventListener('fetch'"));
+assert.ok(act.includes('caches.keys()'), 'الـactivate بيدور على الكاشات');
+assert.ok(!act.includes("k !== 'mh-data'"), 'ومابيسيبش كاش الداتا القديم وراه');
+assert.ok(/filter\(\(k\) => k !== CACHE\)/.test(act), 'وبيمسح كل اللي مش كاش النسخة الحالية');
+
