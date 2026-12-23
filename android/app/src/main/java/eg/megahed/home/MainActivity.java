@@ -791,6 +791,16 @@ public class MainActivity extends Activity {
                         i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
                         if (Build.VERSION.SDK_INT >= 26) i.putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+                    } else if (k.equals("channel")) {
+                        // قناة التذكيرات نفسها: لو أندرويد كتمها، ده المكان اللي بيتفتح منها
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            i = new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+                                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, ReminderService.CHANNEL);
+                        } else {
+                            i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                        }
                     } else if (k.equals("battery")) {
                         i = new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
                     } else {

@@ -36,7 +36,11 @@ import java.util.Set;
  */
 public class ReminderService extends Service {
     static final String CHANNEL = "mh-reminders";        // the reminders themselves: high, so they arrive
-    static final String QUIET = "mh-service";             // the line that keeps the service alive: silent and small
+    // قناة الخدمة: معرّف جديد. أندرويد بيثبّت **اسم** القناة أول مرة بتتعمل، فلو غيّرنا الاسم على
+    // نفس المعرّف القديم (mh-service) كان هيفضل «تذكيرات البيت» على تليفونه — قناتين بنفس الاسم
+    // وواحدة منهم مكتومة بالغلط. المعرّف الجديد بيضمن إن الاسم الجديد يبان فعلاً.
+    static final String QUIET = "mh-service2";
+    static final String QUIET_OLD = "mh-service";
     static final int FOREGROUND_ID = 4712;
     private static final long EVERY_MS = 60_000L;
     // لون البرنامج على أيقونة الإشعار (أندرويد بيلوّنها لو حطينا اللون ده)
@@ -67,7 +71,7 @@ public class ReminderService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH);
             ch.setShowBadge(true);
-            NotificationChannel quiet = new NotificationChannel(QUIET, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_MIN);
+            NotificationChannel quiet = new NotificationChannel(QUIET, getString(R.string.svc_channel), NotificationManager.IMPORTANCE_MIN);
             quiet.setShowBadge(false);
             quiet.setSound(null, null);
             quiet.enableVibration(false);
@@ -95,8 +99,15 @@ public class ReminderService extends Service {
     /** the permanent line that keeps the service alive; the real reminders come through separately */
     private Notification quiet() {
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(this, QUIET) : new Notification.Builder(this);
+        // الدوس على السطر الدايم بيفتح كارت التنبيهات، عشان يبقى واضح إنه هو اللي بيوصّل التذكيرات
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra("url", "#/account");
+        PendingIntent pi = PendingIntent.getActivity(this, 4712, open,
+            PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         return b.setContentTitle(getString(R.string.rem_title)).setContentText(getString(R.string.rem_text))
             .setSmallIcon(R.drawable.ic_stat_reminder).setColor(ACCENT).setOngoing(true)
+            .setContentIntent(pi)
             .setPriority(Notification.PRIORITY_MIN).build();
     }
 

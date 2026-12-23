@@ -7,9 +7,10 @@ import fs from 'node:fs';
 
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const man = read('android/app/src/main/AndroidManifest.xml');
-const svc = read('android/app/src/main/java/eg/megahed/home/ReminderService.java');
+
 const main = read('android/app/src/main/java/eg/megahed/home/MainActivity.java');
 const boot = read('android/app/src/main/java/eg/megahed/home/BootReceiver.java');
+const svc = read('android/app/src/main/java/eg/megahed/home/ReminderService.java');
 const build = read('android/build.sh');
 // الشاشات بقت موديولات تحت public/js، فالفحص بيقرا اللي بيتحمّل فعلًا كله
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(new URL(e.name + '/', dir)) : [fs.readFileSync(new URL(e.name, dir), 'utf8')]));
@@ -220,6 +221,22 @@ assert.ok(push.includes('الإذن: ممنوح للتطبيق، بس إشعار
 assert.ok(push.includes('الإذن: مرفوض من أندرويد'), 'ولو الإذن نفسه مرفوض، بنقول ده صريح');
 assert.ok(/checkSelfPermission\(Manifest\.permission\.POST_NOTIFICATIONS\)/.test(main), 'الإذن بيتقرا من checkSelfPermission (مش من كاش)');
 assert.ok(main.includes('nm.areNotificationsEnabled()'), 'ومفتاح النظام من areNotificationsEnabled');
+
+// قناتين بنفس الاسم كانوا بيتلخبطوا في إعدادات أندرويد: «تذكيرات البيت» للقناة العالية
+// و«تذكيرات البيت» كمان لسطر الخدمة الدايم (MIN) — فكان بيكتم التذكيرات وهو فاكر إنه بيكتم الخدمة.
+const strings = read('android/app/src/main/res/values/strings.xml');
+assert.ok(/QUIET = "mh-service2"/.test(svc), 'قناة الخدمة بمعرّف جديد عشان اسمها يتغيّر على التليفون');
+assert.ok(svc.includes('getString(R.string.svc_channel)'), 'وقناة الخدمة باسمها الجديد');
+assert.ok(svc.includes('getString(R.string.rem_channel)') && svc.includes('IMPORTANCE_HIGH'), 'وقناة التذكيرات لسه «تذكيرات البيت» وHIGH');
+assert.ok(/svc_channel">الخدمة شغالة في الخلفية</.test(strings), 'اسم قناة الخدمة: «الخدمة شغالة في الخلفية»');
+assert.ok(/rem_text">دي مش تذكير — دي اللي بتوصّل التذكيرات</.test(strings), 'ونصها بيقول إنها مش تذكير');
+assert.ok(svc.includes('open.putExtra("url", "#/account")'), 'والدوس على سطر الخدمة بيفتح كارت التنبيهات');
+assert.ok(main.includes('ACTION_CHANNEL_NOTIFICATION_SETTINGS') && main.includes('EXTRA_CHANNEL_ID'), 'والكارت بيفتح قناة التذكيرات نفسها لو مكتومة');
+const acc = read('public/js/screens/account.js');
+assert.ok(acc.includes("['channel'") && acc.includes('افتح قناة التذكيرات'), 'وفيه خطوة واحدة لفتح القناة');
+assert.ok(read('public/js/push.js').includes('مكتومة من إعدادات أندرويد'), 'والتشخيص بيقول إن القناة مكتومة');
+// السطر الدايم بيتنشر مرة واحدة عند تشغيل الخدمة، مش مع كل لفة
+assert.equal((svc.match(/startForeground\(/g) || []).length <= 3, true, 'startForeground في onCreate بس');
 
 // السبلاش: أندرويد ١٢+ بيرسم الأيقونة على ٢٨٨dp، فأي @mipmap فيها (١٩٢px) بتتكبّر ٦× وتطلع طرية.
 // الفاتح كان متجه من الأول؛ الغامق كان لسه على الـmipmap — وده اللي كان بيبان مبكسّل في الوضع الغامق.

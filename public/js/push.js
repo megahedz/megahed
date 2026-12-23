@@ -53,7 +53,7 @@ export async function shellDiag() {
   const imp = Number(d.ch);
   if (imp === 99) lines.push('القناة: لسه ماتعملتش (هتتعمل أول تذكير)');
   else if (imp === -1) lines.push('القناة: أندرويد قديم، مفيش قنوات');
-  else if (imp === 0) lines.push('القناة: مقفولة من إعدادات الإشعارات');
+  else if (imp === 0) lines.push('القناة: «تذكيرات البيت» مكتومة من إعدادات أندرويد — التذكيرات مش هتوصلك غير لما تفتحها');
   else if (imp >= 4) lines.push(`القناة: عالية (${imp}) — صوت وبانر`);
   else if (imp >= 3) lines.push(`القناة: متوسطة (${imp}) — من غير صوت`);
   else lines.push(`القناة: ${imp} — هادية، ممكن تبان في السجل بس`);

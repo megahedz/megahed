@@ -193,7 +193,10 @@ try {
   await nav(him, '#/today'); await sleep(400);
   const tt = await text(him);
   // اللوحة الجديدة: الصلاة الجاية فوق، وبعدها النهاردة، وفلوس البيت، ودلوقتي، والقهوة، والأخبار
-  assert.ok(tt.includes('النهارده') && tt.includes('الباقي من مصروف البيت') && tt.includes('دلوقتي') && tt.includes('القهوة') && tt.includes('الأخبار'), 'الرئيسية is the board');
+  // كارت «الباقي من مصروف البيت» اتشال بقراره ٢٣ ديسمبر، ومكانه بقى كارت السيرفر (للمالك)
+  assert.ok(tt.includes('النهارده') && tt.includes('دلوقتي') && tt.includes('القهوة') && tt.includes('الأخبار'), 'الرئيسية is the board');
+  assert.ok(!tt.includes('الباقي من مصروف البيت'), 'كارت مصروف البيت مش على الرئيسية');
+  assert.ok(tt.includes('السيرفر'), 'ومكانه كارت السيرفر');
   assert.ok(!tt.includes('التنبيهات'), 'التنبيهات moved out of الرئيسية to the account screen');
   assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'الرئيسية carries no editors');
   const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs a')].map((a) => a.textContent.trim()));

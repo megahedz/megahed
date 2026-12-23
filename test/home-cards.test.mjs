@@ -1,0 +1,87 @@
+// الرئيسية بعد دفعة ٢٣ ديسمبر: كارت مصروف البيت اتشال، مكانه كارت سيرفر (قراءة بس، بيفتح شاشة
+// السيرفر الموجودة)، وكارت الدولار بيعرض تلات أسعار مستقلة كل واحد بوحدته.
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+import pg from 'pg';
+import { scratchDb, startServer, client } from './lib.mjs';
+
+const db = await scratchDb();
+const port = 4030 + Math.floor(Math.random() * 9);
+const { srv, base } = await startServer(db.url, port, { LIVE_INTERVAL_MINUTES: '0', PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', MONITOR_INTERVAL_MINUTES: '0' });
+const him = client(base);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let n = 0; const ok = (m) => console.log(`ok ${++n} - ${m}`);
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
+let c = null;
+try {
+  await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'passpass1' });
+  c = new pg.Client({ connectionString: db.url }); await c.connect();
+  const seed = async (key, body) => {
+    if (body === null) { await c.query('DELETE FROM live_cache WHERE key=$1', [key]); return; }
+    await c.query(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1,$2::jsonb, now(), true, NULL)
+      ON CONFLICT (key) DO UPDATE SET body=excluded.body, fetched_at=now(), ok=true, error=NULL`, [key, JSON.stringify(body)]);
+  };
+  const ctx = browser.defaultBrowserContext();
+  const [ck, cv] = him.cookie().split('=');
+  await ctx.setCookie({ name: ck, value: cv, domain: '127.0.0.1', path: '/', httpOnly: true });
+  const p = await ctx.newPage();
+  await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  // بيانات السيرفر بتتظبط من غير ما نلمس السيرفر الحقيقي: نفس شكل /api/server/direct
+  let serverJson = { available: true, host: { disk: { pct: 42, free: 480e9, total: 900e9 } }, containers: [{ name: 'app', up: true }, { name: 'db', up: true }] };
+  await p.setRequestInterception(true);
+  p.on('request', (r) => {
+    if (r.url().includes('/api/server/direct')) return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(serverJson) });
+    return r.continue();
+  });
+  const home = async () => {
+    await p.goto('about:blank');
+    await p.goto(base + '#/today', { waitUntil: 'networkidle0' });
+    await sleep(900);
+    return p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+  };
+
+  // ١) كارت مصروف البيت اتشال، وكارت السيرفر واخد مكانه
+  let t = await home();
+  assert.ok(!t.includes('الباقي من مصروف البيت'), 'كارت مصروف البيت مش موجود · ' + t.slice(0, 120));
+  assert.ok(t.includes('السيرفر'), 'كارت السيرفر موجود');
+  const mini = await p.evaluate(() => { const e = document.getElementById('srvmini'); return e ? { href: e.getAttribute('href'), text: e.innerText.replace(/\s+/g, ' ') } : null; });
+  assert.ok(mini, 'الكارت له عنصر');
+  assert.equal(mini.href, '#/server', 'وبيفتح شاشة السيرفر الموجودة');
+  assert.ok(/الديسك 42%/.test(mini.text), 'وبيعرض نسبة الديسك · ' + mini.text);
+  assert.ok(/فاضي/.test(mini.text), 'ومساحة فاضية');
+  assert.ok(/2 خدمة شغالة/.test(mini.text), 'وعدد الخدمات الشغالة · ' + mini.text);
+  ok('الرئيسية: كارت المصروف اتشال، وكارت السيرفر بيفتح #/server ويوري الديسك والخدمات');
+
+  // ٢) الديسك قرب يخلص → لون تحذير
+  serverJson = { available: true, host: { disk: { pct: 92, free: 12e9, total: 900e9 } }, containers: [{ name: 'app', up: true }] };
+  await home();
+  const cls = await p.evaluate(() => document.getElementById('srvmini').className);
+  assert.ok(/bad/.test(cls), 'الديسك ٩٢% = تحذير أحمر · ' + cls);
+  // ٣) داتا السيرفر واقعة → كارت مختصر مش واقع
+  serverJson = { available: false, host: {}, containers: [] };
+  await home();
+  const mini2 = await p.evaluate(() => document.getElementById('srvmini').innerText.replace(/\s+/g, ' '));
+  assert.ok(mini2.includes('مش متقروة') || mini2.includes('مش متاح'), 'الكارت بيقول إن الداتا مش متاحة · ' + mini2);
+  ok('كارت السيرفر: تحذير لما الديسك يقرب يخلص، ومختصر لما الداتا مش متاحة');
+
+  // ٤) كارت الدولار: تلات أسعار، كل واحد بوحدته
+  await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, pound_sell: 44840, pound_buy: 45000, sagha_usd: 55.26, checked_at: new Date().toISOString() });
+  await seed('fx', { value: 53.83, unit: 'ج' });
+  t = await home();
+  const usd = await p.evaluate(() => document.getElementById('now-usd').innerText.replace(/\s+/g, ' '));
+  assert.ok(usd.includes('الجنيه الذهب') && usd.includes('44,840'), 'الجنيه الذهب · ' + usd);
+  assert.ok(usd.includes('ج.م'), 'ومعلّم إنه بالجنيه المصري');
+  assert.ok(usd.includes('دولار البنك') && usd.includes('53.83'), 'دولار البنك · ' + usd);
+  assert.ok(usd.includes('دولار الصاغة') && usd.includes('55.26'), 'دولار الصاغة · ' + usd);
+  assert.ok((usd.match(/ج\/دولار/g) || []).length === 2, 'والاتنين دولار معلّمين «ج/دولار» · ' + usd);
+  ok('كارت الدولار: الجنيه الذهب بالجنيه، ودولار البنك ودولار الصاغة بالدولار — كل واحد معلّم بوحدته');
+
+  // ٥) سعر ناقص مايخربش التانيين
+  await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, checked_at: new Date().toISOString() });
+  t = await home();
+  const usd2 = await p.evaluate(() => document.getElementById('now-usd').innerText.replace(/\s+/g, ' '));
+  assert.ok(usd2.includes('دولار البنك') && usd2.includes('53.83'), 'دولار البنك فضل · ' + usd2);
+  assert.ok(!usd2.includes('دولار الصاغة'), 'والصاغة الناقصة مابانتش · ' + usd2);
+  ok('سعر ناقص: بيبان ناقص لوحده، والتانيين زي ما هما');
+  console.log(`\n${n} حالات عدّت`);
+} catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await browser.close(); if (c) await c.end().catch(() => {}); srv.kill(); await db.drop(); process.exitCode = process.exitCode || 0; }

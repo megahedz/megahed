@@ -5,8 +5,9 @@
   <string name="loc_title">مشاركة الموقع شغالة</string>
   <string name="loc_text">موقعك بيتبعت للبيت طول ما المشاركة شغالة</string>
   <string name="rem_channel">تذكيرات البيت</string>
-  <string name="rem_title">تذكيرات البيت شغالة</string>
-  <string name="rem_text">الأذكار والمواعيد هتوصلك هنا حتى لو البرنامج مقفول</string>
+  <string name="svc_channel">الخدمة شغالة في الخلفية</string>
+  <string name="rem_title">الخدمة شغالة في الخلفية</string>
+  <string name="rem_text">دي مش تذكير — دي اللي بتوصّل التذكيرات</string>
   <string name="widget_name">البيت</string>
   <string name="widget_desc">الخمس مواقيت والصلاة الجاية، بمقاس ١×٤ أو ١×٥ أو ٢×٥</string>
   <string name="widget_prayer">الصلاة الجاية</string>

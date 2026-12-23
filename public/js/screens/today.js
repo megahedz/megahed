@@ -98,19 +98,55 @@ export function liveNow(d) {
   const goldEl = document.getElementById('now-gold');
   if (goldEl) {
     goldEl.classList.add('wide');
-    // صف الدولارين بس لما يكون فيه رقم واحد على الأقل — صف كله شرطات مش معلومة
-    const cells = [];
-    if (x.sagha_usd != null) cells.push(`<span><i>دولار الصاغة</i><b>${esc(String(x.sagha_usd))} <small>ج</small></b></span>`);
-    if (bank != null) cells.push(`<span><i>دولار البنك</i><b>${nf.format(bank)} <small>ج</small></b></span>`);
-    if (g21 != null && cells.length) goldEl.insertAdjacentHTML('beforeend', `<span class="gdollars">${cells.join('')}</span>`);
+    // أسعار الدولار بقت في كارت لوحدها (تحت)، فمفيش تكرار هنا: الكارت ده سعر الصاغة وحالته بس.
     goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — دولار الصاغة محسوب من جرام ٢٤ ÷ الجرام العالمي';
     if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
+  }
+  // كارت الدولار: تلات أسعار مستقلة. الجنيه الذهب بالجنيه المصري، والاتنين التانيين
+  // «جنيه لكل دولار» — فكل واحد معلّم بوحدته عشان مايتقريش ٤٤٨٤٠ على إنه سعر دولار.
+  const usdEl = document.getElementById('now-usd');
+  if (usdEl) {
+    const rows = [];
+    const pound = x.pound_sell != null ? x.pound_sell : x.pound_buy;
+    if (pound != null) rows.push(`<span class="urow"><i>الجنيه الذهب <small>(٨ جم)</small></i><b>${nf.format(pound)} <small>ج.م</small></b></span>`);
+    if (bank != null) rows.push(`<span class="urow"><i>دولار البنك</i><b>${nf.format(bank)} <small>ج/دولار</small></b></span>`);
+    if (x.sagha_usd != null) rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${esc(String(x.sagha_usd))} <small>ج/دولار</small></b></span>`);
+    usdEl.innerHTML = `<span class="nl">الدولار والجنيه الذهب</span>`
+      + (rows.length ? `<span class="urows">${rows.join('')}</span>` : '<b class="nv"><span class="muted13">مش متاح</span></b>')
+      + `<span class="ns">${updHM ? `آخر تحديث ${updHM}` : 'مفيش تحديث'}</span>`;
+    usdEl.classList.toggle('wide', true);
   }
   const cnt = document.getElementById('newscount');
   if (cnt) cnt.textContent = d && d.sections ? `${d.sections} أقسام` : '';
 }
 
 // باقي العيارات: نفس السعر العالمي محوّل، وكل عيار بنسبته من الجرام ٢٤
+// كارت السيرفر في الرئيسية: قراءة بس، من نفس اللي شاشة السيرفر بتقراه (`/api/server/direct`).
+// لو الداتا ناقصة الكارت بيبان مختصر («مش متاح») ومابيوقعش — ومفيش أي أمر كتابة هنا.
+const gb = (n) => `${nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10)} جيجا`;
+
+async function loadServerMini(el) {
+  const sub = el.querySelector('#srvminisub');
+  if (!sub) return;
+  let d = null;
+  try { d = await api('GET', '/api/server/direct'); } catch { d = null; }
+  if (!d) { sub.textContent = 'مش متاح دلوقتي'; return; }
+  const h = d.host || {};
+  const disk = h.disk || null;
+  const pct = disk && disk.pct != null ? Number(disk.pct) : null;
+  const list = d.containers || [];
+  const down = list.filter((c) => !c.up);
+  const parts = [];
+  if (pct != null) parts.push(`الديسك ${nf.format(Math.round(pct))}% · فاضي ${gb(disk.free)}`);
+  if (list.length) parts.push(down.length ? `${nf.format(down.length)} واقفين من ${nf.format(list.length)}` : `${nf.format(list.length)} خدمة شغالة`);
+  else parts.push('الخدمات مش متقروة');
+  sub.textContent = parts.join(' · ');
+  // تحذير: الديسك قرب يخلص (نفس حدود شاشة السيرفر: ٧٥ و٩٠)، أو فيه خدمة واقفة.
+  // إنذار SMART مش موجود في بيانات السيرفر أصلاً، فمفيش ادعاء بيه هنا.
+  el.classList.toggle('bad', pct != null && pct >= 90);
+  el.classList.toggle('warn', (pct != null && pct >= 75 && pct < 90) || (down.length > 0 && !(pct != null && pct >= 90)));
+}
+
 export function goldSheet(g) {
   const x = (g && g.extra) || {};
   const when = goldWhen(x.checked_at || x.at, { withDate: true });
@@ -183,9 +219,8 @@ export async function todayView() {
   state.missed = due.missed || [];
   const read = (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })();
   const pr = t.prayer; const cur = hb.adhkar;
-  // كارت «الباقي من مصروف البيت» رجع للرئيسية (طلب ٢٢ ديسمبر) — الرقم كان في «شهري» بس
-  const over = h.remaining != null && h.remaining < 0;
-  const pct = h.budget ? Math.min(100, Math.max(0, (h.spent / h.budget) * 100)) : 0;
+  // كارت مصروف البيت اتشال من الرئيسية بقراره (٢٣ ديسمبر): الرقم في «شهري» زي ما هو،
+  // والكارت اللي مكانه بقى حالة السيرفر — قراءة بس، وبيعرض اللي شاشة السيرفر بتقراه.
   const rows = todayRows(hb);
   // نصيب اليوم ده هو اللي بلونه المليان؛ التاني بيبان لما تدوس عليه
   const adh = (part) => `<a class="hact ${part === cur ? 'solid' : 'ghost'} ${read[part] ? 'done' : ''}" href="#/adhkar?part=${part}">${read[part] ? '✓ ' : ''}${part === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'}</a>`;
@@ -221,21 +256,17 @@ export async function todayView() {
     <div class="qgrid">${quickFor().map(([k, label]) => `<a class="qtile" href="#/${k}">${ICON[k] || ICON.menu}<span>${esc(label)}</span></a>`).join('')}</div>
   </section>
 
-  <section class="card mcard">
-    <h2>الباقي من مصروف البيت</h2>
-    ${h.budget == null
-      ? `<div class="big muted">—</div><div class="sub">${state.me.role === 'owner' ? 'لسه مكتبتش مصروف الشهر ده.' : 'لسه مصروف الشهر ده متكتبش.'}</div>`
-      : `<div class="mbig"><b class="${over ? 'neg' : ''}">${egp(h.remaining)}</b><span>من ${egp(h.budget)}</span></div>
-         <div class="bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>
-         <div class="mfoot"><span>اتصرف ${egp(h.spent)}</span><span>${t.open_needs ? `${nf.format(t.open_needs)} احتياجات لسه متشتروش` : 'مفيش احتياجات ناقصة'}</span></div>`}
-    <a class="link mlink" href="#/needs">احتياجات الشهر ‹</a>
-  </section>
+  ${state.me.role === 'owner' ? `<a class="card srvmini" id="srvmini" href="#/server">
+    <div class="ninfo"><b>السيرفر</b><span id="srvminisub">بيجيب…</span></div>
+    <i class="chev">‹</i>
+  </a>` : ''}
 
   <div class="secthead">دلوقتي</div>
   <div class="nowgrid">
     <div class="ncard" id="now-weather"><span class="nl">الحرارة · إسكندرية</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
     <div class="ncard" id="now-wash"><span class="nl">الغسيل</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
     <div class="ncard gold" id="now-gold"><span class="nl">الدهب · عيار 21</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
+    <div class="ncard wide" id="now-usd"><span class="nl">الدولار والجنيه الذهب</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
   </div>
 
   ${coffeeCard(hb.coffee)}
@@ -243,6 +274,8 @@ export async function todayView() {
   <a class="card newsrow" href="#/news"><div class="ninfo"><b>الأخبار</b><span id="newscount">بيجيب…</span></div><i class="chev">‹</i></a>`);
   bindTicks($app);
   loadLive();
+  const mini = document.getElementById('srvmini');
+  if (mini) loadServerMini(mini);
   // المواعيد بتتعلّم زيّ الورد: علامة لكل يوم
   $app.querySelectorAll('[data-ticksched]').forEach((b) => {
     b.onclick = () => act(async () => {
