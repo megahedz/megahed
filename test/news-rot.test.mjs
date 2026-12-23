@@ -20,13 +20,18 @@ try {
   c = new pg.Client({ connectionString: db.url }); await c.connect();
   const KEYS = ['cabinet', 'cbe', 'holidays', 'fuel', 'moe', 'alex'];
   const TITLES = ['رئاسة الوزراء', 'البنك المركزي', 'الإجازات الرسمية', 'أسعار البنزين', 'التربية والتعليم', 'الإسكندرية'];
-  const seedNews = async (list) => {
+  // dates: تاريخ نشر لكل خبر (null = الخبر مالوش تاريخ خالص). من غيرها = دلوقتي.
+  const seedNews = async (list, dates = null) => {
     await c.query("DELETE FROM live_cache WHERE key LIKE 'news:%'");
     for (const [i, title] of (list || []).entries()) {
+      const published = dates ? dates[i] : new Date().toISOString();
+      const item = { title, link: 'https://example.com/' + KEYS[i] };
+      if (published) item.published = published;
       await c.query(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1,$2::jsonb, now(), true, NULL)`,
-        ['news:' + KEYS[i], JSON.stringify({ items: [{ title, link: 'https://example.com/' + KEYS[i], published: new Date().toISOString() }] })]);
+        ['news:' + KEYS[i], JSON.stringify({ items: [item] })]);
     }
   };
+  const daysAgo = (d) => new Date(Date.now() - d * 864e5).toISOString();
   await seedNews(TITLES.map((t, i) => `خبر ${i + 1} رقم 1`));
   const ctx = browser.defaultBrowserContext();
   const [ck, cv] = him.cookie().split('=');
@@ -106,5 +111,37 @@ try {
   const empty = await p.evaluate(() => document.getElementById('newsrot').hidden);
   assert.equal(empty, true, 'من غير أخبار الكارت مش بيبان');
   ok('مفيش أخبار: الكارت بيختفي خالص مش يبان فاضي');
+
+  // ٦) خبر عدّى عليه ١٠ أيام بيتشال من الكارت: الدور بيلف على الأقسام الجديدة بس
+  await seedNews(['جديد ١', 'جديد ٢', 'قديم ٣', 'قديم ٤', 'قديم ٥', 'قديم ٦'], [daysAgo(1), daysAgo(9), daysAgo(15), daysAgo(11), daysAgo(40), daysAgo(10.5)]);
+  await open();
+  const aged = await p.evaluate(() => ({ hidden: document.getElementById('newsrot').hidden, n: document.querySelectorAll('#nrbody .nri').length, titles: [...document.querySelectorAll('#nrbody .nri .nrt')].map((e) => e.innerText) }));
+  assert.equal(aged.hidden, false, 'الكارت لسه ظاهر');
+  assert.equal(aged.n, 2, 'بس فيه خبرين داخل الـ١٠ أيام بس');
+  assert.deepEqual(aged.titles, ['جديد ١', 'جديد ٢'], 'والقديم اتشال من الدور');
+  ok('الكارت: الأقسام اللي أخبارها أقدم من ١٠ أيام خرجت من الدور');
+
+  // ٧) خبر مالوش تاريخ بيفضل: مانخبيش خبر لأننا مش عارفين تاريخه
+  await seedNews(['بلا تاريخ ١', 'بلا تاريخ ٢', 'بلا تاريخ ٣', 'بلا تاريخ ٤', 'بلا تاريخ ٥', 'بلا تاريخ ٦'], [null, null, null, null, null, null]);
+  await open();
+  assert.equal(await p.evaluate(() => document.querySelectorAll('#nrbody .nri').length), 6, 'ستة من غير تاريخ = الستة بيفضلوا');
+  ok('خبر مالوش تاريخ مابيتشالش');
+
+  // ٨) كله قديم: الكارت يختفي زي وهو فاضي
+  await seedNews(['قديم ١', 'قديم ٢', 'قديم ٣', 'قديم ٤', 'قديم ٥', 'قديم ٦'], [daysAgo(12), daysAgo(12), daysAgo(12), daysAgo(12), daysAgo(12), daysAgo(12)]);
+  await open();
+  assert.equal(await p.evaluate(() => document.getElementById('newsrot').hidden), true, 'كله قديم = مفيش كارت');
+  ok('كل الأخبار عدّى عليها ١٠ أيام: الكارت مش بيبان');
+
+  // ٩) شاشة الأخبار: نفس الفلتر، والقسم اللي مفيش فيه جديد بيقول «مفيش جديد»
+  await seedNews(['جديد في الأول', 'قديم في التاني', 'قديم في التالت', 'قديم في الرابع', 'قديم في الخامس', 'قديم في السادس'], [daysAgo(0.2), daysAgo(20), daysAgo(30), daysAgo(20), daysAgo(20), daysAgo(20)]);
+  await p.goto('about:blank');
+  await p.goto(base + '#/news', { waitUntil: 'networkidle0' });
+  await sleep(900);
+  const screen = await p.evaluate(() => { const t = document.body.innerText; return { fresh: t.includes('جديد في الأول'), old: t.includes('قديم في التاني'), empty: (t.match(/مفيش جديد/g) || []).length }; });
+  assert.equal(screen.fresh, true, 'الجديد ظاهر');
+  assert.equal(screen.old, false, 'والقديم مش موجود خالص');
+  assert.equal(screen.empty, 5, 'وخمسة أقسام بتقول مفيش جديد');
+  ok('شاشة الأخبار: القديم اتشال، والقسم اللي مفيش فيه جديد بيقول «مفيش جديد»');
   console.log(`\n${n} حالات عدّت`);
 } catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await browser.close(); if (c) await c.end().catch(() => {}); srv.kill(); await db.drop(); process.exitCode = process.exitCode || 0; }

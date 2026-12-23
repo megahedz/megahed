@@ -1,6 +1,7 @@
 // الرئيسية: الصلاة الجاية، النهارده، فلوس البيت، ودلوقتي.
 
 import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, TAB_KEYS, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
+import { freshNews } from './news.js';
 import { render } from '../router.js';
 
 export const KIND_SUB = (r) => (r.kind === 'wird' ? 'ورد' : r.kind === 'quran' ? 'حفظ'
@@ -155,8 +156,10 @@ async function loadNewsRot() {
   stopNewsRot();
   let d = null;
   try { d = await api('GET', '/api/news'); } catch { d = null; }
+  const now = Date.now();
+  // الكارت بيلف على الأقسام اللي عندها خبر داخل الـ١٠ أيام بس — القديم بيتشال من الدور
   const items = ((d && d.sections) || [])
-    .map((sec) => { const it = (sec.items || [])[0]; return it && it.title ? { title: it.title, section: sec.title } : null; })
+    .map((sec) => { const it = freshNews(sec.items, now)[0]; return it && it.title ? { title: it.title, section: sec.title } : null; })
     .filter(Boolean);
   if (!items.length) { box.hidden = true; return; }   // مفيش أخبار: الكارت مش بيبان فاضي
   body.innerHTML = items.map((it, i) => `<div class="nri${i === 0 ? ' on' : ''}"><span class="nrt">${esc(it.title)}</span><span class="nrs">${esc(it.section)}</span></div>`).join('');
