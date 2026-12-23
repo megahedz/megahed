@@ -4,7 +4,7 @@
 // مش base64. وبنعمل صورة صغيرة (٣٢٠ بكسل) بترفع معاها كصفحة رقم ٩٩، فالشبكة بتعرض مصغّرات
 // من غير ما تنزّل الصور الكبيرة كلها.
 
-import { ICON, act, api, closeSheet, esc, formSheet, nf, sheet, shell, toast } from '../core.js';
+import { ICON, act, api, closeSheet, downloadFile, esc, formSheet, nf, sheet, shell, toast } from '../core.js';
 import { render } from '../router.js';
 
 const THUMB_POS = 99;
@@ -190,11 +190,15 @@ function docSheet(doc) {
     ${doc.notes ? `<div class="sub">${esc(doc.notes)}</div>` : ''}
     ${isImg ? `<div class="dview" id="dview">${pages.map((p) => `<img src="/api/docs/${doc.id}/file/${p.position}" alt="صفحة ${nf.format(p.position)}" loading="lazy">`).join('')}</div>
       <div class="sub">اضغط على الصورة تكبّرها وترجّعها.</div>`
-      : `<a class="btn alt btnlink" href="/api/docs/${doc.id}/file/${first ? first.position : 1}" target="_blank" rel="noopener">افتح الملف</a>`}
+      : `<div class="f two"><a class="btn alt btnlink" href="/api/docs/${doc.id}/file/${first ? first.position : 1}" target="_blank" rel="noopener">افتح الملف</a>
+         <button class="btn ghost" id="dget" type="button" data-url="/api/docs/${doc.id}/file/${first ? first.position : 1}">نزّل على الموبايل</button></div>`}
     ${doc.links && doc.links.length ? `<div class="sub">مربوط بـ: ${doc.links.map((l) => l.kind === 'bill' ? `فاتورة #${l.ref_id}` : `احتياج #${l.ref_id}`).join(' · ')}</div>` : ''}
     <div class="f two"><button class="btn alt" id="dlink">اربطه بفاتورة</button><button class="btn ghost" id="ddel">امسح</button></div>
     <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
+  // التنزيل بنفس مسار الملف اللي العارض بيقرا منه، والاسم من عنوان المستند
+  const dg = s.querySelector('#dget');
+  if (dg) dg.onclick = () => downloadFile(dg.dataset.url, `${doc.title}${String(first ? first.mime : '').startsWith('image/') ? '.jpg' : ''}`);
   const view = s.querySelector('#dview');
   if (view) view.querySelectorAll('img').forEach((img) => { img.onclick = () => img.classList.toggle('zoom'); });
   s.querySelector('#ddel').onclick = () => { if (!confirm('تمسح المستند وكل صفحاته؟')) return; act(async () => { await api('DELETE', `/api/docs/${doc.id}`); closeSheet(); toast('اتمسح'); render(); }); };

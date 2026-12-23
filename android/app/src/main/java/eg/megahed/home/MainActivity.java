@@ -3,6 +3,7 @@ package eg.megahed.home;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.DownloadManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -14,9 +15,11 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
+import android.net.Uri;
 import android.net.Network;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -151,6 +154,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Token(), "MHToken");
         web.addJavascriptInterface(new ShellInfo(), "MHShell");
         web.addJavascriptInterface(new UpdaterBridge(), "MHUpdater");
+        web.addJavascriptInterface(new Download(), "MHDownload");
 
         // الشبكة بتتغيّر وهو بره البيت أو راجع: بنعيد اختيار العنوان (تيلسكيل / البيت / فانل)
         // من غير ما نخرّجه. الجلسة بتاعة كل عنوان لوحده، فبننقل التوكن للعنوان الجديد
@@ -946,6 +950,46 @@ public class MainActivity extends Activity {
     private class ShellInfo {
         @JavascriptInterface public String origin() { return base == null ? "" : base; }
         @JavascriptInterface public String codes() { return lastCodes == null ? "" : lastCodes; }
+    }
+
+    /**
+     * تنزيل ملف من البرنامج على تليفونه: DownloadManager بتاع أندرويد، مش blob في الـWebView.
+     * الملفات محمية بتوكن الجهاز، والـDownloadManager مالوش علاقة بكوكيز الويب ڤيو، فبنبعت
+     * نفس التوكن في الهيدر. التنزيل بيكمل والبرنامج مقفول، وبيبان في شريط الإشعارات وفي مجلد
+     * التنزيلات — وده اللي كان ناقص لما حب ينزّل فيديو على تليفونه.
+     */
+    private class Download {
+        @JavascriptInterface public boolean supported() { return true; }
+
+        @JavascriptInterface public String save(String url, String name) {
+            try {
+                if (url == null || url.isEmpty()) return "error:مفيش رابط";
+                String abs = url.startsWith("http") ? url : base + url;
+                String file = safeName(name, abs);
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(abs));
+                String tok = Prefs.of(MainActivity.this).getString("token", "");
+                if (!tok.isEmpty()) r.addRequestHeader("Authorization", "Bearer " + tok);
+                r.setTitle(file);
+                r.setDescription("من Megahed's Home");
+                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, file);
+                r.setAllowedOverMetered(true);
+                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                if (dm == null) return "error:مفيش مدير تنزيل";
+                long id = dm.enqueue(r);
+                return "queued:" + id;
+            } catch (Throwable t) { return "error:" + t; }
+        }
+
+        /** اسم نضيف: مفيش مسارات ولا حروف تكسر اسم الملف، ولو الاسم فاضي بناخده من الرابط */
+        private String safeName(String name, String url) {
+            String n = name == null ? "" : name.trim().replaceAll("[\\\\/:*?\"<>|]", "_");
+            if (n.isEmpty()) {
+                String tail = url.substring(url.lastIndexOf('/') + 1);
+                n = tail.isEmpty() ? "download" : tail;
+            }
+            return n.length() > 80 ? n.substring(n.length() - 80) : n;
+        }
     }
 
     private class Token {

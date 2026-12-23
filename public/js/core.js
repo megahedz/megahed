@@ -219,6 +219,27 @@ export const shellId = () => { try { return new URLSearchParams(location.search)
 
 // ---------- the Android shell: give it a device token once, so its service can fetch reminders ----------
 
+// التنزيل: في شل الأندرويد بنسلّم الرابط لـDownloadManager (بيكمل والبرنامج مقفول، والملف بيروح
+// مجلد التنزيلات، وبيبع نفس توكن الجهاز). في متصفح عادي بنعمل رابط تنزيل عادي.
+export function shellDownload() {
+  try { return window.MHDownload && window.MHDownload.supported && window.MHDownload.supported() ? window.MHDownload : null; } catch { return null; }
+}
+
+export function downloadFile(url, name = '') {
+  const d = shellDownload();
+  if (d) {
+    let r = '';
+    try { r = String(d.save(url, name) || ''); } catch (e) { r = 'error:' + e.message; }
+    if (r.startsWith('queued:')) { toast('بينزل في مجلد التنزيلات — تقدر تقفل البرنامج'); return true; }
+    toast('التنزيل ماحصلش: ' + r.replace(/^error:/, ''));
+    return false;
+  }
+  const a = document.createElement('a');
+  a.href = url; a.download = name || ''; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  return true;
+}
+
 export async function handTokenToShell() {
   if (!window.MHToken || !window.MHToken.set) return;   // a plain browser: nothing to hand over
   try {
