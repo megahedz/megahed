@@ -119,10 +119,10 @@ export function liveNow(d) {
 }
 
 // باقي العيارات: نفس السعر العالمي محوّل، وكل عيار بنسبته من الجرام ٢٤
-// كارت الأخبار اللي بيلف: آخر خبر من كل قسم من الستة، كل واحد ٣ ثواني، والانتقال تلاشي
+// كارت الأخبار اللي بيلف: آخر خبر من كل قسم من الستة، كل واحد ٥ ثواني، والانتقال تلاشي
 // (أهدى من الانزلاق ومابيعملش layout shift). الارتفاع ثابت من الـCSS، والتايمر بيقف لما الشاشة
 // مش ظاهرة أو البرنامج في الخلفية، وبيتشال خالص لو مفيش أخبار.
-const NEWS_EVERY_MS = 3000;
+const NEWS_EVERY_MS = 5000;
 const newsRot = { els: [], i: 0, timer: null, box: null };
 
 function stopNewsRot() { if (newsRot.timer) { clearInterval(newsRot.timer); newsRot.timer = null; } }

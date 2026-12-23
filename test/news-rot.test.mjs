@@ -1,4 +1,4 @@
-// كارت الأخبار اللي بيلف: آخر خبر من كل قسم، ٣ ثواني لكل واحد، انتقال تلاشي، بيلف بلا نهاية،
+// كارت الأخبار اللي بيلف: آخر خبر من كل قسم، ٥ ثواني لكل واحد، انتقال تلاشي، بيلف بلا نهاية،
 // بيقف لما الشاشة مش ظاهرة، مابيعملش layout shift، وبيختفي خالص لو مفيش أخبار.
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
@@ -56,18 +56,18 @@ try {
   assert.equal(st.titles[0], 'خبر 1 رقم 1', 'وبادئ من أول قسم');
   ok('الكارت: ست أخبار، واحد ظاهر، وبيفتح #/news');
 
-  // ٢) التبديل كل ٣ ثواني، والارتفاع مايتغيّرش
-  await sleep(3200);
+  // ٢) التبديل كل ٥ ثواني، والارتفاع مايتغيّرش
+  await sleep(5200);
   const after = await p.evaluate(() => { const box = document.getElementById('newsrot'); const els = [...document.querySelectorAll('#nrbody .nri')]; return { on: els.findIndex((e) => e.classList.contains('on')), h: Math.round(box.getBoundingClientRect().height) }; });
-  assert.equal(after.on, 1, 'بعد ٣ ثواني بقى التاني');
+  assert.equal(after.on, 1, 'بعد ٥ ثواني بقى التاني');
   assert.equal(after.h, st.h, 'الارتفاع ثابت — مفيش layout shift (' + st.h + 'px)');
-  await sleep(3000);
+  await sleep(5000);
   const third = await p.evaluate(() => [...document.querySelectorAll('#nrbody .nri')].findIndex((e) => e.classList.contains('on')));
-  assert.equal(third, 2, 'وبعد ٣ كمان بقى التالت');
-  ok('بيلف كل ٣ ثواني بالظبط، والارتفاع ثابت');
+  assert.equal(third, 2, 'وبعد ٥ كمان بقى التالت');
+  ok('بيلف كل ٥ ثواني بالظبط، والارتفاع ثابت');
 
   // ٣) بيلف بلا نهاية: بعد الستة يرجع للأول
-  await sleep(3000 * 4);
+  await sleep(5000 * 4);
   const back = await p.evaluate(() => [...document.querySelectorAll('#nrbody .nri')].findIndex((e) => e.classList.contains('on')));
   assert.equal(back, 0, 'رجع للأول بعد الستة — بلا نهاية');
   ok('بيلف بلا نهاية ويرجع للأول');
