@@ -135,6 +135,10 @@ export const MENU_SCREENS = [
 ];
 // شاشات المالك بس: السيرفر والتحكم والحسابات. التصفية دي للعرض — السيرفر بيرفضها كمان
 export const OWNER_ONLY = new Set(['server']);
+// التاب بار في مكان واحد: الاختصارات في الرئيسية بتستبعد اللي فيه عشان ماتتكررش
+// (كانت «شهري» و«المواعيد» في البار وفي الشورت كت في نفس الشاشة).
+export const TAB_BAR = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['meals', 'نطبخ إيه'], ['money', 'شهري']];
+export const TAB_KEYS = new Set(TAB_BAR.filter(Boolean).map(([k]) => k));
 // التاريخ والتحية في الهيدر: من ساعة القاهرة، مش من ساعة الموبايل لو هي مضبوطة على بلد تانية
 
 export const cairoNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -167,9 +171,8 @@ export function shell(active, inner, { wide } = {}) {
   // الشات طلع من البار للهيدر، ونقطته الحمرا هي اللي بتقول إن فيه رسالة جديدة.
   // البار: الرئيسية، المواعيد، الإضافة، نطبخ إيه، شهري. «الاحتياجات» طلعت من البار بس فضلت في القائمة
   // وفي المشتريات (نفس المشوار)، فمفيش شاشة اترمت.
-  const tabs = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['meals', 'نطبخ إيه'], ['money', 'شهري']];
   const unread = Number(state.unread || 0);
-  const bar = tabs.map((x) => (x
+  const bar = TAB_BAR.map((x) => (x
     ? `<a href="#/${x[0]}" class="tab ${x[0] === active ? 'on' : ''}">${ICON[x[0]]}<span>${x[1]}</span></a>`
     : `<button class="tabplus" id="quickadd" aria-label="إضافة سريعة" title="إضافة">${ICON.plus}</button>`)).join('');
   $app.innerHTML = `<header class="top2">

@@ -1,6 +1,6 @@
 // الرئيسية: الصلاة الجاية، النهارده، فلوس البيت، ودلوقتي.
 
-import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
+import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, TAB_KEYS, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
 import { render } from '../router.js';
 
 export const KIND_SUB = (r) => (r.kind === 'wird' ? 'ورد' : r.kind === 'quran' ? 'حفظ'
@@ -10,9 +10,11 @@ export const KIND_SUB = (r) => (r.kind === 'wird' ? 'ورد' : r.kind === 'quran
 
 // اختصارات الرئيسية: مصدرها قائمة القائمة الجانبية نفسها (MENU_SCREENS) عشان مايفترقوش أبدًا.
 // الرئيسية نفسها مش محتاجة اختصار، والمالك بس بيشوف شاشاته.
+// الشورت كت: ٤ حاجات بس، ومش موجودة في التاب بار — اللي في البار بيتلمس من البار.
+// أربعة = سطر واحد كامل، فمفيش صف تاني بيتخبى تحت زر الإضافة.
 const quickFor = () => MENU_SCREENS
-  .filter(([k]) => k !== 'today' && (!OWNER_ONLY.has(k) || state.me.role === 'owner'))
-  .slice(0, 8);
+  .filter(([k]) => !TAB_KEYS.has(k) && (!OWNER_ONLY.has(k) || state.me.role === 'owner'))
+  .slice(0, 4);
 
 export function todayRows(hb) {
   const rows = [];

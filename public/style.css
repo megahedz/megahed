@@ -49,7 +49,8 @@
   --tabs-gap:16px;
   --fab:62px;
   /* everything the floating bar and the floating chat button cover, so no list ends under them */
-  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + 76px + env(safe-area-inset-bottom));
+  /* آخر عنصر في أي صفحة بيقف فوق البار كامل: البار + الفجوة + بروز زر الإضافة + الأمان */
+  --bottom-room:calc(var(--tabs) + var(--tabs-gap) + 56px + 16px + env(safe-area-inset-bottom));
   --font:"Noto Sans Arabic","SF Arabic","Geeza Pro","Segoe UI",Tahoma,system-ui,sans-serif;
 }
 :root[data-theme=dark]{
