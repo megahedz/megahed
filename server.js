@@ -2976,11 +2976,31 @@ const apkLatest = () => {
     return { file, full, size: st.size, sha: String(j.sha || ''), code: Number(j.code || 0), cert: String(j.cert || ''), built_at: String(j.built_at || st.mtime.toISOString()) };
   } catch { return null; }
 };
+// الريل المنشور: رقم البناء والرابط والبصمة، بيتكتبوا مع كل نشرة. البصمة بتتقرا من هنا
+// (سيرفره) مش من جنب الملف، وإلا التحقق مابيثبتش حاجة.
+const RELEASE_FILE = path.join(__dirname, 'deploy', 'apk-release.json');
+const apkRelease = () => {
+  try {
+    const j = JSON.parse(fs.readFileSync(RELEASE_FILE, 'utf8'));
+    if (!j.url || !j.sha256 || !Number(j.code)) return null;
+    return { url: String(j.url), sha256: String(j.sha256), code: Number(j.code), commit: String(j.commit || ''), size: Number(j.size || 0) };
+  } catch { return null; }
+};
+
 route('GET', '/api/app/version', {}, async () => {
   const a = apkLatest();
   // الكوميت اللي السيرفر شغال بيه دلوقتي: لو الريل أحدث منه، التطبيق بيقوله بدل ما ينزّل
   // نسخة أقدم من اللي شغالة (حصلت مرة وضيّعت يوم).
   const running = BUILD_SHA || null;
+  const rel = apkRelease();
+  // مين الأحدث: اللي على السيرفر ولا الريل؟ لو الريل أحدث (الأوتوبيلد واقف مثلاً) بناخده.
+  if (rel && (!a || rel.code > a.code)) {
+    const behindRel = !!(running && rel.commit && !running.startsWith(rel.commit) && !rel.commit.startsWith(running));
+    return {
+      available: true, code: rel.code, sha: rel.commit || null, size: rel.size, cert: null, built_at: null,
+      url: rel.url, file_sha256: rel.sha256, running, behind: behindRel, source: 'release',
+    };
+  }
   if (!a) return { available: false, code: 0, sha: null, size: 0, url: null, running };
   // بصمة الملف نفسه: التطبيق بيتحقق منها قبل التسطيب، مش بيثق في الطول بس
   let fileSha = null;
@@ -2988,7 +3008,7 @@ route('GET', '/api/app/version', {}, async () => {
   const behind = !!(running && a.sha && !running.startsWith(a.sha) && !a.sha.startsWith(running));
   return {
     available: true, code: a.code, sha: a.sha, size: a.size, cert: a.cert, built_at: a.built_at,
-    url: '/api/app/apk', file_sha256: fileSha, running, behind,
+    url: '/api/app/apk', file_sha256: fileSha, running, behind, source: 'server',
   };
 });
 route('GET', '/api/app/apk', {}, async ({ res }) => {

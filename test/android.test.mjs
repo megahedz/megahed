@@ -280,3 +280,11 @@ const srvVer = read('server.js').slice(read('server.js').indexOf("route('GET', '
 assert.ok(srvVer.slice(0, 900).includes('file_sha256'), 'السيرفر بينشر بصمة الملف');
 assert.ok(srvVer.slice(0, 900).includes('behind'), 'وبيقول لو الريل ورا الكوميت اللي شغال');
 assert.ok(acct.includes('مش هننزّلها — استنى بناء جديد'), 'والشاشة بتقولها بالنص بدل ما تعرض تحديث');
+
+// A2b: التنزيل من الريل المنشور، والبصمة من سيرفره
+assert.ok(updaterSrc.includes('boolean outside = url.startsWith("http")'), 'الرابط المطلق (الريل) بيتنزّل منه مباشرة');
+assert.ok(updaterSrc.includes('if (!outside) c.setRequestProperty("Authorization"'), 'والتوكن مابيتبعتش لموقع بره');
+assert.ok(updaterSrc.includes('String full = outside ? url : origin + url'), 'والرابط النسبي بيتحسب على عنوانه');
+const relFile = JSON.parse(read('deploy/apk-release.json'));
+assert.ok(relFile.url.startsWith('https://github.com/megahedz/megahed/releases/download/'), 'ملف النشرة فيه رابط الريل');
+assert.ok(/^[0-9a-f]{64}$/.test(relFile.sha256), 'ومعاه بصمة sha256 كاملة — البصمة بتتنشر من السيرفر مش من جنب الملف');

@@ -29,7 +29,7 @@ import java.net.URL;
 public final class Updater {
     private static volatile int latestCode = 0;
     private static volatile String latestSha = "", phase = "idle", err = "";
-    private static volatile String fileSha = "", running = "";
+    private static volatile String fileSha = "", running = "", latestUrl = "";
     private static volatile boolean behind = false;   // الريل أقدم من الكوميت اللي السيرفر شغال بيه
     private static volatile long checkedAt = 0;
 
@@ -69,6 +69,7 @@ public final class Updater {
             latestCode = j.optInt("code", 0);
             latestSha = j.optString("sha", "");
             fileSha = j.optString("file_sha256", "");
+            latestUrl = j.optString("url", "");
             running = j.optString("running", "");
             behind = j.optBoolean("behind", false);
             // ريل أقدم من السيرفر: مابنعرضش كتحديث. تنزيل نسخة أقدم من اللي شغالة هو
@@ -119,10 +120,16 @@ public final class Updater {
         phase = "downloading";
         new Thread(() -> {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(origin + "/api/app/apk").openConnection();
+                // الرابط ممكن يكون على السيرفر (نسبي) أو على الريل المنشور (مطلق).
+                // البصمة اللي بنتحقق بيها جاية من سيرفره في الحالتين، مش من جنب الملف.
+                String url = latestUrl == null || latestUrl.isEmpty() ? "/api/app/apk" : latestUrl;
+                boolean outside = url.startsWith("http");
+                String full = outside ? url : origin + url;
+                HttpURLConnection c = (HttpURLConnection) new URL(full).openConnection();
                 c.setConnectTimeout(10000);
                 c.setReadTimeout(30000);
-                c.setRequestProperty("Authorization", "Bearer " + token);
+                c.setInstanceFollowRedirects(true);
+                if (!outside) c.setRequestProperty("Authorization", "Bearer " + token);
                 int code = c.getResponseCode();
                 if (code != 200) throw new IllegalStateException("HTTP " + code);
                 int len = c.getContentLength();
