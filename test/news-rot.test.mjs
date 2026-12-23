@@ -138,10 +138,21 @@ try {
   await p.goto('about:blank');
   await p.goto(base + '#/news', { waitUntil: 'networkidle0' });
   await sleep(900);
-  const screen = await p.evaluate(() => { const t = document.body.innerText; return { fresh: t.includes('جديد في الأول'), old: t.includes('قديم في التاني'), empty: (t.match(/مفيش جديد/g) || []).length }; });
+  const screen = await p.evaluate(() => {
+    const t = document.body.innerText;
+    const thin = [...document.querySelectorAll('section.card.nempty')];
+    const full = [...document.querySelectorAll('section.card:not(.nempty)')];
+    const h = (e) => Math.round(e.getBoundingClientRect().height);
+    return { fresh: t.includes('جديد في الأول'), old: t.includes('قديم في التاني'), empty: (t.match(/مفيش جديد/g) || []).length,
+      thin: thin.length, thinH: thin.length ? h(thin[0]) : 0, fullH: full.length ? h(full[0]) : 0,
+      lines: thin.length ? Math.round(thin[0].getBoundingClientRect().height / 24) : 0 };
+  });
   assert.equal(screen.fresh, true, 'الجديد ظاهر');
   assert.equal(screen.old, false, 'والقديم مش موجود خالص');
   assert.equal(screen.empty, 5, 'وخمسة أقسام بتقول مفيش جديد');
-  ok('شاشة الأخبار: القديم اتشال، والقسم اللي مفيش فيه جديد بيقول «مفيش جديد»');
+  assert.equal(screen.thin, 5, 'وخمسة كروت نحيفة');
+  assert.ok(screen.thinH <= 48, 'الكارت النحيف سطر واحد قصير (' + screen.thinH + 'px)');
+  assert.ok(screen.fullH >= screen.thinH * 3, 'وأقصر بكتير من كارت فيه خبر (' + screen.thinH + 'px مقابل ' + screen.fullH + 'px)');
+  ok('شاشة الأخبار: القديم اتشال، والقسم اللي مفيش فيه جديد سطر نحيف ' + screen.thinH + 'px مقابل ' + screen.fullH + 'px');
   console.log(`\n${n} حالات عدّت`);
 } catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await browser.close(); if (c) await c.end().catch(() => {}); srv.kill(); await db.drop(); process.exitCode = process.exitCode || 0; }

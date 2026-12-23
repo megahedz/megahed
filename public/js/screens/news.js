@@ -44,12 +44,13 @@ export async function newsView() {
   const now = Date.now();                     // العشرة أيام بتتحسب من دلوقتي
   const sec = (s) => {
     const items = freshNews(s.items, now);    // القديم بيتشال، ومابيتعرضش مكانه خبر قديم
+    // مفيش جديد: كارت نحيف بسطر واحد بدل كارت فاضي بنفس ارتفاع كارت فيه خبر
+    if (!items.length) return `<section class="card nempty"><div class="nhead"><h2>${esc(s.title)}</h2><span class="nthin">${s.ok ? 'مفيش جديد' : 'مش متاح دلوقتي'}</span></div></section>`;
     return `<section class="card">
     <div class="nhead"><h2>${esc(s.title)}</h2>${s.feed ? `<a class="link fs12" href="${esc(s.feed)}" target="_blank" rel="noreferrer">المزيد ›</a>` : ''}</div>
-    ${s.ok && items.length ? items.map((i) => `<a class="newsitem" href="${esc(i.link)}" target="_blank" rel="noreferrer">
+    ${items.map((i) => `<a class="newsitem" href="${esc(i.link)}" target="_blank" rel="noreferrer">
         <div class="ntitle">${esc(i.title)}</div>
-        <div class="nmeta">${esc(i.publisher || 'جوجل نيوز')}${i.published ? ' · ' + esc(sincePublished(i.published)) : ''}</div></a>`).join('')
-      : `<div class="empty">${s.ok ? 'مفيش جديد' : 'مش متاح دلوقتي'}</div>`}
+        <div class="nmeta">${esc(i.publisher || 'جوجل نيوز')}${i.published ? ' · ' + esc(sincePublished(i.published)) : ''}</div></a>`).join('')}
   </section>`;
   };
   shell('news', `
