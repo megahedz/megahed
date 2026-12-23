@@ -531,9 +531,9 @@ header.top h1{flex:1;justify-content:flex-start}
 svg.pi{width:22px;height:22px;flex:none;fill:currentColor;stroke:none}
 svg.pi.big{width:30px;height:30px}
 header.top svg.pi{width:24px;height:24px}
-nav.tabs a svg.pi{width:27px;height:27px;fill:currentColor;stroke:none}
+nav.tabs a svg.pi{width:20px;height:20px;fill:currentColor;stroke:none}
 nav.tabs a.on svg.pi{fill:var(--accent)}
-.drow svg.pi{width:24px;height:24px;fill:currentColor;stroke:none}
+.drow svg.pi{width:18px;height:18px;fill:currentColor;stroke:none}
 .quick .qi svg.pi{width:30px;height:30px;fill:var(--accent);stroke:none}
 .btn svg.pi,.link svg.pi{width:20px;height:20px;fill:currentColor;stroke:none}
 
@@ -984,7 +984,7 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
   font-size:11px;font-weight:600;line-height:1.2}
 /* نفس مكوّن أيقونات البار تحت بالظبط: نفس المقاس ونفس التعبئة ونفس اللون.
    القاعدة القديمة كانت بتحوّل الأيقونة المليانة (svg.pi) لخط رفيع، فالخلايا كانت بتبان باهتة */
-.qtile svg.pi{width:24px;height:24px;fill:currentColor;stroke:none;color:var(--ink)}
+.qtile svg.pi{width:22px;height:22px;fill:currentColor;stroke:none;color:var(--ink)}
 .qtile span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qtile:active{transform:scale(.97)}
 @media (max-width:340px){.qgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -1100,13 +1100,15 @@ body{ font-size:var(--fs-14); }
 nav.tabs a{ padding:6px 2px 9px; min-height:56px; gap:1px; font-size:var(--fs-12); }
 /* الليبل بيتقص من تحت لو الline-height مش مضبوط على حجم خط ١٢ */
 nav.tabs a span{ line-height:1.35; padding-bottom:1px; }
-nav.tabs a svg{ width:20px; height:20px; stroke-width:1.75; }
 nav.tabs a::before{ top:2px; width:46px; height:30px; }
-nav.tabs .tabplus svg.pi{ width:48px; height:48px; padding:13px; stroke-width:1.75; }
+nav.tabs .tabplus svg.pi{ width:48px; height:48px; padding:13px; }
 nav.tabs .tabplus{ margin-top:-48px; }
-/* عائلة واحدة: نفس سُمك الخط في كل مكان، والمقاس بيتغيّر بالدور مش بالذوق */
-.qtile svg, .qbtn svg.pi, .card .chead svg{ width:22px; height:22px; stroke-width:1.75; }
-.card h2 svg, .drow svg.pi{ width:18px; height:18px; stroke-width:1.75; }
+/* عائلة واحدة: المقاسات على القواعد اللي بتغلب svg.pi فعلاً (مش قواعد زيادة بتتغلب
+   بالـspecificity)، ومفيش stroke-width خالص: أيقونات Phosphor مسارات مليانة،
+   وسُمك الخط بيتحسب بوحدات الـviewBox (٢٥٦) فـ1.75 كان بيحوّل أي أيقونة مرسومة لشعرة.
+   المقاسات: ٢٢ في الخلايا والكروت، ٢٠ في التاب، ١٨ في صفوف الدرج. */
+.card .chead svg, .qbtn svg.pi{ width:22px; height:22px; }
+.card h2 svg{ width:18px; height:18px; }
 /* الغامق: أسود AMOLED بلا بيفيل داخلي، والعمق من ظل خارجي ناعم */
 :root[data-theme=dark]{
   --page:#000000;
