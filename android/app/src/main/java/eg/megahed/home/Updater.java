@@ -29,6 +29,8 @@ import java.net.URL;
 public final class Updater {
     private static volatile int latestCode = 0;
     private static volatile String latestSha = "", phase = "idle", err = "";
+    private static volatile String fileSha = "", running = "";
+    private static volatile boolean behind = false;   // الريل أقدم من الكوميت اللي السيرفر شغال بيه
     private static volatile long checkedAt = 0;
 
     private Updater() {}
@@ -66,7 +68,13 @@ public final class Updater {
             if (!j.optBoolean("available", false)) { phase = "none"; latestCode = 0; return; }
             latestCode = j.optInt("code", 0);
             latestSha = j.optString("sha", "");
-            phase = latestCode > BuildInfo.CODE ? "ready" : "current";
+            fileSha = j.optString("file_sha256", "");
+            running = j.optString("running", "");
+            behind = j.optBoolean("behind", false);
+            // ريل أقدم من السيرفر: مابنعرضش كتحديث. تنزيل نسخة أقدم من اللي شغالة هو
+            // بالظبط اللي ضيّع يوم قبل كده.
+            if (behind) phase = "behind";
+            else phase = latestCode > BuildInfo.CODE ? "ready" : "current";
         } catch (Exception e) {
             phase = "error";
             err = e.getClass().getSimpleName() + ": " + e.getMessage();
@@ -84,7 +92,10 @@ public final class Updater {
             o.put("phase", phase);
             o.put("err", err);
             o.put("checked", checkedAt);
-            o.put("can_install", true);
+            o.put("can_install", !behind);
+            o.put("file_sha256", fileSha);
+            o.put("running", running);
+            o.put("behind", behind);
         } catch (Exception ignored) { }
         return o.toString();
     }
@@ -94,6 +105,7 @@ public final class Updater {
         String origin = origin(ctx);
         String token = Prefs.of(ctx).getString("token", "");
         if (origin.isEmpty() || token.isEmpty()) return "noauth";
+        if (behind) return "behind";
         if (latestCode <= BuildInfo.CODE) return "current";
         if (Build.VERSION.SDK_INT >= 26 && !ctx.getPackageManager().canRequestPackageInstalls()) {
             // الإذن ده بياخده من إعدادات أندرويد مرة واحدة، وبعد كده كل التحديثات بتعدي
@@ -114,17 +126,39 @@ public final class Updater {
                 int code = c.getResponseCode();
                 if (code != 200) throw new IllegalStateException("HTTP " + code);
                 int len = c.getContentLength();
+                // بننزّل في ملف الأول، ونتحقق من البصمة، وبعدين نسلّم للمسطّب.
+                // من غير كده إحنا بنسطّب أي حاجة السيرفر بعتها، حتى لو الطلب اتلخبط في السكة.
+                java.io.File tmp = new java.io.File(ctx.getCacheDir(), "update.apk");
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                try (InputStream in = c.getInputStream(); OutputStream fo = new java.io.FileOutputStream(tmp)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) { fo.write(buf, 0, n); md.update(buf, 0, n); }
+                }
+                StringBuilder hex = new StringBuilder();
+                for (byte b : md.digest()) hex.append(String.format("%02x", b));
+                String got = hex.toString();
+                if (fileSha != null && !fileSha.isEmpty() && !got.equalsIgnoreCase(fileSha)) {
+                    tmp.delete();
+                    throw new IllegalStateException("بصمة الملف مختلفة عن اللي السيرفر قاله");
+                }
+                long realLen = tmp.length();
 
                 PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                // أندرويد ١٢+: من غير setRequireUserAction التسطيب ممكن يتعلّق مستني تأكيد
+                // مايجيش؛ و١٤+: setRequestUpdateOwnership بيقول للنظام مين بيملك التحديث.
+                if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                if (Build.VERSION.SDK_INT >= 34) p.setRequestUpdateOwnership(true);
                 int id = pi.createSession(p);
                 try (PackageInstaller.Session s = pi.openSession(id)) {
-                    try (OutputStream out = s.openWrite("base.apk", 0L, len > 0 ? (long) len : -1L); InputStream in = c.getInputStream()) {
+                    try (OutputStream out = s.openWrite("base.apk", 0L, realLen); InputStream in = new java.io.FileInputStream(tmp)) {
                         byte[] buf = new byte[64 * 1024];
-                        int n; long total = 0;
-                        while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); total += n; }
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                         s.fsync(out);
                     }
+                    tmp.delete();
                     Intent done = new Intent(ctx, InstallReceiver.class).setAction(InstallReceiver.ACTION);
                     int flags = PendingIntent.FLAG_UPDATE_CURRENT;
                     if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;

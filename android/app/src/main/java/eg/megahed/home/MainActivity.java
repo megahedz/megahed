@@ -196,6 +196,9 @@ public class MainActivity extends Activity {
         if (!Prefs.of(this).getString("token", "").isEmpty()) {
             AlarmScheduler.watchdog(this);
             PollJob.schedule(this);
+            // A2: فحص تحديث مع كل فتحة (مش من شاشة الحساب بس) + جوب كل ٦ ساعات
+            UpdateJob.schedule(this);
+            new Thread(() -> { try { Updater.check(this); } catch (Throwable t) { say("update check: " + t); } }).start();
         }
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

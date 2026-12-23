@@ -258,3 +258,25 @@ assert.ok(bootRec.includes('AlarmScheduler.watchdog(c)') && bootRec.includes('Po
   'ولو اترفضت، المنبّه والجوب هما البديل');
 assert.ok(main.includes('AlarmScheduler.watchdog(this)') && main.includes('PollJob.schedule(this)'),
   'وكل فتحة للبرنامج بتحجز الاتنين من جديد');
+
+// A2: الأبديتر — تأكيد المستخدم، بصمة الملف، فحص أوتوماتيك، وماينزّلش نسخة أقدم
+const installRec = read('android/app/src/main/java/eg/megahed/home/InstallReceiver.java');
+assert.ok(installRec.includes('STATUS_PENDING_USER_ACTION'), 'حالة «مستني تأكيد المستخدم» بتتعامل');
+assert.ok(/getParcelableExtra\(Intent\.EXTRA_INTENT\)/.test(inst), 'وبتفتح الـEXTRA_INTENT اللي أندرويد بعته');
+assert.ok(installRec.includes('FLAG_ACTIVITY_NEW_TASK'), 'وبـFLAG_ACTIVITY_NEW_TASK لأننا بره Activity');
+const updaterSrc = read('android/app/src/main/java/eg/megahed/home/Updater.java');
+assert.ok(updaterSrc.includes('MessageDigest.getInstance("SHA-256")'), 'بيحسب SHA-256 للملف اللي نزّل');
+assert.ok(updaterSrc.includes('بصمة الملف مختلفة'), 'وبيرفض التسطيب لو البصمة مختلفة عن اللي السيرفر قاله');
+assert.ok(updaterSrc.includes('setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)'), 'أندرويد ١٢+: من غير تأكيد زيادة');
+assert.ok(updaterSrc.includes('setRequestUpdateOwnership(true)'), 'أندرويد ١٤+: ملكية التحديث');
+assert.ok(updaterSrc.includes('if (behind) phase = "behind"'), 'الريل الأقدم من السيرفر بيتعلّم «behind»');
+assert.ok(updaterSrc.includes('if (behind) return "behind";'), 'وبيرفض ينزّله أصلاً');
+const ujob = read('android/app/src/main/java/eg/megahed/home/UpdateJob.java');
+assert.ok(ujob.includes('6 * 3600_000L'), 'فحص تحديث كل ٦ ساعات');
+assert.ok(ujob.includes('Updater.check(ctx)'), 'وبيعمل نفس الفحص');
+assert.ok(/UpdateJob[^>]*BIND_JOB_SERVICE/s.test(manifest), 'والجوب مسجّل في المانيفست');
+assert.ok(main.includes('UpdateJob.schedule(this)') && main.includes('Updater.check(this)'), 'وفحص مع كل فتحة للبرنامج');
+const srvVer = read('server.js').slice(read('server.js').indexOf("route('GET', '/api/app/version'"));
+assert.ok(srvVer.slice(0, 900).includes('file_sha256'), 'السيرفر بينشر بصمة الملف');
+assert.ok(srvVer.slice(0, 900).includes('behind'), 'وبيقول لو الريل ورا الكوميت اللي شغال');
+assert.ok(acct.includes('مش هننزّلها — استنى بناء جديد'), 'والشاشة بتقولها بالنص بدل ما تعرض تحديث');

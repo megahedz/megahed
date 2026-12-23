@@ -96,9 +96,12 @@ export async function accountView() {
     upBox.innerHTML = (cur != null
       ? `اللي على الموبايل: <b>${esc(String(cur))}</b>${st.id ? ` (${esc(String(st.id))})` : ''}`
       : 'رقم البناء بيبان جوّه التطبيق. من المتصفح مفيش نسخة على الجهاز ده تتحدّث.')
-      + (latest != null ? `<br>اللي على السيرفر: <b>${esc(String(latest))}</b>` : '')
-      + (newer ? '<br>فيه نسخة أحدث جاهزة.' : (cur != null && latest != null ? '<br>إنت على آخر نسخة.' : ''));
-    if (newer && sh) {
+      + (latest != null ? `<br>اللي على السيرفر: <b>${esc(String(latest))}</b>${srv.sha ? ` (${esc(String(srv.sha))})` : ''}` : '')
+      // الريل الأقدم من السيرفر: مابنعرضوش كتحديث، بنقوله بصراحة
+      + (srv && srv.behind
+        ? `<br><b>النسخة الجاهزة على السيرفر أقدم من الكود اللي شغال عليه</b>${srv.running ? ` (${esc(String(srv.running))})` : ''}. مش هننزّلها — استنى بناء جديد.`
+        : newer ? '<br>فيه نسخة أحدث جاهزة.' : (cur != null && latest != null ? '<br>إنت على آخر نسخة.' : ''));
+    if (newer && sh && !(srv && srv.behind)) {
       const b = document.createElement('button');
       b.className = 'btn alt sm'; b.id = 'appupd'; b.textContent = 'حدّث التطبيق'; b.style.marginTop = '10px';
       b.onclick = () => {

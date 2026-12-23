@@ -2978,8 +2978,18 @@ const apkLatest = () => {
 };
 route('GET', '/api/app/version', {}, async () => {
   const a = apkLatest();
-  if (!a) return { available: false, code: 0, sha: null, size: 0, url: null };
-  return { available: true, code: a.code, sha: a.sha, size: a.size, cert: a.cert, built_at: a.built_at, url: '/api/app/apk' };
+  // الكوميت اللي السيرفر شغال بيه دلوقتي: لو الريل أحدث منه، التطبيق بيقوله بدل ما ينزّل
+  // نسخة أقدم من اللي شغالة (حصلت مرة وضيّعت يوم).
+  const running = BUILD_SHA || null;
+  if (!a) return { available: false, code: 0, sha: null, size: 0, url: null, running };
+  // بصمة الملف نفسه: التطبيق بيتحقق منها قبل التسطيب، مش بيثق في الطول بس
+  let fileSha = null;
+  try { fileSha = crypto.createHash('sha256').update(fs.readFileSync(a.full)).digest('hex'); } catch { /* الملف اتقري قبل شوية */ }
+  const behind = !!(running && a.sha && !running.startsWith(a.sha) && !a.sha.startsWith(running));
+  return {
+    available: true, code: a.code, sha: a.sha, size: a.size, cert: a.cert, built_at: a.built_at,
+    url: '/api/app/apk', file_sha256: fileSha, running, behind,
+  };
 });
 route('GET', '/api/app/apk', {}, async ({ res }) => {
   const a = apkLatest();
