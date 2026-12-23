@@ -1136,3 +1136,27 @@ body{ font-size:var(--fs-14); }
 .appt:first-of-type{ border-top:0; }
 .tab, .tabs a{ font-size:var(--fs-12); }
 /* الغامق: نيفي عميق بلا بيفيل داخلي — عمق من ظل خارجي ناعم بس */
+
+/* ===== دفعة التصميم (فرع ui-batch): تاب بار ٦٠، أيقونات بعائلة واحدة، وغامق AMOLED ===== */
+:root{ --tabs:60px; }
+/* التاب بار: ٦٠px يعني أيقونة ٢٠ وليبل ١١ وفجوة ٢px — من غير كده الليبل بيتقص */
+nav.tabs a{ padding:6px 2px 9px; min-height:56px; gap:1px; font-size:var(--fs-12); }
+/* الليبل بيتقص من تحت لو الline-height مش مضبوط على حجم خط ١٢ */
+nav.tabs a span{ line-height:1.35; padding-bottom:1px; }
+nav.tabs a svg{ width:20px; height:20px; stroke-width:1.75; }
+nav.tabs a::before{ top:2px; width:46px; height:30px; }
+nav.tabs .tabplus svg.pi{ width:48px; height:48px; padding:13px; stroke-width:1.75; }
+nav.tabs .tabplus{ margin-top:-48px; }
+/* عائلة واحدة: نفس سُمك الخط في كل مكان، والمقاس بيتغيّر بالدور مش بالذوق */
+.qtile svg, .qbtn svg.pi, .card .chead svg{ width:22px; height:22px; stroke-width:1.75; }
+.card h2 svg, .drow svg.pi{ width:18px; height:18px; stroke-width:1.75; }
+/* الغامق: أسود AMOLED بلا بيفيل داخلي، والعمق من ظل خارجي ناعم */
+:root[data-theme=dark]{
+  --page:#000000;
+  --page-top:#050608;
+  --card:rgba(13,16,20,.92);
+  --glass:rgba(12,15,19,.78);
+  --glass-strong:rgba(16,20,26,.94);
+  --edge:0 1px 0 rgba(255,255,255,.045),0 18px 38px -30px rgba(0,0,0,1),0 4px 12px -10px rgba(0,0,0,.95);
+  --line:rgba(255,255,255,.08);
+}
