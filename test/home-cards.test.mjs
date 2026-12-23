@@ -27,7 +27,7 @@ try {
   const p = await ctx.newPage();
   await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   // بيانات السيرفر بتتظبط من غير ما نلمس السيرفر الحقيقي: نفس شكل /api/server/direct
-  let serverJson = { available: true, host: { disk: { pct: 42, free: 480e9, total: 900e9 } }, containers: [{ name: 'app', up: true }, { name: 'db', up: true }] };
+  let serverJson = { available: true, host: { disk: { pct: 42, free: 259e9, total: 447e9 } }, containers: [{ name: 'app', up: true }, { name: 'db', up: true }] };
   await p.setRequestInterception(true);
   p.on('request', (r) => {
     if (r.url().includes('/api/server/direct')) return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(serverJson) });
@@ -48,7 +48,8 @@ try {
   assert.ok(mini, 'الكارت له عنصر');
   assert.equal(mini.href, '#/server', 'وبيفتح شاشة السيرفر الموجودة');
   assert.ok(/الديسك 42%/.test(mini.text), 'وبيعرض نسبة الديسك · ' + mini.text);
-  assert.ok(/فاضي/.test(mini.text), 'ومساحة فاضية');
+  assert.ok(/من 447 جيجا/.test(mini.text), 'وإجمالي الديسك اللي البرنامج شايفه · ' + mini.text);
+  assert.ok(/فاضي/.test(mini.text) && /من/.test(mini.text), 'ومساحة فاضية من الإجمالي (عشان تعرف ده أنهي ديسك) · ' + mini.text);
   assert.ok(/2 خدمة شغالة/.test(mini.text), 'وعدد الخدمات الشغالة · ' + mini.text);
   ok('الرئيسية: كارت المصروف اتشال، وكارت السيرفر بيفتح #/server ويوري الديسك والخدمات');
 

@@ -137,7 +137,9 @@ async function loadServerMini(el) {
   const list = d.containers || [];
   const down = list.filter((c) => !c.up);
   const parts = [];
-  if (pct != null) parts.push(`الديسك ${nf.format(Math.round(pct))}% · فاضي ${gb(disk.free)}`);
+  // النسبة والفاضي **والإجمالي**: الإجمالي هو اللي بيوريك ده أنهي ديسك (الحاوية شايفة ديسك
+  // البرنامج، اللي هو مكان تخزين دوكر — مش بالضرورة الهارد التاني على السيرفر).
+  if (pct != null) parts.push(`الديسك ${nf.format(Math.round(pct))}% · فاضي ${gb(disk.free)} من ${gb(disk.total)}`);
   if (list.length) parts.push(down.length ? `${nf.format(down.length)} واقفين من ${nf.format(list.length)}` : `${nf.format(list.length)} خدمة شغالة`);
   else parts.push('الخدمات مش متقروة');
   sub.textContent = parts.join(' · ');
