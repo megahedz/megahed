@@ -81,22 +81,28 @@ export function liveNow(d) {
   const updHM = goldWhen(x.checked_at || x.at);
   const closed = isMarketClosed();
   const stale = isGoldStale(x.checked_at || x.at);
-  const goldState = !g || !g.ok ? 'none' : closed ? 'closed' : stale ? 'stale' : 'live';
+  const g21 = x.gram21_sell != null ? x.gram21_sell : x.value;
+  // الرقم هو اللي بيقرر الحالة، مش وجود الصف: جسم قديم أو ناقص (من غير سعر) بيتقال عليه
+  // «مش متاح» نضيفة — قبل كده كان بيرسم شرطة مكان السعر وصف دولار فاضي.
+  // محسوب من الأونصة مش سعر صاغة: مفيش سوق محلي ولا مصنعية، فبيتقول كده صريح على الكارت
+  const computed = !!(g && g.ok && x.computed);
+  const goldState = !g || !g.ok || g21 == null ? 'none' : computed ? 'computed' : closed ? 'closed' : stale ? 'stale' : 'live';
   const sub = goldState === 'none' ? 'مش متاح'
+    : goldState === 'computed' ? `محسوب من الأونصة العالمية × الدولار — مش سعر صاغة${updHM ? ` · ${updHM}` : ''}`
     : goldState === 'closed' ? `السوق مقفول${updHM ? ` · آخر تحديث ${updHM}` : ''}`
     : goldState === 'stale' ? `مش محدّث${updHM ? ` · آخر تحديث ${updHM}` : ''}`
     : `آخر تحديث ${updHM || '—'} القاهرة`;
-  const g21 = x.gram21_sell != null ? x.gram21_sell : x.value;
   const bank = f && f.ok ? Math.round(f.value * 100) / 100 : null;
-  nowCell('now-gold', 'الدهب · عيار 21 · صاغة', g21 != null ? `${nf.format(g21)} <small>ج</small>` : '—', sub);
+  nowCell('now-gold', computed ? 'الدهب · عيار 21 · محسوب' : 'الدهب · عيار 21 · صاغة',
+    g21 != null ? `${nf.format(g21)} <small>ج</small>` : '<span class="muted13">مش متاح</span>', sub);
   const goldEl = document.getElementById('now-gold');
   if (goldEl) {
     goldEl.classList.add('wide');
-    const dollars = `<span class="gdollars">`
-      + `<span><i>دولار الصاغة</i><b>${x.sagha_usd == null ? '—' : esc(String(x.sagha_usd))} <small>ج</small></b></span>`
-      + `<span><i>دولار البنك</i><b>${bank == null ? '—' : nf.format(bank)} <small>ج</small></b></span>`
-      + `</span>`;
-    goldEl.insertAdjacentHTML('beforeend', dollars);
+    // صف الدولارين بس لما يكون فيه رقم واحد على الأقل — صف كله شرطات مش معلومة
+    const cells = [];
+    if (x.sagha_usd != null) cells.push(`<span><i>دولار الصاغة</i><b>${esc(String(x.sagha_usd))} <small>ج</small></b></span>`);
+    if (bank != null) cells.push(`<span><i>دولار البنك</i><b>${nf.format(bank)} <small>ج</small></b></span>`);
+    if (g21 != null && cells.length) goldEl.insertAdjacentHTML('beforeend', `<span class="gdollars">${cells.join('')}</span>`);
     goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — دولار الصاغة محسوب من جرام ٢٤ ÷ الجرام العالمي';
     if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
   }

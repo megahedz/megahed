@@ -221,12 +221,20 @@ assert.ok(push.includes('الإذن: مرفوض من أندرويد'), 'ولو �
 assert.ok(/checkSelfPermission\(Manifest\.permission\.POST_NOTIFICATIONS\)/.test(main), 'الإذن بيتقرا من checkSelfPermission (مش من كاش)');
 assert.ok(main.includes('nm.areNotificationsEnabled()'), 'ومفتاح النظام من areNotificationsEnabled');
 
+// السبلاش: أندرويد ١٢+ بيرسم الأيقونة على ٢٨٨dp، فأي @mipmap فيها (١٩٢px) بتتكبّر ٦× وتطلع طرية.
+// الفاتح كان متجه من الأول؛ الغامق كان لسه على الـmipmap — وده اللي كان بيبان مبكسّل في الوضع الغامق.
+const splashLight = read('android/app/src/main/res/values-v31/styles.xml');
+const splashDark = read('android/app/src/main/res/values-night-v31/styles.xml');
+assert.ok(splashLight.includes('windowSplashScreenAnimatedIcon">@drawable/ic_splash'), 'السبلاش الفاتح أيقونة متجه');
+assert.ok(splashDark.includes('windowSplashScreenAnimatedIcon">@drawable/ic_splash'), 'والغامق زي الفاتح، مش @mipmap');
+assert.ok(!/windowSplashScreenAnimatedIcon">@mipmap/.test(splashDark), 'ومفيش mipmap في سبلاش الغامق');
+
 // اختيار العنوان بيتنفّذ على JVM لو فيه JDK: الـprober بيتحاكى، فبنشوف القرار مش النص
 try {
   const { execFileSync } = await import('node:child_process');
   const jdk = process.env.JAVA_HOME ? `${process.env.JAVA_HOME}/bin/` : '';
   const out = execFileSync(`${jdk}javac`, ['-encoding', 'UTF-8', '-d', '/tmp/sh-test',
-    'android/app/src/main/java/eg/megahed/home/Shell.java', 'android/test/ShellTest.java'], { encoding: 'utf8', stdio: 'pipe' });
+    'android/app/src/main/java/eg/megahed/home/Shell.java', 'android/app/src/main/java/eg/megahed/home/Auth.java', 'android/test/ShellTest.java'], { encoding: 'utf8', stdio: 'pipe' });
   const run = execFileSync(`${jdk}java`, ['-cp', '/tmp/sh-test', '-Dfile.encoding=UTF-8', 'eg.megahed.home.ShellTest'], { encoding: 'utf8' });
   assert.ok(run.includes('كل الفحوصات نجحت'), 'اختبار العنوان على JVM نجح: ' + run.trim().split('\n').pop());
   console.log('ok اختيار العنوان على JVM: البيت → LAN بسؤال واحد، بره البيت → الفانل، والتايلنت آخر حل');

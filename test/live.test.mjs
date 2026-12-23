@@ -1,7 +1,7 @@
 // شريط «دلوقتي»: التحويل من ردّ المصدر للي الشريط بيرسمه. الردود دي اتسحبت فعلًا من المصادر
 // الأربعة ليلة ١٦ ديسمبر ٢٠٢٦، فالتست بيمشي على نفس الشكل اللي رجع، من غير أي طلب لبره.
 import assert from 'node:assert/strict';
-import { parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseGoldLocal, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
+import { parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseGoldLocal, parseGoldComputed, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
 
 // --- الحرارة: open-meteo، إسكندرية، ١٧.٤ في يوم ١٧ ديسمبر ---
 // رد open-meteo بشكل حقيقي (نفس الحقول اللي بيرجعها)، عشان التست يمشي على الشكل اللي جاي مش على اختراع
@@ -148,3 +148,19 @@ for (const t of NEWS_TOPICS) {
 }
 assert.ok(!NEWS_TOPICS.some((t) => /ماجد|شاكر/.test(t.q)), 'أخبار المدرسة مش موجودة: مفيش مصدر موثوق ليها');
 console.log('ok تلات أرقام وستة مواضيع أخبار، كل واحد باسمه ومصدره');
+
+// البديل لما سعر الصاغة نفسه مايوصلش: الأونصة × الدولار ÷ ٣١.١٠٣٥، ومعلّم إنه محسوب
+{
+  const spot = { price: 3605.659912 };
+  const fx = { rates: { EGP: 53.82674 } };
+  const g = parseGoldComputed(spot, fx);
+  const egp24 = (3605.659912 / 31.1034768) * 53.82674;
+  assert.equal(g.gram24_sell, Math.round(egp24), 'جرام ٢٤ = الأونصة ÷ ٣١.١٠٣٥ × الدولار');
+  assert.equal(g.gram21_sell, Math.round(egp24 * 21 / 24), 'وعيار ٢١ = × 21/24');
+  assert.equal(g.gram18_sell, Math.round(egp24 * 18 / 24), 'وعيار ١٨ = × 18/24');
+  assert.equal(g.computed, true, 'معلّم إنه محسوب، عشان الكارت مايقولش عليه «صاغة»');
+  assert.ok(g.text.includes('محسوب'), 'ونصه بيقول محسوب: ' + g.text);
+  assert.throws(() => parseGoldComputed({ price: 0 }, fx), /مفيش أونصة أو دولار/, 'من غير أونصة أو دولار مفيش رقم مخترع');
+  console.log('ok الدهب البديل: محسوب من الأونصة × الدولار، ومعلّم إنه مش سعر صاغة');
+}
+

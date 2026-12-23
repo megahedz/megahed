@@ -758,6 +758,10 @@ public class MainActivity extends Activity {
                 o.put("err", live ? ReminderService.LAST_ERR : p.getString("poll_err", ""));
                 o.put("base", live ? ReminderService.LAST_BASE : p.getString("poll_base", ""));
                 o.put("fails", live ? ReminderService.LAST_FAILS : p.getInt("poll_fails", 0));
+                // ليه وقفت: توكن مرفوض (وبأي سبب) / حساب مقفول / جهاز اتشال — الكارت بيقولها بالعربي
+                o.put("reason", live ? ReminderService.LAST_REASON : p.getString("poll_reason", ""));
+                o.put("auth", live ? ReminderService.STOPPED : p.getString("poll_stopped", ""));
+                o.put("mint", live ? ReminderService.LAST_MINT : p.getString("poll_mint", ""));
                 // قناة التذكيرات نفسها: أهميتها من أندرويد، مش من عندنا
                 int imp = -1;
                 try {

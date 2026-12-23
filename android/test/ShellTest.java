@@ -47,6 +47,15 @@ public class ShellTest {
         c = Shell.choose("", probe(-1, -1, 200, new ArrayList<>()));
         ok("التايلنت بيتاخد بس لو هو الوحيد اللي رد", c.origin.equals(Shell.TS));
 
+        // ٦) التوكن المرفوض: القرار بيتاخد من السبب اللي السيرفر بيبعته
+        ok("باسورد اتغيّر: نصك توكن جديد ونكمّل", Auth.renew("password_changed"));
+        ok("جهاز اتشال: مابنصكش — وقفة", !Auth.renew("revoked"));
+        ok("حساب مقفول: مابنصكش — وقفة", !Auth.renew("locked"));
+        ok("سبب مش معروف: مابنصكش", !Auth.renew(""));
+        ok("رسالة المقفول بتقول مقفول", Auth.message(401, "locked").contains("مقفول"));
+        ok("رسالة الاتشال بتقول اتشال", Auth.message(401, "revoked").contains("اتشال"));
+        ok("كود 0 رسالته مفيش نت", Auth.message(0, "").contains("نت"));
+
         System.out.println(bad == 0 ? ("\nكل الفحوصات نجحت (" + n + ")") : ("\nفشل " + bad + " من " + n));
         if (bad > 0) System.exit(1);
     }

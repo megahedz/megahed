@@ -51,12 +51,19 @@ public class ReminderService extends Service {
     // و«بنسأل ومحدش بيرد» و«بنحاول من عنوان مش موجود»
     static volatile String LAST_BASE = "";
     static volatile int LAST_FAILS = 0;
+    // ليه آخر سؤال فشل، والوقفة لو التوكن اترفض: الكارت بيقراهم من diag()
+    static volatile String LAST_REASON = "";
+    static volatile String STOPPED = "";
+    static volatile String LAST_MINT = "";
 
     private Handler handler;
     private final Runnable tick = new Runnable() { @Override public void run() { poll(); handler.postDelayed(this, EVERY_MS); } };
 
     @Override public void onCreate() {
         super.onCreate();
+        // فتح البرنامج بيمسح الوقفة: هو اللي بيقدر يعمل دخول جديد، وبعدها التذكيرات ترجع
+        STOPPED = "";
+        LAST_REASON = "";
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH);
             ch.setShowBadge(true);
@@ -115,7 +122,24 @@ public class ReminderService extends Service {
             JSONObject answer = null;
             LAST_BASE = "";
             for (String base : order) { answer = fetch(base, token); if (answer != null) { LAST_BASE = base; break; } }
-            if (answer == null) { LAST_FAILS++; save(); return; }
+            if (answer == null) {
+                LAST_FAILS++;
+                // 401: السبب بيقرر. «الباسورد اتغيّر» → محاولة واحدة نصك توكن جديد بكوكي
+                // الجلسة ونكمّل. أي سبب تاني → وقفة، ومفيش لف كل دقيقة على رفض.
+                if (LAST_CODE == 401) {
+                    if (Auth.renew(LAST_REASON) && mint(order.get(0))) {
+                        LAST_FAILS = 0; LAST_REASON = ""; save();
+                        return;      // اللفة الجاية بعد دقيقة بالتوكن الجديد
+                    }
+                    STOPPED = Auth.message(LAST_CODE, LAST_REASON);
+                    stopPolling();
+                    save();
+                    return;
+                }
+                save();
+                return;
+            }
+            STOPPED = "";
             LAST_FAILS = 0;
             JSONArray items = answer.optJSONArray("items");
             if (items == null) items = new JSONArray();
@@ -149,12 +173,52 @@ public class ReminderService extends Service {
         }
     }
 
+    /**
+     * توكن جديد بكوكي الجلسة اللي الويب ڤيو شايله (نفس التطبيق، نفس الـCookieManager).
+     * محاولة واحدة بس: لو فشلت، الخدمة تقف وتقول السبب بدل ما تلف على رفض كل دقيقة.
+     */
+    private boolean mint(String base) {
+        HttpURLConnection c = null;
+        try {
+            String cookie = android.webkit.CookieManager.getInstance().getCookie(base);
+            if (cookie == null || cookie.isEmpty()) { LAST_MINT = "مفيش جلسة في التطبيق"; return false; }
+            c = (HttpURLConnection) new URL(base + "/api/device/token").openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(4000); c.setReadTimeout(4000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Cookie", cookie);
+            c.getOutputStream().write("{\"label\":\"الموبايل\"}".getBytes("UTF-8"));
+            if (c.getResponseCode() != 200) { LAST_MINT = "السيرفر رد " + c.getResponseCode(); return false; }
+            InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            JSONObject j = new JSONObject(new String(out.toByteArray(), "UTF-8"));
+            String tok = j.optString("token", "");
+            if (tok.isEmpty()) { LAST_MINT = "رد من غير توكن"; return false; }
+            Prefs.of(this).edit().putString("token", tok).apply();
+            LAST_MINT = "";
+            return true;
+        } catch (Exception e) {
+            LAST_MINT = "فشل الصك: " + e.getClass().getSimpleName();
+            return false;
+        } finally { if (c != null) c.disconnect(); }
+    }
+
+    /** وقفة نظيفة: مفيش لف كل دقيقة على رفض، والسبب اللي وقفنا بيه بيتقال على الكارت. */
+    private void stopPolling() {
+        try { if (handler != null) handler.removeCallbacks(tick); } catch (Throwable ignored) { }
+    }
+
     /** the last round, kept so the card still tells the truth after the app is closed and reopened */
     private void save() {
         try {
             Prefs.of(this).edit().putLong("poll_at", LAST_AT).putLong("poll_ok", LAST_OK)
                 .putInt("poll_code", LAST_CODE).putInt("poll_n", LAST_N).putString("poll_err", LAST_ERR)
-                .putString("poll_base", LAST_BASE).putInt("poll_fails", LAST_FAILS).apply();
+                .putString("poll_base", LAST_BASE).putInt("poll_fails", LAST_FAILS)
+                .putString("poll_reason", LAST_REASON).putString("poll_stopped", STOPPED)
+                .putString("poll_mint", LAST_MINT).apply();
         } catch (Throwable ignored) { }
     }
 
@@ -165,7 +229,30 @@ public class ReminderService extends Service {
             c.setConnectTimeout(4000); c.setReadTimeout(4000);
             c.setRequestProperty("Authorization", "Bearer " + token);
             int code = c.getResponseCode();
-            if (code != 200) { LAST_CODE = code; note("السيرفر رد " + code); return null; }
+            if (code != 200) {
+                LAST_CODE = code;
+                // جسم الرد بيقول السبب (password_changed / revoked / locked) — من غيره كنا
+                // عارفين إن فيه رفض بس، مش ليه، فالتذكيرات كانت تقف ساكتة.
+                LAST_REASON = "";
+                try {
+                    InputStream es = c.getErrorStream();
+                    if (es != null) {
+                        ByteArrayOutputStream eo = new ByteArrayOutputStream();
+                        byte[] eb = new byte[1024]; int en;
+                        while ((en = es.read(eb)) > 0 && eo.size() < 4096) eo.write(eb, 0, en);
+                        es.close();
+                        String body = new String(eo.toByteArray(), "UTF-8");
+                        int i = body.indexOf("\"reason\"");
+                        if (i >= 0) {
+                            int a = body.indexOf('"', body.indexOf(':', i) + 1);
+                            int b = a < 0 ? -1 : body.indexOf('"', a + 1);
+                            if (a > 0 && b > a) LAST_REASON = body.substring(a + 1, b);
+                        }
+                    }
+                } catch (Throwable ignored) { }
+                note("السيرفر رد " + code + (LAST_REASON.isEmpty() ? "" : " (" + LAST_REASON + ")"));
+                return null;
+            }
             InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[4096]; int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);

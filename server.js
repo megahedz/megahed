@@ -4,6 +4,10 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import dns from 'node:dns';
+// الدهب (api.gramaty.app) هو المصدر الوحيد اللي ورا Cloudflare وليه AAAA. على شبكة البيت
+// محاولة IPv6 كانت بتفشل بـ«fetch failed» فالسعر يفضل «مش متاح» والباقي شغال. جرّب IPv4 الأول.
+dns.setDefaultResultOrder('ipv4first');
 import { Readable } from 'node:stream';
 import { pipeline as pipelinePromise } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
@@ -63,7 +67,7 @@ const thisMonth = () => cairo().slice(0, 7);
 const shiftDate = (iso, days) => new Date(Date.parse(iso + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
 const okMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
 const okDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
-class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+class HttpError extends Error { constructor(status, msg, reason) { super(msg); this.status = status; this.reason = reason || ''; } }
 const bad = (msg) => new HttpError(400, msg);
 const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 
@@ -373,7 +377,11 @@ route('POST', '/api/password', {}, async ({ user, body }) => {
   { const perr = policyError(next, { email: user.email, name: user.name, phone: user.phone }); if (perr) throw bad(perr); }
   if (next === old) throw bad('الباسورد الجديد هو نفسه القديم');
   await q('UPDATE users SET pass=$1, weak_password_ok=false WHERE id=$2', hashPass(next), user.id);
-  // الأجهزة التانية بتخرج: باسورد اتغيّر معناه إن أي توكن قديم مابقاش موثوق
+  // الأجهزة التانية بتخرج: باسورد اتغيّر معناه إن أي توكن قديم مابقاش موثوق.
+  // البصمات بتتسجّل بسببها قبل المسح، عشان الجهاز يعرف إن ده «باسورد اتغيّر» فيصك توكن جديد
+  // بدل ما يقف ساكت زي ما كان بيحصل.
+  await q(`INSERT INTO revoked_tokens (token, reason) SELECT token, 'password_changed' FROM device_tokens WHERE user_id=$1
+           ON CONFLICT (token) DO UPDATE SET reason=excluded.reason, at=now()`, user.id);
   await q('DELETE FROM device_tokens WHERE user_id=$1', user.id);
   return { ok: true };
 });
@@ -381,7 +389,10 @@ route('POST', '/api/password', {}, async ({ user, body }) => {
 // الخروج بيلغي توكن الجهاز كمان، وإلا الشل يرجع يدخّل نفس المستخدم بالتوكن المتخزّن بعد الخروج
 route('POST', '/api/logout', { auth: false }, async ({ res, body }) => {
   const tok = String((body && body.device_token) || '');
-  if (tok) await q('DELETE FROM device_tokens WHERE token=$1', sha256(tok));
+  if (tok) {
+    await q(`INSERT INTO revoked_tokens (token, reason) VALUES ($1, 'logout') ON CONFLICT (token) DO UPDATE SET reason='logout', at=now()`, sha256(tok));
+    await q('DELETE FROM device_tokens WHERE token=$1', sha256(tok));
+  }
   res.setHeader('Set-Cookie', 'mh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return { ok: true };
 });
@@ -874,8 +885,13 @@ const LIVE_EVERY_MS = 60 * 60e3;      // كل ساعة
 const LIVE_OFF = process.env.LIVE_INTERVAL_MINUTES === '0';   // الاختبارات: من غير أي طلب لبره
 const LIVE_STALE_MIN = 75;            // أقدم من كده معناها إن آخر سحب فشل
 
-async function liveRefresh() {
-  const got = await fetchLive();
+// المصدر اللي فشل بيتجرّب تاني بعد ٢ و٥ و١٠ دقايق بدل ما يستنى الساعة الجاية،
+// والمصادر الناجحة مابتتلمسش. اللي بينجح بيرجّع عدّاده صفر.
+const LIVE_RETRY_MIN = [2, 5, 10];
+const liveRetry = new Map();   // key -> { n, timer }
+
+async function liveRefresh(only) {
+  const got = await fetchLive(only);
   for (const key of LIVE_KEYS) {
     const r = got[key];
     if (r.ok) await q(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1,$2::jsonb, now(), true, NULL)
@@ -883,6 +899,16 @@ async function liveRefresh() {
     // فشل: بنسجّل الخطأ بس، والقيمة القديمة ووقتها بيفضلوا زي ما هما
     else await q(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1, NULL, NULL, false, $2)
       ON CONFLICT (key) DO UPDATE SET ok=false, error=excluded.error`, key, r.error);
+    // جدولة المحاولة الجاية: نجاح = تصفير، فشل = ٢ ثم ٥ ثم ١٠ دقايق وبعدها استسلام للساعة الجاية
+    const st = liveRetry.get(key) || { n: 0, timer: null };
+    if (r.ok) { if (st.timer) clearTimeout(st.timer); liveRetry.delete(key); continue; }
+    if (st.n >= LIVE_RETRY_MIN.length) continue;
+    const wait = LIVE_RETRY_MIN[st.n] * 60e3;
+    if (st.timer) clearTimeout(st.timer);
+    st.n += 1;
+    st.timer = setTimeout(() => { liveRefresh([key]).catch((e) => console.error('live retry failed:', e.message)); }, wait);
+    if (st.timer.unref) st.timer.unref();
+    liveRetry.set(key, st);
   }
   return got;
 }
@@ -3814,8 +3840,10 @@ route('GET', '/api/devices', {}, async ({ user }) => ({
     FROM device_tokens WHERE user_id=$1 ORDER BY created_at DESC, id DESC`, user.id),
 }));
 route('DELETE', '/api/devices/:id', {}, async ({ user, params }) => {
-  const r = await one('DELETE FROM device_tokens WHERE id=$1 AND user_id=$2 RETURNING id', Number(params.id), user.id);
+  const r = await one('DELETE FROM device_tokens WHERE id=$1 AND user_id=$2 RETURNING token', Number(params.id), user.id);
   if (!r) throw new HttpError(404, 'مش موجود');
+  // الجهاز اللي اتشال بإيده مابيرجعش لوحده: السبب بيتسجّل، والشل بيعرف إنه يقف مش يصك توكن جديد
+  await q(`INSERT INTO revoked_tokens (token, reason) VALUES ($1, 'revoked') ON CONFLICT (token) DO UPDATE SET reason='revoked', at=now()`, r.token);
   return { ok: true };
 });
 
@@ -4347,7 +4375,7 @@ const server = http.createServer(async (req, res) => {
       if (r.x.opts.raw) body = raw;
       else if (String(req.headers['content-type'] || '').includes('application/x-www-form-urlencoded')) body = Object.fromEntries(new URLSearchParams(raw.toString()));
       else { try { body = raw.length ? JSON.parse(raw.toString()) : {}; } catch { throw bad('JSON غلط'); } } }
-    let user = null;
+    let user = null, reason = '';
     if (r.x.opts.auth !== false) {
       const uid = readToken(cookie(req, 'mh')); user = uid ? await one('SELECT * FROM users WHERE id=$1', uid) : null;
       // الحساب المقفول: الجلسة القديمة والتوكن القديم مابيشتغلوش، من غير ما نمسح حاجة من بياناته
@@ -4359,11 +4387,19 @@ const server = http.createServer(async (req, res) => {
         const h = String(req.headers.authorization || '');
         const tok = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
         if (tok) {
-          user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1 AND d.expires_at > now() AND NOT u.locked', sha256(tok));
-          if (user) await q('UPDATE device_tokens SET last_used=now(), expires_at=now() + interval \'180 days\' WHERE token=$1', sha256(tok));
+          const th = sha256(tok);
+          user = await one('SELECT u.* FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1 AND d.expires_at > now() AND NOT u.locked', th);
+          if (user) await q('UPDATE device_tokens SET last_used=now(), expires_at=now() + interval \'180 days\' WHERE token=$1', th);
+          // ليه التوكن مرفوض: الشل بيفرّق بين «الباسورد اتغيّر» (يصك واحد جديد بكوكي الجلسة)
+          // و«الجهاز اتشال» أو «الحساب مقفول» (يقف ويقول السبب) — من غير كده كان بيقف ساكت.
+          if (!user) {
+            const row = await one('SELECT d.expires_at, u.locked FROM device_tokens d JOIN users u ON u.id=d.user_id WHERE d.token=$1', th);
+            const rev = await one('SELECT reason FROM revoked_tokens WHERE token=$1', th);
+            reason = row ? (row.locked ? 'locked' : 'expired') : (rev ? rev.reason : 'revoked');
+          }
         }
       }
-      if (!user) throw new HttpError(401, 'سجّل دخول');
+      if (!user) throw new HttpError(401, 'سجّل دخول', reason || 'no_session');
     }
     if (r.x.opts.owner && user.role !== 'owner') throw new HttpError(403, 'ده مش متاح لحسابك');
     const out = await r.x.fn({ req, res, body, user, query: Object.fromEntries(url.searchParams), params: r.m.groups || {}, ip });
@@ -4372,7 +4408,9 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     const status = e instanceof HttpError ? e.status : (e instanceof serverctl.ServerCtlError ? 400 : 500); if (status === 500) console.error(e);
     if (res.headersSent) return res.end();
-    res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: status === 500 ? 'حصلت مشكلة عندنا' : e.message }));
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    // reason بيقول ليه الـ401 حصل (باسورد اتغيّر / جهاز اتشال / مقفول)، عشان الشل يقرر يصك توكن ولا يقف
+    res.end(JSON.stringify({ error: status === 500 ? 'حصلت مشكلة عندنا' : e.message, ...(e.reason ? { reason: e.reason } : {}) }));
   }
 });
 

@@ -33,6 +33,7 @@ export async function shellDiag() {
   if (okAt && Number(d.fails) > 0) lines.push(`بعد آخر نجاح: ${d.fails === 1 ? 'محاولة فشلت' : `${d.fails} محاولات فشلت`}`);
   // السبب بالاسم، مش مدفون في «فشلت»: 401/403 = السيرفر رافض توكن الجهاز،
   // وكود 0 = مفيش رد خالص من أي عنوان. الاتنين كانوا بيسكتوا التذكيرات من غير ما حد يعرف ليه.
+  if (d.auth) lines.push(String(d.auth) + (d.mint ? ' · محاولة الصك: ' + d.mint : ''));
   const code = Number(d.code) || 0;
   if (!okAt && tryAt && (code === 401 || code === 403)) lines.push('التوكن مرفوض — السيرفر مش قابله. سجّل خروج ودخول تاني على الجهاز ده.');
   else if (!okAt && tryAt && code === 0) lines.push('مفيش نت — مفيش رد من السيرفر من أي عنوان.');
@@ -85,6 +86,8 @@ export function pushHeadline(d, ps) {
   if (d.exact === false && d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة، والبطارية محسّنة. اسمح بالاتنين تحت عشان تيجي في وقتها.' };
   if (d.exact === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة. اسمح له تحت عشان تيجي في وقتها.' };
   if (d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'تحسين البطارية ممكن يقفل الخدمة. اسمح بالبطارية تحت.' };
+  // الخدمة نفسها بتبعت رسالة الوقفة بالعربي (توكن مرفوض / مقفول / اتشال) — دي أدق من أي تخمين هنا
+  if (d.auth) return { on: false, title: 'واقفة', sub: String(d.auth) };
   const code = Number(d.code) || 0;
   if (!d.ok && (code === 401 || code === 403)) return { on: false, title: 'التوكن مرفوض', sub: 'السيرفر رافض توكن الجهاز ده. سجّل خروج ودخول تاني، والتذكيرات هترجع.' };
   if (!d.ok && code === 0 && Number(d.fails) > 0) return { on: false, title: 'مفيش نت', sub: 'الخدمة شغالة، بس مفيش رد من السيرفر من أي عنوان. اتأكد من النت.' };
