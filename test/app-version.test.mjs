@@ -16,7 +16,12 @@ fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify({
   file: apkName, sha: 'abc1234', code: 42, size: apkBytes.length, cert: 'f'.repeat(64), built_at: '2026-12-20T00:00:00+02:00',
 }));
 
-const { srv, base } = await startServer(db.url, port, { MH_APK_DIR: dir, PUBLIC_ORIGIN: 'https://megahed.tail6c6fc1.ts.net:8443' });
+// ملف النشرة: في التست بيبقى في مجلد مؤقت، فالتست بيجرّب الحالتين (ريل أحدث / السيرفر أحدث)
+// من غير ما يلمس deploy/apk-release.json الحقيقي.
+const relFile = path.join(dir, 'release.json');
+const relWrite = (o) => fs.writeFileSync(relFile, JSON.stringify(o));
+relWrite({ commit: 'old0000', code: 30, url: 'https://github.com/megahedz/megahed/releases/download/apk-old0000/x.apk', sha256: 'a'.repeat(64), size: 111 });
+const { srv, base } = await startServer(db.url, port, { MH_APK_DIR: dir, MH_RELEASE_FILE: relFile, MH_BUILD_SHA: 'abc1234', PUBLIC_ORIGIN: 'https://megahed.tail6c6fc1.ts.net:8443' });
 const him = client(base), anon = client(base);
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 
@@ -37,7 +42,24 @@ try {
   assert.equal(v.size, apkBytes.length, 'والحجم الحقيقي للملف');
   assert.equal(v.cert, 'f'.repeat(64), 'وبصمة المفتاح اللي الشل يقدر يطابقها');
   assert.equal(v.url, '/api/app/apk', 'والملف من نفس السيرفر، مش من صفحة تانية');
+  assert.equal(v.source, 'server', 'الريل أقدم من الملف اللي على السيرفر، فالسيرفر هو اللي بيتقدّم');
   ok('نسخة التطبيق: رقم البناء والبصمة والحجم من السيرفر نفسه');
+
+  // 2ب. الريل أحدث من الملف اللي على السيرفر (الأوتوبيلد واقف): بيتقدّم الريل،
+  // والبصمة بتيجي من ملف النشرة على سيرفره مش من جنب الملف على GitHub.
+  relWrite({ commit: 'new9999', code: 43, url: 'https://github.com/megahedz/megahed/releases/download/apk-new9999/x.apk', sha256: 'b'.repeat(64), size: 222 });
+  const vr = (await him('GET', '/api/app/version')).body;
+  assert.equal(vr.source, 'release', 'الريل أحدث = بيتقدّم الريل');
+  assert.equal(vr.code, 43);
+  assert.equal(vr.url, 'https://github.com/megahedz/megahed/releases/download/apk-new9999/x.apk', 'والرابط هو رابط الريل');
+  assert.equal(vr.file_sha256, 'b'.repeat(64), 'والبصمة اللي الشل بيتحقق بيها جاية من ملف النشرة');
+  assert.equal(vr.behind, true, 'والكوميت اللي شغال أقدم من الريل، فالشل بيتحذّر');
+  // ومفيش رجوع لورا: الريل الأقدم من الكوميت اللي شغال مابيتقدّمش
+  relWrite({ commit: 'old0000', code: 30, url: 'https://github.com/megahedz/megahed/releases/download/apk-old0000/x.apk', sha256: 'a'.repeat(64), size: 111 });
+  const vs = (await him('GET', '/api/app/version')).body;
+  assert.equal(vs.source, 'server', 'الريل الأقدم مابينزلش على اللي شغال');
+  assert.equal(vs.code, 42);
+  ok('الريل المنشور: بيتقدّم لو أحدث، والبصمة من السيرفر، ومفيش رجوع لورا');
 
   // 3. الملف نفسه بيتقدّم زي ما هو
   const r = await fetch(base + '/api/app/apk', { headers: { cookie: him.cookie() } });
@@ -51,6 +73,7 @@ try {
   ok('ملف التحديث: بيتقدّم كامل من نفس العنوان، بنوعه واسمه');
 
   // 4. latest.json بيشاور على ملف بره المجلد: بيتمسك، ومفيش قراية من أي مكان تاني
+  relWrite({});
   fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify({ file: '../server.js', sha: 'x', code: 99, size: 1 }));
   const bad = await him('GET', '/api/app/version');
   assert.equal(bad.body.available, false, 'مسار بره المجلد = مفيش نسخة');

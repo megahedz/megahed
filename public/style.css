@@ -1110,7 +1110,7 @@ nav.tabs .tabplus{ margin-top:-48px; }
 /* الغامق: أسود AMOLED بلا بيفيل داخلي، والعمق من ظل خارجي ناعم */
 :root[data-theme=dark]{
   --page:#000000;
-  --page-top:#050608;
+  --page-top:#04080d;
   --card:rgba(13,16,20,.92);
   --glass:rgba(12,15,19,.78);
   --glass-strong:rgba(16,20,26,.94);

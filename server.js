@@ -2978,7 +2978,8 @@ const apkLatest = () => {
 };
 // الريل المنشور: رقم البناء والرابط والبصمة، بيتكتبوا مع كل نشرة. البصمة بتتقرا من هنا
 // (سيرفره) مش من جنب الملف، وإلا التحقق مابيثبتش حاجة.
-const RELEASE_FILE = path.join(__dirname, 'deploy', 'apk-release.json');
+// مسار الريل قابل للتغيير في التست بس، عشان يجرّب «الريل أحدث» و«السيرفر أحدث» من غير ما يلمس ملف النشرة الحقيقي.
+const RELEASE_FILE = process.env.MH_RELEASE_FILE || path.join(__dirname, 'deploy', 'apk-release.json');
 const apkRelease = () => {
   try {
     const j = JSON.parse(fs.readFileSync(RELEASE_FILE, 'utf8'));
