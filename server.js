@@ -3523,7 +3523,7 @@ route('GET', '/api/media/stream/:id', { auth: false }, async ({ params, req, res
 // the bytes: streamed, with Range passed through so seeking inside a video works
 route('GET', '/api/media/file/:id', {}, async ({ params, req, res }) => streamItem(req, res, decodeURIComponent(params.id)));
 
-// ---------- files: the household's papers live in Nextcloud, this app is the front door ----------
+// ---------- files: the household's papers live on this server (encrypted at rest), this app is the front door ----------
 // Same rule as her private screen: someone else's private file is invisible unless they turned sharing on,
 // and nobody but the owner edits or deletes it.
 const FILE_COLS = `SELECT f.id, f.household_id, f.owner_id, f.private, f.category, f.title, f.path, f.mime, f.size, f.need_id,
