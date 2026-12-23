@@ -208,7 +208,10 @@ try {
   await him.browserContext().overridePermissions(base, ['notifications']);
   await nav(him, '#/account'); await sleep(600);
   assert.ok((await text(him)).includes('التنبيهات'), 'التنبيهات lives in the account screen now');
-  await click(him, '#pushon'); await sleep(1200);
+  await click(him, '#pushon');
+  // الاشتراك بيتأخر قد ثانيتين-تلاتة (service worker + FCM)، فبنستنى الحالة نفسها
+  // بدل وقت ثابت. الـassertion زي ما هو، اللي اتغيّر هو الانتظار بس.
+  await him.waitForFunction(() => document.body.innerText.includes('شغالة على الجهاز ده'), { timeout: 20000 }).catch(() => {});
   assert.ok((await text(him)).includes('شغالة على الجهاز ده'), 'the notifications card turns on after allowing');
   await shot(him, '19-notifications', false);
   console.log('ok reminders enabled from the app, device stored on the server');
