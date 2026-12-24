@@ -335,6 +335,27 @@ try {
   assert.ok(mineSec.rows.some((r) => r.label === 'مكواة' && r.amount === 300), 'the instalment from الاحتياجات is here');
   assert.equal(plan.sections.find((s) => s.key === 'charity').rows[0].label, 'صدقة');
 
+  // الكريديت كارد بقى قسم حقيقي: الإضافة فيه لازم تتسجل (كان بيرجع 500 من قيد الداتابيز)
+  {
+    const added = await him('POST', '/api/plan/items', { month: planMonth, section: 'credit', label: 'Jumia', amount: '500' });
+    assert.equal(added.status, 200, 'إضافة بند في الكريديت كارد بتنجح · ' + JSON.stringify(added.body));
+    const after = (await him('GET', `/api/plan?month=${planMonth}`)).body;
+    const credit = after.sections.find((s) => s.key === 'credit');
+    assert.ok(credit.rows.some((r) => r.label === 'Jumia' && r.amount === 500), 'والبند ظاهر في كارت الكريديت كارد');
+    assert.equal(credit.total, 2165, 'وإجمالي الكارت زاد بيه');
+    // قسم مش معروف: رسالة مفهومة مش 500
+    const badSec = await him('POST', '/api/plan/items', { month: planMonth, section: 'nope', label: 'x', amount: '1' });
+    assert.equal(badSec.status, 400, 'قسم مش معروف = 400');
+    assert.ok(String(badSec.body.error || '').includes('قسم مش معروف'), 'ورسالة بتقول إيه المشكلة · ' + JSON.stringify(badSec.body));
+    // الجمعية: مرفوض برسالة مفهومة
+    const jamSec = await him('POST', '/api/plan/items', { month: planMonth, section: 'jam3eya', label: 'x', amount: '1' });
+    assert.equal(jamSec.status, 400, 'بند يدوي في الجمعية = 400');
+    assert.ok(String(jamSec.body.error || '').includes('تاب الجمعية'), 'وبيقول الطريق الصح · ' + JSON.stringify(jamSec.body));
+    // نرجّع الشهر زي ما كان عشان باقي التستات
+    await him('DELETE', '/api/plan/items/' + added.body.id).catch(() => {});
+    ok('مصروفات شهرية: الإضافة في الكريديت كارد بتتسجل، والقسم الغلط بيرجع 400 مش 500');
+  }
+
   await him('POST', '/api/plan/salary', { month: planMonth, amount: '20000' });
   let p2 = (await him('GET', `/api/plan?month=${planMonth}`)).body;
   assert.equal(p2.salary, 20000);

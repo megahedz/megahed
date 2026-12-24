@@ -3308,9 +3308,14 @@ route('POST', '/api/plan/items', {}, async ({ user, body }) => {
   // الجمعية سجل واحد في جدول rotations (تاب الجمعية). بند يدوي في قسم الجمعية معناه
   // رقمين لنفس الحاجة، فبنرفضه ونقول الطريق الصح.
   if (body.section === 'jam3eya') throw bad('الجمعية بتتضاف من تاب الجمعية (أو من كارت الجمعية في مصروفات شهرية) — نفس السجل');
+  // قسم مش معروف = رسالة مفهومة، مش 500 من قيد الداتابيز
+  const knownSections = PLAN_SECTIONS.map(([k]) => k);
+  if (body.section != null && body.section !== '' && !knownSections.includes(String(body.section))) {
+    throw bad(`قسم مش معروف: ${String(body.section).slice(0, 30)} — الأقسام: ${knownSections.join('، ')}`);
+  }
   const month = okMonth(body.month) ? body.month : thisMonth();
   const p = await ensurePlan(user.household_id, month);
-  const section = PLAN_SECTIONS.some(([k]) => k === body.section) ? body.section : 'home';
+  const section = knownSections.includes(String(body.section)) ? String(body.section) : 'home';
   const amount = body.amount === '' || body.amount == null ? 0 : toP(body.amount);
   if (amount == null || amount < 0) throw bad('المبلغ مش مظبوط');
   const kind = ['fixed', 'group', 'instalment'].includes(body.kind) ? body.kind : 'fixed';
