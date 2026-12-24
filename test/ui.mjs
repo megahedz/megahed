@@ -63,7 +63,7 @@ try {
   await click(him, '#editsal');
   await fill(him, '#sheetform [name=amount]', '٢٠٠٠٠'); await click(him, '#sheetform button[type=submit]'); await sleep(600);
   const mt = await text(him);
-  assert.ok(mt.includes('المصروف الشهري') && mt.includes('الصافي'), 'the month screen is المصروف الشهري with الصافي');
+  assert.ok(mt.includes('مصروفات شهرية') && mt.includes('الصافي'), 'the month screen is مصروفات شهرية with الصافي');
   assert.ok(mt.includes('لحمة') && mt.includes('فراخ') && mt.includes('سمك') && mt.includes('حضانة عبدالله') && mt.includes('أبونيه أحمد'), 'the house lines he listed are all there');
   assert.ok(mt.includes('المرافق') && mt.includes('فلوس الأربع أسابيع') && mt.includes('دار') && mt.includes('صدقة'), 'the sections and the rest of the lines');
   assert.ok(mt.includes('قسط الكريديت كارد') && mt.includes('قسط الجمعية') && mt.includes('ناقص 2 قسط'), 'the instalments show what is left');
@@ -100,7 +100,7 @@ try {
   // «شهري» بقت شاشة البيت المشتركة بقراره (١٧ ديسمبر)، فهي بتشوف نفس الأرقام — اللي مايتأكدش منه هنا
   // إن الشاشة بتفتح من غير خطأ ولا صفحة بيضاء
   await her.goto(base + '/#/money'); await sleep(700);
-  assert.ok((await text(her)).includes('المصروف الشهري'), 'شهري بتفتح ليها زي ما هي'); console.log('ok wife opens شهري, the household money screen');
+  assert.ok((await text(her)).includes('مصروفات شهرية'), 'شهري بتفتح ليها زي ما هي'); console.log('ok wife opens شهري, the household money screen');
   await nav(her, '#/needs'); answer = '118';
   await him.evaluate(() => {}); await her.evaluate(() => [...document.querySelectorAll('.need')].find((e) => e.textContent.includes('لبن')).querySelector('[data-a=buy]').click()); await sleep(600);
   await click(her, '#addneed');
@@ -206,7 +206,7 @@ try {
   assert.ok(lifted, 'the + is lifted above the bar');
   await click(him, '#menu'); await sleep(400);
   assert.ok(await him.evaluate(() => document.getElementById('drawer').classList.contains('open')), 'the drawer opens from the bar menu button');
-  assert.ok((await text(him)).includes('شهري'), 'شهري is still reachable from the drawer');
+  assert.ok((await text(him)).includes('مصروفات شهرية'), 'مصروفات شهرية is still reachable from the drawer');
   await click(him, '#dclose'); await sleep(300);
   // كارت القهوة اتغيّر بقراره (٢٠ ديسمبر: «اطلب من بسنت» بدل العدّاد القديم). السطر اللي كان
   // بيضغط [data-coffee] اتشال لأنه مابقاش موجود — وجود الكارت نفسه متأكد فوق في نص الرئيسية.

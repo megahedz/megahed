@@ -7,9 +7,17 @@ export async function moneyView() {
   const month = state.moneyMonth || state.me.month;
   const d = await api('GET', `/api/plan?month=${month}`);
   const m = await api('GET', `/api/money?month=${month}`).catch(() => ({ accounts: [] }));
+  // بند الجمعية بيتعرض من تاب الجمعية نفسه (auto)، فمفيش تعديل ولا إلغاء عليه هنا —
+  // الرقم واحد في المكانين، والتعديل من تاب الجمعية.
+  const autoRow = (r) => `<div class="planrow auto">
+    <div class="row flat6">
+      <div><div class="t">${esc(r.label)}</div>
+        <div class="m">من تاب الجمعية${r.next ? ` · الجاي ${esc(r.next)}` : ''}${r.remaining ? ` · فاضل ${nf.format(r.remaining)} ج` : ''}</div></div>
+      <div class="amt"><b>${egp(r.amount)}</b></div>
+    </div></div>`;
   const sectionCard = (s) => `<section class="card">
     <h2>${esc(s.label)}</h2>
-    ${s.rows.length ? s.rows.map((r) => `<div class="planrow ${r.cancelled ? 'off' : ''}" data-pid="${r.id}">
+    ${s.rows.length ? s.rows.map((r) => (r.auto ? autoRow(r) : `<div class="planrow ${r.cancelled ? 'off' : ''}" data-pid="${r.id}">
       <div class="row flat6">
         <div><div class="t">${esc(r.label)}</div>
           <div class="m">${r.kind === 'instalment' ? `ناقص ${nf.format(r.remaining_count ?? 0)} قسط · الباقي ${egp(r.remaining_amount)}` : r.kind === 'group' ? 'مربعات تحت' : ''}</div></div>
@@ -18,12 +26,13 @@ export async function moneyView() {
       <div class="reprow"><button class="repchip${r.once_only ? ' once' : ''}" data-prec="${r.id}" title="دوس تغيّر">${r.once_only ? 'مرة واحدة' : 'كل شهر'}</button>
       </div>
       ${r.boxes.length ? `<div class="boxes">${r.boxes.map((b) => `<label class="box"><span>${esc(b.label)}</span><input inputmode="decimal" data-box="${b.id}" value="${b.paid ?? ''}" placeholder="${b.amount ? nf.format(b.amount) : '0'}"></label>`).join('')}</div>` : ''}
-    </div>`).join('') : '<div class="empty">مفيش بنود</div>'}
+    </div>`)).join('') : '<div class="empty">مفيش بنود</div>'}
+    ${s.key === 'jam3eya' ? `<div class="sub mt8">الأرقام دي من <a class="link" href="#/rotations">تاب الجمعية</a> نفسها — نفس المصدر، مش حساب تاني.</div>` : ''}
     <button class="btn alt sm addbtn mt10" data-addbtn="${s.key}">+ بند في ${esc(s.label)}</button>
     <div class="row total"><span>إجمالي ${esc(s.label)}</span><b>${egp(s.total)}</b></div>
   </section>`;
   shell('money', `
-  <div class="mnav"><button class="link" id="pm">${ICON.chevron} ${monthName(shiftMonth(month, -1))}</button><b>المصروف الشهري</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} <span class="flip">${ICON.chevron}</span></button></div>
+  <div class="mnav"><button class="link" id="pm">${ICON.chevron} ${monthName(shiftMonth(month, -1))}</button><b>مصروفات شهرية</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} <span class="flip">${ICON.chevron}</span></button></div>
   <section class="card"><h2>${monthName(month)}</h2>
     <div class="grid3"><div><div class="n">${egp(d.salary)}</div><div class="l">المرتب</div></div><div><div class="n">${egp(d.carry)}</div><div class="l">اترحل من اللي فات</div></div><div><div class="n ${d.net < 0 ? 'neg' : 'pos'}">${egp(d.net)}</div><div class="l">الصافي</div></div></div>
     <button class="btn alt sm mt12" id="editsal">${d.salary ? 'تعديل المرتب' : '+ سجّل المرتب'}</button>

@@ -81,6 +81,26 @@ try {
   const core = await (await fetch(base + '/js/core.js')).text();
   assert.match(core, /\['rotations', 'الجمعية'\]/, 'وفي القائمة');
   ok('الشاشة: في القائمة، وفيها التايملاين وعلامة الاستلام');
+
+  // 6. «مصروفات شهرية»: الجمعية جوّاها من نفس مصدر تاب الجمعية — نفس الرقم مش حساب تاني
+  {
+    const plan = (await him('GET', '/api/plan')).body;
+    const jam = plan.sections.find((s) => s.key === 'jam3eya');
+    assert.ok(jam, 'فيه قسم «الجمعية» لوحده في مصروفات شهرية');
+    const auto = jam.rows.filter((r) => r.auto);
+    const actives = (await him('GET', '/api/rotations')).body.rotations.filter((r) => r.active);
+    assert.equal(auto.length, actives.length, 'بند لكل جمعية شغالة');
+    assert.ok(actives.length >= 1, 'وفيه جمعية شغالة في التست');
+    for (const r of actives) {
+      const row = auto.find((x) => x.label === r.name);
+      assert.ok(row, 'الجمعية ' + r.name + ' موجودة في مصروفات شهرية');
+      assert.equal(row.amount, r.share, 'وبنفس شريك تاب الجمعية (' + r.share + ')');
+    }
+    assert.equal(plan.rotations.monthly, actives.reduce((s2, r) => s2 + r.share, 0), 'وملخص الشهرية في الرد نفس مجموع الشرايك');
+    assert.ok(!jam.rows.some((r) => r.label === 'قسط الجمعية' && !r.auto), 'والبند اليدوي القديم اتشال عشان مايتحسبش مرتين');
+    assert.equal(plan.sections.find((s) => s.key === 'credit').rows.length >= 0, true, 'والكريديت كارد في كارت لوحده');
+    ok('مصروفات شهرية: الجمعية من تاب الجمعية نفسه (' + plan.rotations.monthly + ' ج) — رقم واحد في المكانين');
+  }
 } finally {
   srv.kill(); await db.drop();
 }

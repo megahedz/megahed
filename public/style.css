@@ -447,6 +447,10 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .planrow:first-of-type{border-top:0}
 .planrow.off{opacity:.5}
 .planrow .amt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+/* بند الجمعية (auto): المبلغ في سطر واحد، مفيش «ج» بتنزل تحت الرقم */
+.planrow.auto .amt b{white-space:nowrap}
+.planrow.auto .amt{flex:none;flex-wrap:nowrap}
+
 .planrow .amt .link{font-size:13px}
 .boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;padding:0 0 12px}
 .box{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)}

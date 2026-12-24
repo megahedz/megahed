@@ -38,7 +38,7 @@ try {
   await page.waitForNavigation({ waitUntil: 'networkidle0' }).catch(() => {});
   await sleep(900);
   const shown = await page.evaluate(() => document.body.innerText);
-  assert.ok(shown.includes('شهري'), 'the token post signs the phone in and lands on the app');
+  assert.ok(shown.includes('مصروفات شهرية'), 'the token post signs the phone in and lands on the app');
   assert.equal(await page.evaluate(() => location.pathname), '/', 'and it is the app root');
 
   // a wrong token lands on the app root too, but signed out: the app shows its own login

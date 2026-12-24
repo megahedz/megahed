@@ -138,7 +138,7 @@ export const SCREEN_HUE = {
 // the drawer's own buttons: every screen the app has, for whoever is looking
 
 export const MENU_SCREENS = [
-  ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'شهري'],
+  ['today', 'الرئيسية'], ['habits', 'المواعيد'], ['wants', 'الاحتياجات'], ['money', 'مصروفات شهرية'],
   ['bills', 'الفواتير'], ['docs', 'ورق البيت'], ['rotations', 'الجمعية'], ['car', 'العربية'], ['meals', 'نطبخ إيه'], ['reports', 'التقارير'], ['prayer', 'مواقيت الصلاة'], ['news', 'الأخبار'], ['media', 'الميديا'], ['server', 'السيرفر'], ['adhkar', 'الأذكار'],
 
   ['chat', 'الشات'], ['account', 'الحساب'],

@@ -3133,7 +3133,17 @@ route('POST', '/api/wants/:id/buy', {}, async ({ user, params, body }) => {
 });
 
 // ---------- شهري: one plan a month, the household's lines, and what is left ----------
-const PLAN_SECTIONS = [['charity', 'الصدقة'], ['home', 'مصروف البيت'], ['mine', 'مصروفات محمد']];
+// الأقسام اللي بتتعرض في «مصروفات شهرية»: الصدقة والبيت ومصروفات محمد،
+// والكريديت كارد والجمعية كل واحد في كارت لوحده (طلبه).
+const PLAN_SECTIONS = [['charity', 'الصدقة'], ['home', 'مصروف البيت'], ['mine', 'مصروفات محمد'],
+  ['credit', 'الكريديت كارد'], ['jam3eya', 'الجمعية']];
+// البند بيتحط في كارت الكريديت/الجمعية حسب اسمه، مش حسب القسم اللي اتخزن فيه:
+// البنود القديمة متسجّلة في «مصروفات محمد»، ومش هنعيد كتابة صفوفه في الداتابيز عشان تتقسم.
+const planBucket = (i) => {
+  if (i.kind === 'instalment' && /كريديت/.test(i.label || '')) return 'credit';
+  if (i.kind === 'instalment' && /جمعية/.test(i.label || '')) return 'jam3eya';
+  return i.section;
+};
 // the month he wrote out, in piasters; kind, and the boxes under a line
 const PLAN_TEMPLATE = [
   ['charity', 'صدقة', 250000, 'fixed', []],
@@ -3225,12 +3235,29 @@ async function planCarry(hid, month) {
   }
   return carry;
 }
-async function planOut(hid, month) {
+async function planOut(user, month) {
+  const hid = user.household_id;
   const p = await ensurePlan(hid, month);
   const items = await all('SELECT * FROM plan_items WHERE plan_id=$1 ORDER BY position, id', p.id);
   const carry = await planCarry(hid, month);
+  // الجمعية: نفس مصدر تاب الجمعية بالظبط (نفس الدالة اللي الشاشة بتستخدمها)،
+  // فمفيش رقمين مختلفين لنفس الحاجة.
+  const rots = [];
+  for (const r of await rotationsFor(user)) rots.push(await rotationOut(r, cairo()));
+  const activeRots = rots.filter((r) => r.active);
+  const jamMonthly = activeRots.reduce((s2, r) => s2 + Number(r.share || 0), 0);   // بالجنيه (زي تاب الجمعية)
+  const jamMonthlyP = activeRots.reduce((s2, r) => s2 + Math.round(Number(r.share || 0) * 100), 0);   // بالقروش
   const sections = PLAN_SECTIONS.map(([key, label]) => {
-    const top = items.filter((i) => i.section === key && !i.parent_id);
+    // الجمعية: بند واحد لكل جمعية شغالة، بالمبلغ اللي جاي من تاب الجمعية
+    const autoRows = key !== 'jam3eya' ? [] : activeRots.map((r) => ({
+      id: null, auto: true, label: r.name, amount: Number(r.share || 0), kind: 'auto', paid: null, cancelled: false,
+      once_only: false, remaining_count: null, remaining_amount: null, boxes: [],
+      next: r.next ? r.next.date : null, mine: !!(r.next && r.next.mine), paid_count: r.paid_count, remaining: r.remaining,
+    }));
+    // بند «قسط الجمعية» اليدوي بيتشال وهو شغال على جمعية حقيقية — عشان مايتحسبش مرتين
+    const manual = items.filter((i) => planBucket(i) === key && !i.parent_id)
+      .filter((i) => !(key === 'jam3eya' && activeRots.length && i.kind === 'instalment'));
+    const top = manual;
     const rows = top.map((i) => ({
       id: i.id, label: i.label, amount: fromP(i.amount), kind: i.kind, paid: fromP(i.paid), cancelled: i.cancelled,
       once_only: !!i.once_only,
@@ -3238,24 +3265,36 @@ async function planOut(hid, month) {
       boxes: items.filter((k) => k.parent_id === i.id).map((k) => ({ id: k.id, label: k.label, amount: fromP(k.amount), paid: fromP(k.paid), cancelled: k.cancelled })),
     }));
     const num = (v) => Number(v || 0);
-    const total = top.filter((i) => !i.cancelled).reduce((s, i) => {
+    const autoP = key === 'jam3eya' ? jamMonthlyP : 0;   // بالقروش، زي باقي الحساب
+    const total = autoP + top.filter((i) => !i.cancelled).reduce((s, i) => {
       if (i.kind === 'group') { const box = items.filter((k) => k.parent_id === i.id && !k.cancelled); const saved = box.reduce((x, k) => (k.paid == null ? x : x + Math.max(0, num(k.amount) - num(k.paid))), 0); return s + Math.max(0, num(i.amount) - saved); }
       return s + (i.paid != null ? num(i.paid) : num(i.amount));
     }, 0);
-    return { key, label, rows, total: fromP(total) };
+    return { key, label, rows: [...autoRows, ...rows], auto_rows: autoRows.length, total: fromP(total) };
   });
-  const spend = planSpend(items);
+  // الإجمالي: بنشيل بند «قسط الجمعية» اليدوي لما فيه جمعية حقيقية (متحسبش مرتين)،
+  // وبنحط مكانه مجموع الجمعيات من تاب الجمعية
+  const skipManualJam = activeRots.length > 0;
+  const countedItems = skipManualJam ? items.filter((i) => !(planBucket(i) === 'jam3eya' && i.kind === 'instalment')) : items;
+  const spend = planSpend(countedItems) + jamMonthlyP;
   const salary = fromP(p.salary);
   const carryN = Number(carry) || 0;
   return {
     month, salary, carry: fromP(carry), sections,
+    // ملخص الجمعية زي ما تاب الجمعية بيحسبه — نفس الأرقام بالظبط
+    // (شريك/فاضل/صافي من rotationOut أصلاً بالجنيه — مش قروش، فمفيش تحويل تاني)
+    rotations: {
+      count: activeRots.length, monthly: jamMonthly,
+      remaining: activeRots.reduce((s2, r) => s2 + Number(r.remaining || 0), 0),
+      net: activeRots.reduce((s2, r) => s2 + Number(r.net || 0), 0),
+    },
     total: fromP(spend), net: fromP(Number(p.salary) + carryN - spend),
     has_prev: !!(await one('SELECT 1 x FROM plan_months WHERE household_id=$1 AND month < $2 AND month >= $3 LIMIT 1', hid, month, MONEY_CUTOFF)),
   };
 }
 route('GET', '/api/plan', {}, async ({ user, query }) => {
   const month = okMonth(query.month) ? query.month : thisMonth();
-  return planOut(user.household_id, month);
+  return planOut(user, month);
 });
 route('POST', '/api/plan/salary', {}, async ({ user, body }) => {
   const month = okMonth(body.month) ? body.month : thisMonth();

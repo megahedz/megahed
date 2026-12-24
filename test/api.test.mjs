@@ -321,15 +321,16 @@ try {
   // --- شهري: the month he wrote out ---
   const plan = (await him('GET', '/api/plan')).body;
   const planMonth = plan.month;
-  assert.deepEqual(plan.sections.map((s) => s.key), ['charity', 'home', 'mine']);
+  // خمس أقسام: الكريديت كارد والجمعية بقوا كروت لوحدهم (قراره)
+  assert.deepEqual(plan.sections.map((s) => s.key), ['charity', 'home', 'mine', 'credit', 'jam3eya']);
   const homeSec = plan.sections.find((s) => s.key === 'home');
   const mineSec = plan.sections.find((s) => s.key === 'mine');
   assert.ok(homeSec.rows.some((r) => r.label === 'لحمة' && r.amount === 1500));
   assert.ok(homeSec.rows.some((r) => r.label === 'المرافق' && r.boxes.length === 3), 'water, gas, electricity boxes');
   assert.ok(homeSec.rows.some((r) => r.label === 'فلوس الأربع أسابيع' && r.boxes.length === 4), 'four week boxes');
-  const ccRow = mineSec.rows.find((r) => r.label === 'قسط الكريديت كارد');
+  const ccRow = plan.sections.find((s) => s.key === 'credit').rows.find((r) => r.label === 'قسط الكريديت كارد');
   assert.equal(ccRow.amount, 1665); assert.equal(ccRow.remaining_count, 2); assert.equal(ccRow.remaining_amount, 3330);
-  const gam3eya = mineSec.rows.find((r) => r.label === 'قسط الجمعية');
+  const gam3eya = plan.sections.find((s) => s.key === 'jam3eya').rows.find((r) => r.label === 'قسط الجمعية');
   assert.equal(gam3eya.remaining_count, 4); assert.equal(gam3eya.remaining_amount, 8000);
   assert.ok(mineSec.rows.some((r) => r.label === 'مكواة' && r.amount === 300), 'the instalment from الاحتياجات is here');
   assert.equal(plan.sections.find((s) => s.key === 'charity').rows[0].label, 'صدقة');
@@ -354,7 +355,7 @@ try {
   const nextMonth = `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`;
   const p4 = (await him('GET', `/api/plan?month=${nextMonth}`)).body;
   assert.ok(Math.abs(p4.carry - p3.net) < 0.01, 'the leftover carries into the next month');
-  const cc2 = p4.sections.find((s) => s.key === 'mine').rows.find((r) => r.label === 'قسط الكريديت كارد');
+  const cc2 = p4.sections.find((s) => s.key === 'credit').rows.find((r) => r.label === 'قسط الكريديت كارد');
   assert.equal(cc2.remaining_count, 1, 'one instalment paid, one left');
   assert.equal(cc2.remaining_amount, 1665);
   assert.equal(p4.salary, 0, 'the new month starts without a salary of its own');
