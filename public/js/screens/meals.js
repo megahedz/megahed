@@ -28,9 +28,10 @@ export async function mealsView() {
   <section class="card"><h2>عندي إيه في التلاجة</h2>
     ${fr.restock && fr.restock.due ? `<div class="restock"><span>${fr.restock.from ? `استوك ${monthName(fr.restock.month)} — نفس حاجات الشهر اللي فات، عدّل الكميات بس` : `استوك ${monthName(fr.restock.month)} — ابدأ من اللي عندك دلوقتي`}</span>
       <button class="btn sm" id="restock">ابدأ الاستوك</button></div>` : ''}
-    ${fr.items.length ? fr.items.map((x) => `<div class="fridge"><span class="fn">${esc(x.name)}</span>
+    ${fr.items.length ? `<div class="fridgegrid">${fr.items.map((x) => `<div class="fridge" data-frow="${x.id}">
+      <span class="fn">${esc(x.name)}</span>
       <span class="fq">${x.qty > 0 ? `${nf.format(x.qty)} ${esc(x.unit)}` : 'خلص'}</span>
-      <button class="link fs13" data-fedit="${x.id}">تعديل</button></div>`).join('') : '<div class="empty">لسه مفيش حاجة. ضيف اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
+      <button class="link fs13" data-fedit="${x.id}">تعديل</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيف اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
     <button class="btn alt sm mt10" id="addfridge">+ ضيف حاجة للتلاجة</button>
   </section>
   <button class="btn alt" id="shop">ضيف مكونات الأسبوع للمشتريات</button>
@@ -58,6 +59,37 @@ export async function mealsView() {
   const addFridge = () => fridgeForm(null, fr);
   document.getElementById('addfridge').onclick = addFridge;
   const rs = document.getElementById('restock');
+  // استوك الشهر: شيت فيه كل حاجة في التلاجة بكمية تزيد/تقل، والحفظ بيبعت الفرق بس.
+  // (الزرار ده كان بينادي دالة مش موجودة أصلاً من ٢٠ ديسمبر، فمكانش بيعمل حاجة.)
+  const restockSheet = (data) => {
+    const items = (data.items || []).map((x) => ({ ...x, q: Number(x.qty) || 0 }));
+    if (!items.length) { toast('مفيش حاجة في التلاجة تتعمل عليها استوك'); return; }
+    const rows = items.map((x) => `<div class="rrow" data-rid="${x.id}">
+      <span class="rn">${esc(x.name)}</span>
+      <span class="rctl"><button type="button" class="rbtn" data-rdec="${x.id}">−</button><input class="rq" data-rq="${x.id}" inputmode="decimal" value="${x.q}"><span class="ru">${esc(x.unit || '')}</span><button type="button" class="rbtn" data-rinc="${x.id}">+</button></span>
+    </div>`).join('');
+    const el = sheet(`<h2>استوك الشهر</h2>
+      <div class="sub">عدّل الكميات اللي عندك دلوقتي، والحفظ بيخصم الفرق من الاستوك.</div>
+      <div class="rlist">${rows}</div>
+      <button class="btn mt12" id="rsave" type="button">احفظ الاستوك</button>
+      <button class="btn ghost mt8" id="rcancel" type="button">اقفل</button>`);
+    el.querySelector('#rcancel').onclick = closeSheet;
+    el.querySelectorAll('[data-rinc]').forEach((b) => { b.onclick = () => { const i = el.querySelector(`[data-rq="${b.dataset.rinc}"]`); i.value = String((Number(i.value) || 0) + 1); }; });
+    el.querySelectorAll('[data-rdec]').forEach((b) => { b.onclick = () => { const i = el.querySelector(`[data-rq="${b.dataset.rdec}"]`); i.value = String(Math.max(0, (Number(i.value) || 0) - 1)); }; });
+    el.querySelector('#rsave').onclick = () => act(async () => {
+      let n = 0;
+      for (const x of items) {
+        const inp = el.querySelector(`[data-rq="${x.id}"]`);
+        const q = Number(inp.value);
+        if (!Number.isFinite(q) || q === x.q) continue;
+        if (q <= 0) { await api('DELETE', `/api/fridge/${x.id}`).catch(() => {}); n++; continue; }
+        await api('PATCH', `/api/fridge/${x.id}`, { qty: q }); n++;
+      }
+      closeSheet();
+      toast(n ? `اتظبط ${nf.format(n)} حاجة في الاستوك` : 'مفيش حاجة اتغيّرت');
+      render();
+    });
+  };
   if (rs) rs.onclick = () => restockSheet(fr);
   document.querySelectorAll('[data-fedit]').forEach((b) => { b.onclick = () => fridgeForm(fr.items.find((x) => String(x.id) === b.dataset.fedit), fr); });
   document.getElementById('shop').onclick = () => act(async () => {
