@@ -1517,9 +1517,31 @@ route('GET', '/api/server/container/:name/logs', { owner: true }, async ({ req, 
 });
 route('POST', '/api/server/container/:name/restart', { owner: true }, async ({ req, user, params, ip }) => {
   controlGate(req, user);
-  const r = await serverctl.restart(decodeURIComponent(params.name));
-  await audit(user, 'server_restart', params.name, 'اتعمل ريستارت', ip);
-  return r;
+  if (!(await serverctl.available())) throw new HttpError(503, 'البرنامج مش شايف دوكر — بروكسي دوكر مش متاح');
+  const name = decodeURIComponent(params.name);
+  try {
+    const r = await serverctl.restart(name);
+    await audit(user, 'server_restart', name, 'اتعمل ريستارت', ip);
+    return r;
+  } catch (e) {
+    // أي فشل لازم يوصل للشاشة بسبب مفهوم، مش «حصلت مشكلة عندنا»
+    await audit(user, 'server_restart', name, `فشل: ${e.message}`, ip);
+    throw new HttpError(503, e.message || 'الريستارت فشل');
+  }
+});
+// تشغيل حاوية واقفة
+route('POST', '/api/server/container/:name/start', { owner: true }, async ({ req, user, params, ip }) => {
+  controlGate(req, user);
+  if (!(await serverctl.available())) throw new HttpError(503, 'البرنامج مش شايف دوكر — بروكسي دوكر مش متاح');
+  const name = decodeURIComponent(params.name);
+  try {
+    const r = await serverctl.start(name);
+    await audit(user, 'server_start', name, 'اتشغّلت', ip);
+    return r;
+  } catch (e) {
+    await audit(user, 'server_start', name, `فشل: ${e.message}`, ip);
+    throw new HttpError(503, e.message || 'التشغيل فشل');
+  }
 });
 route('POST', '/api/server/rest', { owner: true }, async ({ req, user, body, ip }) => {
   controlGate(req, user);

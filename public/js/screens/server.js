@@ -159,7 +159,9 @@ export async function serverView() {
       </div>
       <div class="cbtns">
         <button class="btn alt sm" data-logs="${esc(c.name)}">لوجز</button>
-        ${c.protected ? '' : `<button class="btn sm" data-restart="${esc(c.name)}">ريستارت</button>`}
+        ${c.protected ? '' : (c.up
+          ? `<button class="btn sm" data-restart="${esc(c.name)}">ريستارت</button>`
+          : `<button class="btn sm" data-start="${esc(c.name)}">شغّلها</button>`)}
       </div>
     </div>`;
 
@@ -234,11 +236,22 @@ export async function serverView() {
         ? 'كل حاجة تمام.'
         : `فيه مشكلة: ${esc((r.down || []).join('، ') || 'مفيش حاويات واقفة')}${r.disk_pct != null ? ` · الديسك ${nf.format(r.disk_pct)}%` : ''}${r.portfolio && r.portfolio.ok === false ? ' · البورتفوليو مش رادّ' : ''}`;
     });
+    // حاوية واقفة: الزرار بيشغّلها، وبيقول إن ده اللي بيحصل
+    ctlBox.querySelectorAll('[data-start]').forEach((b) => {
+      b.onclick = () => act(async () => {
+        toast(`بشغّل ${b.dataset.start}…`);
+        const r = await guarded(() => api('POST', `/api/server/container/${encodeURIComponent(b.dataset.start)}/start`, {}, hdr()));
+        if (!r) return;
+        toast(`اشتغلت ${b.dataset.start}`);
+        await load();
+      });
+    });
     ctlBox.querySelectorAll('[data-restart]').forEach((b) => {
       b.onclick = () => act(async () => {
+        toast(`بعمل ريستارت لـ${b.dataset.restart}…`);
         const r = await guarded(() => api('POST', `/api/server/container/${encodeURIComponent(b.dataset.restart)}/restart`, {}, hdr()));
         if (!r) return;
-        toast(`اتعمل ريستارت لـ${b.dataset.restart}`);
+        toast(`خلص الريستارت: ${b.dataset.restart}`);
         await load();
       });
     });
