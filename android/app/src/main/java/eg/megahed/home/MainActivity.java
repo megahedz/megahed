@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
     // the shell paints its window and the system bars with these, so the bands above the header and
     // below the bottom bar are the page's colour in both themes and there is no seam
     private static final int LIGHT_TOP = 0xFFFBFDFF, LIGHT_PAGE = 0xFFEFF5FC;
-    private static final int DARK_TOP = 0xFF04080D, DARK_PAGE = 0xFF000000;
+    private static final int DARK_TOP = 0xFF000000, DARK_PAGE = 0xFF000000;
     private boolean dark;
     private boolean authRetried = false;    // one silent retry with the device token per launch
     private boolean fullscreen = false;    // a video or a photo is filling the screen
@@ -101,6 +101,11 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // the page does its own light/dark theme: Android must never darken or invert it for us
+        try {
+            if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
+            else if (Build.VERSION.SDK_INT >= 29) s.setForceDark(WebSettings.FORCE_DARK_OFF);
+        } catch (Throwable ignored) { }
         // the session lives in a cookie: keep it, and write it to disk so signing in survives the app
         // being closed, not just backgrounded
         CookieManager cm = CookieManager.getInstance();

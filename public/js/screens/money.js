@@ -1,6 +1,6 @@
 // شهري: خطة الشهر وفلوسه.
 
-import { $app, KINDS, act, api, egp, esc, formSheet, monthName, nf, norm, shell, shiftMonth, state } from '../core.js';
+import { $app, ICON, KINDS, act, api, egp, esc, formSheet, monthName, nf, norm, shell, shiftMonth, state } from '../core.js';
 import { render } from '../router.js';
 
 export async function moneyView() {
@@ -23,7 +23,7 @@ export async function moneyView() {
     <div class="row total"><span>إجمالي ${esc(s.label)}</span><b>${egp(s.total)}</b></div>
   </section>`;
   shell('money', `
-  <div class="mnav"><button class="link" id="pm">‹ ${monthName(shiftMonth(month, -1))}</button><b>المصروف الشهري</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} ›</button></div>
+  <div class="mnav"><button class="link" id="pm">${ICON.chevron} ${monthName(shiftMonth(month, -1))}</button><b>المصروف الشهري</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} <span class="flip">${ICON.chevron}</span></button></div>
   <section class="card"><h2>${monthName(month)}</h2>
     <div class="grid3"><div><div class="n">${egp(d.salary)}</div><div class="l">المرتب</div></div><div><div class="n">${egp(d.carry)}</div><div class="l">اترحل من اللي فات</div></div><div><div class="n ${d.net < 0 ? 'neg' : 'pos'}">${egp(d.net)}</div><div class="l">الصافي</div></div></div>
     <button class="btn alt sm mt12" id="editsal">${d.salary ? 'تعديل المرتب' : '+ سجّل المرتب'}</button>

@@ -302,7 +302,7 @@ function totpOff() {
     <div class="sub">الباسورد + الكود الحالي. بعد كده الدخول هيبقى باسورد وبس.</div>
     <input name="password" type="password" placeholder="الباسورد" autocomplete="current-password" dir="auto">
     <input name="code" inputmode="numeric" placeholder="الكود الحالي" dir="ltr">
-    <button class="btn danger" id="toff">اقفله</button>
+    <button class="btn danger solid" id="toff">اقفله</button>
     <button class="btn ghost" id="cancelsheet" type="button">رجوع</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#toff').onclick = () => act(async () => {

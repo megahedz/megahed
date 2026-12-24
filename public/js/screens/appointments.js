@@ -1,6 +1,6 @@
 // المواعيد.
 
-import { $app, act, api, closeSheet, dayChips, daysLabel, esc, nf, pickedDays, sheet, shell, toast, wireDays } from '../core.js';
+import { $app, ICON, act, api, closeSheet, dayChips, daysLabel, esc, nf, pickedDays, sheet, shell, toast, wireDays } from '../core.js';
 import { render } from '../router.js';
 
 export const KIND_OPTS = [['nursery', 'حضانة'], ['training', 'تمرين'], ['wird', 'ورد'], ['other', 'موعد']];
@@ -39,7 +39,7 @@ export async function appointmentsView() {
     const notes = a.notes || [];
     return `<div class="notes">
       ${notes.map((n) => `<div class="note-item"><span class="who">${esc(n.author)}</span> ${esc(n.body)}<span class="seen">${n.mine ? (n.seen ? 'شافها' : 'لسه ما شافهاش') : ''}</span></div>`).join('')}
-      <div class="notewrite"><input data-note="${a.id}" placeholder="اكتب ملاحظة" maxlength="300"><button class="btn sm" data-send="${a.id}" aria-label="ابعت الملاحظة">✓</button></div>
+      <div class="notewrite"><input data-note="${a.id}" placeholder="اكتب ملاحظة" maxlength="300"><button class="btn sm" data-send="${a.id}" aria-label="ابعت الملاحظة">${ICON.check}</button></div>
     </div>`;
   };
   shell('habits', `

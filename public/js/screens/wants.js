@@ -1,6 +1,6 @@
 // الاحتياجات والاحتياجات الشهرية.
 
-import { $app, act, api, closeSheet, egp, esc, formSheet, go, monthName, nf, norm, sheet, shell, shiftMonth, state, toast } from '../core.js';
+import { $app, ICON, act, api, closeSheet, egp, esc, formSheet, go, monthName, nf, norm, sheet, shell, shiftMonth, state, toast } from '../core.js';
 import { render } from '../router.js';
 
 export const VIA_AR = { cash: 'كاش', instalment: 'قسط على الكريديت كارد', invested: 'من المبلغ المستثمر' };
@@ -8,7 +8,7 @@ export const VIA_AR = { cash: 'كاش', instalment: 'قسط على الكريد�
 export async function wantsView() {
   const d = await api('GET', '/api/wants');
   const row = (w) => `<div class="need" data-wid="${w.id}">
-    ${w.status === 'open' ? `<button class="check" data-done="${w.id}" aria-label="اتجابت">✓</button>` : '<span class="check on">✓</span>'}
+    ${w.status === 'open' ? `<button class="check" data-done="${w.id}" aria-label="اتجابت">${ICON.check}</button>` : `<span class="check on">${ICON.check}</span>`}
     <div class="body"><div class="t">${esc(w.title)}</div>
       <div class="m">${w.est ? egp(w.est) : 'من غير تكلفة'}${w.status === 'done' ? ` · ${VIA_AR[w.paid_via] || 'اتجابت'}${w.months ? ' · ' + nf.format(w.months) + ' شهور' : ''}${w.paid_amount ? ' · ' + egp(w.paid_amount) : ''}` : ''}</div></div>
     <div class="acts">${w.status === 'open' ? `<button class="link" data-edit="${w.id}">تعديل</button>` : `<button class="link" data-reopen="${w.id}">رجّع</button>`}<button class="link red" data-del="${w.id}">مسح</button></div>
@@ -63,12 +63,12 @@ export async function needsView() {
   const over = s.remaining != null && s.remaining < 0; const cur = month === state.me.month;
   const open = d.needs.filter((n) => !n.bought), done = d.needs.filter((n) => n.bought);
   const row = (n) => `<div class="need ${n.bought ? 'done' : ''}" data-id="${n.id}">
-    <button class="check ${n.bought ? 'on' : ''}" data-a="${n.bought ? 'unbuy' : 'buy'}" aria-label="${n.bought ? 'رجّعها مش متجابة' : 'اتجابت'}">${n.bought ? '✓' : ''}</button>
+    <button class="check ${n.bought ? 'on' : ''}" data-a="${n.bought ? 'unbuy' : 'buy'}" aria-label="${n.bought ? 'رجّعها مش متجابة' : 'اتجابت'}">${n.bought ? ICON.check : ''}</button>
     <div class="body"><div class="t">${esc(n.title)} ${n.recurring ? '<span class="pill gold">متكرر</span>' : ''}${n.small ? '<span class="pill">صغير</span>' : ''}</div>
       <div class="m">${n.bought ? `${egp(n.actual)} · ${esc(d.people[n.bought_by] || '')}` : `${n.est != null ? 'تقديري ' + egp(n.est) : 'من غير تمن'} · ${esc(d.people[n.added_by] || '')}`}</div></div>
     <div class="acts"><button class="link" data-a="files" aria-label="ورق">ورق${n.files ? ' ' + nf.format(n.files) : ''}</button><button class="link" data-a="chat" aria-label="نقاش">نقاش</button><button class="link red" data-a="del" aria-label="مسح">مسح</button></div></div>`;
   shell('needs', `
-  <div class="mnav"><button class="link" id="pm">‹ ${monthName(shiftMonth(month, -1))}</button><b>${monthName(month)}</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} ›</button></div>
+  <div class="mnav"><button class="link" id="pm">${ICON.chevron} ${monthName(shiftMonth(month, -1))}</button><b>${monthName(month)}</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} <span class="flip">${ICON.chevron}</span></button></div>
   <section class="card"><div class="grid3"><div><div class="n">${egp(s.budget)}</div><div class="l">مصروف البيت</div></div><div><div class="n">${egp(s.spent)}</div><div class="l">اتصرف</div></div><div><div class="n" style="color:${over ? 'var(--red)' : 'var(--teal)'}">${egp(s.remaining)}</div><div class="l">الباقي</div></div></div>
     ${s.budget_date ? `<div class="sub mt8">اتحوّل ${esc(s.budget_date)}</div>` : ''}
     ${owner ? `<form id="bf" class="f two grid21"><input name="amount" inputmode="decimal" placeholder="مصروف ${monthName(month)}" value="${s.budget ?? ''}" required><button class="btn alt" type="submit">حفظ</button></form>` : ''}</section>

@@ -1,7 +1,7 @@
 // نطبخ إيه: خطة أسبوع (فطار/غدا/عشا) من مكتبة أطباق البيت، واقتراح من اللي مش متخطّط،
 // وزرار واحد بيحوّل مكونات الأسبوع لمشتريات الشهر.
 
-import { act, api, closeSheet, esc, formSheet, monthName, nf, sheet, shell, toast } from '../core.js';
+import { ICON, act, api, closeSheet, esc, formSheet, monthName, nf, sheet, shell, toast } from '../core.js';
 import { render } from '../router.js';
 
 const DAY_NAME = ['السبت', 'الأحد', 'الاتنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
@@ -22,8 +22,8 @@ export async function mealsView() {
   shell('meals', `
   <div class="mnav"><b>نطبخ إيه</b><span class="sub">${weekLabel}</span></div>
   <div class="mweek">
-    <a class="link fs14" href="#/meals" id="wprev">‹ الأسبوع اللي فات</a>
-    <a class="link fs14" id="wnext" href="#/meals">الأسبوع الجاي ›</a>
+    <a class="link fs14" href="#/meals" id="wprev">${ICON.chevron} الأسبوع اللي فات</a>
+    <a class="link fs14" id="wnext" href="#/meals">الأسبوع الجاي <span class="flip">${ICON.chevron}</span></a>
   </div>
   <section class="card"><h2>عندي إيه في التلاجة</h2>
     ${fr.restock && fr.restock.due ? `<div class="restock"><span>${fr.restock.from ? `استوك ${monthName(fr.restock.month)} — نفس حاجات الشهر اللي فات، عدّل الكميات بس` : `استوك ${monthName(fr.restock.month)} — ابدأ من اللي عندك دلوقتي`}</span>
@@ -41,7 +41,7 @@ export async function mealsView() {
     </div>`).join('')}
   </section>
   <section class="card"><h2>مكتبة الأطباق (${nf.format(d.dishes.length)})</h2>
-    ${d.dishes.length ? d.dishes.map((x) => `<div class="dishrow"><span class="dn">${x.favourite ? '★ ' : ''}${esc(x.name)}</span>
+    ${d.dishes.length ? d.dishes.map((x) => `<div class="dishrow"><span class="dn">${x.favourite ? ICON.star + ' ' : ''}${esc(x.name)}</span>
       <span class="dm">${x.ingredients.length ? esc(x.ingredients.join('، ')) : 'من غير مكونات'}</span>
       <button class="link fs13" data-editd="${x.id}">تعديل</button></div>`).join('') : '<div class="empty">ضيف أطباق البيت: الاسم والمكونات</div>'}
     <button class="btn alt sm mt10" id="adddish">+ طبق جديد</button>

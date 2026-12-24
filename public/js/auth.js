@@ -7,7 +7,7 @@ export async function authView(mode) {
   const setup = st.needs_setup;
   const m = setup ? 'setup' : mode === 'register' ? 'register' : 'login';
   const title = { setup: 'إعداد أول مرة', register: 'حساب جديد', login: 'دخول' }[m];
-  $app.innerHTML = `<form class="auth" id="af" autocomplete="on"><img class="logo" src="/icon-192.png" alt=""><h1>Megahed's Home</h1><div class="sub">${title}</div>
+  $app.innerHTML = `<form class="auth" id="af" autocomplete="on"><img class="logo" src="/icon.svg" alt=""><h1>Megahed's Home</h1><div class="sub">${title}</div>
     ${m === 'setup' ? '<input name="code" placeholder="كود الإعداد" autocomplete="off" required>' : ''}
     ${m === 'register' ? '<input name="invite" placeholder="كود الدعوة" autocomplete="off" required>' : ''}
     ${m !== 'login' ? '<input name="name" placeholder="اسمك" autocomplete="name" required>' : ''}
@@ -51,7 +51,7 @@ export async function authView(mode) {
 // خطوة الكود: بتظهر بعد الباسورد بس، ومفيش جلسة قبلها. كود الاسترجاع في نفس الخانة لو
 // الموبايل ضاع أو الأبليكيشن اتمسح — بيتكتب زي ما هو بالسطر.
 function totpStep(ticket) {
-  $app.innerHTML = `<form class="auth" id="tf"><img class="logo" src="/icon-192.png" alt=""><h1>Megahed's Home</h1>
+  $app.innerHTML = `<form class="auth" id="tf"><img class="logo" src="/icon.svg" alt=""><h1>Megahed's Home</h1>
     <div class="sub">كود التحقق</div>
     <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="٦ أرقام من أبليكيشن المصادقة" dir="ltr" required autofocus>
     <div class="sub mt6">مش معاك الموبايل؟ اكتب كود استرجاع بدل الأرقام (زي ABCDE-12345).</div>

@@ -2,7 +2,7 @@
 <resources>
   <!-- الوضع الليلي: نفس ألوان البرنامج الغامقة -->
   <!-- شاشة البداية في الوضع الليلي -->
-  <color name="splash_bg">#04080d</color>
+  <color name="splash_bg">#000000</color>
   <color name="widget_bg">#15171C</color>
   <color name="widget_ink">#E8EEF7</color>
   <color name="widget_ink2">#9DB2C7</color>

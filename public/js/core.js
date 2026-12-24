@@ -33,7 +33,7 @@ export function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   tellShell(dark);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#0f1514' : '#16706a');
+  if (meta) meta.setAttribute('content', dark ? '#000000' : '#eff5fc');
   const b = document.getElementById('theme');
   // in the drawer the row carries its label next to the icon, so the whole row is redrawn
   if (b) { b.innerHTML = `${THEME_ICON[pref]}<span>${THEME_LABEL[pref]}</span>`; b.setAttribute('aria-label', THEME_LABEL[pref]); b.title = THEME_LABEL[pref]; }
@@ -118,12 +118,22 @@ export const act = async (fn) => {
   finally { if (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
 };
 
-export const ICON = {
-  today: pi('house'), habits: pi('calendar-dots'), wants: pi('bag-simple'), money: pi('wallet'),
-  media: pi('film-strip'), adhkar: pi('moon-stars'), files: pi('folder-simple'), private: pi('lock-simple'),
-  account: pi('user'), menu: pi('list'), ext: pi('arrow-square-out'), chat: pi('chat-circle-dots'),
-  prayer: pi('mosque'), news: pi('newspaper'), server: pi('server'), plus: pi('plus'), bell: pi('bell'),
-  control: pi('sliders'), users: pi('users-three'), bills: pi('receipt'), docs: pi('folder-simple'), rotations: pi('piggy-bank'), car: pi('car'), meals: pi('cooking-pot'), recipes: pi('book-open'), reports: pi('newspaper'),
+// One icon per screen, the same everywhere it appears: bar, menu, home tile, page title.
+export const SCREEN_ICON = {
+  today: 'house', habits: 'calendar-dots', wants: 'shopping-bag', money: 'wallet', bills: 'receipt',
+  chat: 'chat-circle-text', server: 'hard-drives', news: 'newspaper', adhkar: 'mosque', prayer: 'mosque',
+  car: 'car', rotations: 'piggy-bank', docs: 'folder-open', menu: 'list', meals: 'cooking-pot',
+  recipes: 'book-open', reports: 'chart-bar', media: 'film-strip', account: 'user', files: 'folder-open',
+  private: 'lock-simple', ext: 'arrow-square-out', plus: 'plus', bell: 'bell', control: 'sliders',
+  users: 'users-three', check: 'check', x: 'x', star: 'star', chevron: 'caret-left',
+};
+// cards, tiles, menu rows and empty states use duotone; the bar asks pi() for regular / fill.
+export const ICON = Object.fromEntries(Object.entries(SCREEN_ICON).map(([k, n]) => [k, pi(n, 'duotone')]));
+// one palette of six hues for the rounded-square feature tiles
+export const SCREEN_HUE = {
+  today: 'blue', habits: 'violet', wants: 'teal', money: 'green', bills: 'amber', chat: 'blue',
+  server: 'violet', news: 'coral', adhkar: 'teal', prayer: 'teal', car: 'coral', rotations: 'amber',
+  docs: 'blue', menu: 'violet', meals: 'green', recipes: 'amber', reports: 'blue', media: 'violet', account: 'teal',
 };
 // the drawer's own buttons: every screen the app has, for whoever is looking
 
@@ -137,8 +147,8 @@ export const MENU_SCREENS = [
 export const OWNER_ONLY = new Set(['server']);
 // التاب بار في مكان واحد: الاختصارات في الرئيسية بتستبعد اللي فيه عشان ماتتكررش
 // (كانت «شهري» و«المواعيد» في البار وفي الشورت كت في نفس الشاشة).
-export const TAB_BAR = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['meals', 'نطبخ إيه'], ['money', 'شهري']];
-export const TAB_KEYS = new Set(TAB_BAR.filter(Boolean).map(([k]) => k));
+export const TAB_BAR = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['meals', 'نطبخ إيه'], ['menu', 'القائمة']];
+export const TAB_KEYS = new Set(TAB_BAR.filter(Boolean).map(([k]) => k).filter((k) => k !== 'menu'));
 // التاريخ والتحية في الهيدر: من ساعة القاهرة، مش من ساعة الموبايل لو هي مضبوطة على بلد تانية
 
 export const cairoNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -169,23 +179,26 @@ export function shell(active, inner, { wide } = {}) {
   const screens = MENU_SCREENS.filter(([k]) => !OWNER_ONLY.has(k) || state.me.role === 'owner');
   // البار اللي هو اختاره: خمس خانات بأسمائها، والزائد في النص يفتح الإضافة السريعة.
   // الشات طلع من البار للهيدر، ونقطته الحمرا هي اللي بتقول إن فيه رسالة جديدة.
-  // البار: الرئيسية، المواعيد، الإضافة، نطبخ إيه، شهري. «الاحتياجات» طلعت من البار بس فضلت في القائمة
-  // وفي المشتريات (نفس المشوار)، فمفيش شاشة اترمت.
+  // البار (من اليمين للشمال): الرئيسية · المواعيد · [+] · نطبخ إيه · القائمة.
+  // «شهري» طلعت من البار وفضلت في القائمة وفي الرئيسية، فمفيش شاشة اتلاشت.
   const unread = Number(state.unread || 0);
-  const bar = TAB_BAR.map((x) => (x
-    ? `<a href="#/${x[0]}" class="tab ${x[0] === active ? 'on' : ''}">${ICON[x[0]]}<span>${x[1]}</span></a>`
-    : `<button class="tabplus" id="quickadd" aria-label="إضافة سريعة" title="إضافة">${ICON.plus}</button>`)).join('');
+  const bar = TAB_BAR.map((x) => {
+    if (!x) return `<button class="tabplus" id="quickadd" aria-label="إضافة سريعة" title="إضافة">${pi('plus', 'regular')}</button>`;
+    const [k, label] = x;
+    if (k === 'menu') return `<button class="tab ${active === 'menu' ? 'on' : ''}" id="menu" aria-label="القائمة" title="القائمة">${pi('list', 'regular')}<span>${label}</span></button>`;
+    const on = k === active;
+    return `<a href="#/${k}" class="tab ${on ? 'on' : ''}">${pi(SCREEN_ICON[k], on ? 'fill' : 'regular')}<span>${label}</span></a>`;
+  }).join('');
   $app.innerHTML = `<header class="top2">
     <a href="#/account" class="avatar" aria-label="حسابك" title="حسابك">${esc(initial())}</a>
     <div class="greet"><b>${greetWord()} يا ${esc(firstName())}</b><span>${weekdayAr()} ${dayNum()} ${MONTHS[Number(cairoNow().slice(5, 7)) - 1]}</span></div>
     <div class="hacts">
       <a href="#/chat" class="hbtn ${active === 'chat' ? 'on' : ''}" id="chatbtn" aria-label="الشات" title="الشات">${ICON.chat}${unread ? `<i class="ndot" aria-label="${unread} رسالة جديدة"></i>` : ''}</a>
-      <button class="hbtn" id="menu" aria-label="القائمة" title="القائمة">${ICON.menu}</button>
     </div></header>
   <main>${inner}</main>
   <nav class="tabs">${bar}</nav>  <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-label="القائمة">
-    <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفل">✕</button></div>
-    <div class="dlist">${screens.map(([k, l]) => `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}">${ICON[k] || ICON.today}<span>${l}</span></a>`).join('')}</div>
+    <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفل">${ICON.x}</button></div>
+    <div class="dlist">${screens.map(([k, l]) => `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}"><span class="itile hue-${SCREEN_HUE[k] || 'blue'}">${ICON[k] || ICON.today}</span><span>${l}</span></a>`).join('')}</div>
     <button class="drow" id="theme">${THEME_ICON[themePref()]}<span>${THEME_LABEL[themePref()]}</span></button>
   </div></div>`;
   document.getElementById('theme').onclick = cycleTheme;
@@ -338,7 +351,7 @@ export const pickedDays = (form) => [...form.querySelectorAll('input[name=days]:
 
 export const routineRow = (r, { withDays } = {}) => {
   const mine = r.user_id === state.me.id;
-  return `<div class="need ${r.done ? 'done' : ''}"><button class="check ${r.done ? 'on' : ''} dim" data-tick="${r.id}" ${mine ? '' : 'disabled'}>${r.done ? '✓' : ''}</button>
+  return `<div class="need ${r.done ? 'done' : ''}"><button class="check ${r.done ? 'on' : ''} dim" data-tick="${r.id}" ${mine ? '' : 'disabled'}>${r.done ? ICON.check : ''}</button>
     <div class="body"><div class="t">${esc(r.title)} ${r.private ? '<span class="pill">خاص</span>' : ''}</div>
     <div class="m">${esc(r.who)}${r.at ? ' · ' + r.at : ''}${r.detail ? ' · ' + esc(r.detail) : ''}${withDays ? ' · ' + (r.every_days ? `كل ${r.every_days} أيام` : daysLabel(r.days)) : ''}</div></div></div>`;
 };

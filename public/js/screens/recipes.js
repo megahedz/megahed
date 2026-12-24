@@ -3,7 +3,7 @@
 //
 // المكونات بتتكتب بالـEnter (مفيش زرار «ضيف»)، وكل فئة ليها شاشة لوحدها فيها اللي عنده
 // وزرار «اقترح عليا» اللي بيرجّع وجبات من مكتبته ووصفات من المصدر على المكونات دي بالظبط.
-import { act, api, closeSheet, esc, nf, sheet, shell, toast } from '../core.js';
+import { ICON, act, api, closeSheet, esc, nf, sheet, shell, toast } from '../core.js';
 import { render } from '../router.js';
 
 const KEY = 'recipes-ingredients';
@@ -12,7 +12,7 @@ const MAX_HAVE = 12;
 // الاقتراح بيفضل معروض لحد ما المكونات تتغير: أي تغيير بيلغي الاقتراح القديم بدل ما يفضل غلط
 let sug = { key: '', data: null };
 
-const chips = (list) => `<div class="chips wrap">${list.map((x) => `<button class="chipx" data-drop="${esc(x)}" type="button">${esc(x)} <i>✕</i></button>`).join('')}</div>`;
+const chips = (list) => `<div class="chips wrap">${list.map((x) => `<button class="chipx" data-drop="${esc(x)}" type="button">${esc(x)} ${ICON.x}</button>`).join('')}</div>`;
 
 function haveList() {
   try { return JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch { return []; }
@@ -40,7 +40,7 @@ const recipeRow = (r) => `<div class="row flat" data-open="${esc(r.id)}"><div>
       <div class="t">${esc(r.title)}</div>
       <div class="m">${[r.minutes ? `${nf.format(r.minutes)} دقيقة` : '', r.servings ? `${nf.format(r.servings)} أفراد` : '', r.source].filter(Boolean).map(esc).join(' · ')}</div>
       ${matchLine(r)}
-    </div><b>‹</b></div>`;
+    </div><b>${ICON.chevron}</b></div>`;
 
 const dishRow = (x) => `<div class="row flat"><div>
       <div class="t">${esc(x.name)}</div>
@@ -151,7 +151,7 @@ export async function categoryView(id) {
       </section>` : (d.unavailable ? '' : '<section class="card"><div class="empty">مفيش وصفات في الفئة دي دلوقتي.</div></section>')}`;
 
   shell('recipes', `
-  <div class="mnav"><a class="link" href="#/recipes">‹ نطبخ إيه</a><b>${esc(cat.label)}</b></div>
+  <div class="mnav"><a class="link" href="#/recipes">${ICON.chevron} نطبخ إيه</a><b>${esc(cat.label)}</b></div>
   ${haveCard(have, 'اكتب اللي عندك في البيت واضغط Enter، وبعدها دوس «اقترح عليا».')}
   <div class="btnbar"><button class="btn" id="suggestbtn" type="button">اقترح عليا</button></div>
   ${results}`);

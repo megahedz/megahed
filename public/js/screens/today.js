@@ -1,6 +1,7 @@
 // الرئيسية: الصلاة الجاية، النهارده، فلوس البيت، ودلوقتي.
 
-import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, TAB_KEYS, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
+import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, SCREEN_HUE, TAB_KEYS, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
+import { pi } from '/icons.js';
 import { freshNews } from './news.js';
 import { render } from '../router.js';
 
@@ -35,7 +36,7 @@ export function todayRows(hb) {
 export const todayRowHtml = (r) => `<div class="trow ${r.done ? 'done' : ''}">
   <div class="ttime">${r.at ? time12(r.at) : 'أي وقت'}</div>
   <div class="tbody"><div class="tt">${esc(r.title)}</div><div class="tm">${esc(r.sub)}</div></div>
-  <button class="tick ${r.done ? 'on' : ''}" data-${r.k === 'sched' ? 'ticksched' : 'tick'}="${r.id}" ${r.mine ? '' : 'disabled'} aria-label="اتعمل">${r.done ? '✓' : ''}</button>
+  <button class="tick ${r.done ? 'on' : ''}" data-${r.k === 'sched' ? 'ticksched' : 'tick'}="${r.id}" ${r.mine ? '' : 'disabled'} aria-label="اتعمل">${r.done ? ICON.check : ''}</button>
 </div>`;
 
 // «دلوقتي»: أربع خلايا صغيرة من /api/live. مصدر وقع يعني «مش متاح»، مش صفر ولا رقم قديم من غير وقته
@@ -272,7 +273,7 @@ export async function todayView() {
   // والكارت اللي مكانه بقى حالة السيرفر — قراءة بس، وبيعرض اللي شاشة السيرفر بتقراه.
   const rows = todayRows(hb);
   // نصيب اليوم ده هو اللي بلونه المليان؛ التاني بيبان لما تدوس عليه
-  const adh = (part) => `<a class="hact ${part === cur ? 'solid' : 'ghost'} ${read[part] ? 'done' : ''}" href="#/adhkar?part=${part}">${read[part] ? '✓ ' : ''}${part === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'}</a>`;
+  const adh = (part) => `<a class="hact ${part === cur ? 'solid' : 'ghost'} ${read[part] ? 'done' : ''}" href="#/adhkar?part=${part}">${read[part] ? ICON.check + ' ' : ''}${part === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'}</a>`;
   shell('today', `
   <section class="hero">
     <div class="hrow">
@@ -284,12 +285,12 @@ export async function todayView() {
   </section>
 
   <section class="card tcard">
-    <div class="chead"><h2>النهارده</h2><a class="link" href="#/habits">كل المواعيد ‹</a></div>
+    <div class="chead"><h2>النهارده</h2><a class="link" href="#/habits">كل المواعيد ${ICON.chevron}</a></div>
     ${rows.length ? rows.map(todayRowHtml).join('') : '<div class="empty">مفيش حاجة النهارده</div>'}
   </section>
 
   ${(t.bills || []).length ? `<section class="card billcard">
-    <div class="chead"><h2>فواتير مستنية</h2><a class="link" href="#/bills">الفواتير ‹</a></div>
+    <div class="chead"><h2>فواتير مستنية</h2><a class="link" href="#/bills">الفواتير ${ICON.chevron}</a></div>
     ${t.bills.map((b) => `<a class="brow2" href="#/bills"><span class="dot ${b.late ? 'bad' : 'warn'}"></span>
       <span class="bn">${esc(b.title)}</span>
       <span class="bs">${b.late ? `فات معادها (${esc(b.due_date.slice(8))})` : b.days === 0 ? 'معادها النهارده' : b.days === 1 ? 'بكرة' : `بعد ${nf.format(b.days)} أيام`}</span>
@@ -297,17 +298,17 @@ export async function todayView() {
   </section>` : ''}
 
   ${(t.meals && (t.meals.lunch || t.meals.dinner)) ? `<a class="card mealcard" href="#/meals">
-    <div class="mchead"><b>النهارده هنطبخ</b><i class="chev">‹</i></div>
+    <div class="mchead"><b>النهارده هنطبخ</b><span class="chev">${ICON.chevron}</span></div>
     <div class="mcline">${t.meals.lunch ? `<span>غدا · ${esc(t.meals.lunch)}</span>` : ''}${t.meals.dinner ? `<span>عشا · ${esc(t.meals.dinner)}</span>` : ''}</div>
   </a>` : ''}
 
   <section class="card qscard"><h2>روح على طول</h2>
-    <div class="qgrid">${quickFor().map(([k, label]) => `<a class="qtile" href="#/${k}">${ICON[k] || ICON.menu}<span>${esc(label)}</span></a>`).join('')}</div>
+    <div class="qgrid">${quickFor().map(([k, label]) => `<a class="qtile" href="#/${k}"><span class="itile hue-${SCREEN_HUE[k] || 'blue'}">${ICON[k] || ICON.menu}</span><span>${esc(label)}</span></a>`).join('')}</div>
   </section>
 
   ${state.me.role === 'owner' ? `<a class="card srvmini" id="srvmini" href="#/server">
     <div class="ninfo"><b>السيرفر</b><span id="srvminisub">بيجيب…</span></div>
-    <i class="chev">‹</i>
+    <span class="chev">${ICON.chevron}</span>
   </a>` : ''}
 
   <div class="secthead">دلوقتي</div>
@@ -321,7 +322,7 @@ export async function todayView() {
   ${coffeeCard(hb.coffee)}
 
   <a class="card newsrot" id="newsrot" href="#/news" hidden>
-    <div class="nrhead"><b>آخر الأخبار</b><i class="chev">‹</i></div>
+    <div class="nrhead"><b>آخر الأخبار</b><span class="chev">${ICON.chevron}</span></div>
     <div class="nrbody" id="nrbody"></div>
   </a>`);
   bindTicks($app);
@@ -352,12 +353,7 @@ export async function todayView() {
 
 // كارت القهوة: أربع مشروبات، كل واحد أربع كوبايات بشكل المشروب نفسه،
 // والتوتال تقديري بالكافايين مقابل المرجع اليومي ٤٠٠ مجم.
-const CUP = {
-  espresso: '<path d="M4.5 8.5h10.5v4.6a5.2 5.2 0 0 1-5.2 5.2h-.1a5.2 5.2 0 0 1-5.2-5.2z"/><path d="M15 9.6h1.6a2.4 2.4 0 0 1 0 4.8H15"/><path d="M3.4 21h12.2"/>',
-  macchiato: '<path d="M4.5 8.5h10.5v4.6a5.2 5.2 0 0 1-5.2 5.2h-.1a5.2 5.2 0 0 1-5.2-5.2z"/><path d="M15 9.6h1.6a2.4 2.4 0 0 1 0 4.8H15"/><path d="M6 11.4h7.6"/><path d="M3.4 21h12.2"/>',
-  nescafe: '<path d="M4.2 6.8h11.2v7.4a5.4 5.4 0 0 1-5.4 5.4h-.4a5.4 5.4 0 0 1-5.4-5.4z"/><path d="M15.4 8.4h1.8a2.6 2.6 0 0 1 0 5.2h-1.8"/><path d="M3.2 21h13.2"/><path d="M7 4.2c0-1 1.4-1 1.4-2M11 4.2c0-1 1.4-1 1.4-2"/>',
-  tea: '<path d="M7 4.6h9l-1.1 13.6a2.2 2.2 0 0 1-2.2 2h-2.4a2.2 2.2 0 0 1-2.2-2z"/><path d="M7.5 9.6h8"/><path d="M9.4 2.4c0 .9 1.2.9 1.2 1.8M13 2.4c0 .9 1.2.9 1.2 1.8"/>',
-};
+const CUP = { espresso: pi('coffee', 'regular'), macchiato: pi('coffee', 'regular'), nescafe: pi('coffee', 'regular'), tea: pi('tea-bag', 'regular') };
 // المشروبات اللي ليها زرار طلب — الكلام بتاعه هو، زي ما قاله
 const ASK = { coffee: 'ممكن تعمليلي كوباية قهوة؟', tea: 'ممكن تعمليلي كوباية شاي؟' };
 
@@ -370,7 +366,7 @@ function coffeeCard(c) {
       const n = Number(c.drinks[d.key] || 0);
       const made = ((c.request_cups || {})[d.key] || []).map(Number);
       const cups = [1, 2, 3, 4].map((i) => `<button class="cup${n >= i ? ' on' : ''}${made.includes(i) ? ' made' : ''}" data-cup="${d.key}" data-i="${i}" aria-label="${esc(d.name)} كوباية ${i}" title="${esc(d.name)}">
-        <svg viewBox="0 0 24 24" aria-hidden="true">${CUP[d.key] || CUP.espresso}</svg>${made.includes(i) ? '<i class="cmade" aria-hidden="true"></i>' : ''}</button>`).join('');
+        ${CUP[d.key] || CUP.espresso}${made.includes(i) ? '<i class="cmade" aria-hidden="true"></i>' : ''}</button>`).join('');
       const ask = ASK[d.key] ? `<button class="cask" data-ask="${d.key}" title="اطلب من بسنت">اطلب</button>` : '';
       return `<div class="crow"><div class="cname"><b>${esc(d.name)}</b><span>${nf.format(d.mg)} مجم للكوباية</span></div><div class="cups">${cups}</div>${ask}</div>`;
     }).join('')}

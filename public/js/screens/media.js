@@ -1,7 +1,7 @@
 // الميديا من MiniDLNA.
 
 import { pi } from '/icons.js';
-import { $app, act, api, closeSheet, esc, nf, sheet, shell, state, toast } from '../core.js';
+import { $app, ICON, act, api, closeSheet, esc, nf, sheet, shell, state, toast } from '../core.js';
 import { render } from '../router.js';
 
 export const MI = {
@@ -18,7 +18,7 @@ export async function mediaView() {
   const d = await api('GET', `/api/media?parent=${encodeURIComponent(cur.id)}`);
   const dirs = d.items.filter((i) => i.is_dir); const files = d.items.filter((i) => !i.is_dir);
   shell('media', `
-  <div class="mnav">${stack.length > 1 ? '<button class="link" id="up">‹ رجوع</button>' : '<span class="w52"></span>'}<b>${esc(cur.title)}</b><button class="link fs13" id="mreport">تقرير</button></div>
+  <div class="mnav">${stack.length > 1 ? '<button class="link" id="up">' + ICON.chevron + ' رجوع</button>' : '<span class="w52"></span>'}<b>${esc(cur.title)}</b><button class="link fs13" id="mreport">تقرير</button></div>
   ${!d.ok ? `<div class="warnbox">${esc(d.why)}</div>
     ${d.detail ? `<div class="warnbox tstart" dir="ltr">${esc(d.detail)}</div>` : ''}
     ${d.debug ? `<details class="card"><summary>الطلب اللي اتبعت والرد</summary>

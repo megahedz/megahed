@@ -2,7 +2,7 @@
 // الفانل، وتصريح باسورد صالح ٥ دقايق. الصفحة بتخلي التصريح في الميموري وبس (مابيتخزنش)،
 // وأي 401 معناه «اكتب الباسورد تاني».
 import { pi } from '/icons.js';
-import { api, esc, formSheet, sheet, closeSheet, toast, act } from '../core.js';
+import { ICON, act, api, closeSheet, esc, formSheet, sheet, toast } from '../core.js';
 import { render } from '../router.js';
 
 export const CONTROL_ICON = { control: pi('sliders'), users: pi('users-three') };
@@ -107,7 +107,7 @@ export async function controlPanel() {
 export async function controlView() {
   const panel = await controlPanel();
   const { shell } = await import('../core.js');
-  shell('control', `<div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>التحكم في السيرفر</b><span class="w52"></span></div>${panel.html}`);
+  shell('control', `<div class="mnav"><a class="link fs14" href="#/today">${ICON.chevron} الرئيسية</a><b>التحكم في السيرفر</b><span class="w52"></span></div>${panel.html}`);
   panel.bind(document);
 }
 

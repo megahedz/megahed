@@ -1,6 +1,6 @@
 // الأخبار.
 
-import { api, esc, shell } from '../core.js';
+import { ICON, api, esc, shell } from '../core.js';
 
 export const liveAge = (m) => {
   if (m == null) return '';
@@ -47,14 +47,14 @@ export async function newsView() {
     // مفيش جديد: كارت نحيف بسطر واحد بدل كارت فاضي بنفس ارتفاع كارت فيه خبر
     if (!items.length) return `<section class="card nempty"><div class="nhead"><h2>${esc(s.title)}</h2><span class="nthin">${s.ok ? 'مفيش جديد' : 'مش متاح دلوقتي'}</span></div></section>`;
     return `<section class="card">
-    <div class="nhead"><h2>${esc(s.title)}</h2>${s.feed ? `<a class="link fs12" href="${esc(s.feed)}" target="_blank" rel="noreferrer">المزيد ›</a>` : ''}</div>
+    <div class="nhead"><h2>${esc(s.title)}</h2>${s.feed ? `<a class="link fs12" href="${esc(s.feed)}" target="_blank" rel="noreferrer">المزيد <span class="flip">${ICON.chevron}</span></a>` : ''}</div>
     ${items.map((i) => `<a class="newsitem" href="${esc(i.link)}" target="_blank" rel="noreferrer">
         <div class="ntitle">${esc(i.title)}</div>
         <div class="nmeta">${esc(i.publisher || 'جوجل نيوز')}${i.published ? ' · ' + esc(sincePublished(i.published)) : ''}</div></a>`).join('')}
   </section>`;
   };
   shell('news', `
-  <div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>الأخبار</b><span class="w52"></span></div>
+  <div class="mnav"><a class="link fs14" href="#/today">${ICON.chevron} الرئيسية</a><b>الأخبار</b><span class="w52"></span></div>
   <div class="sub mb10">بيتحدث كل ساعة على السيرفر، وكل خبر مكتوب تحته مصدره ووقت نشره.</div>
   ${d.sections.map(sec).join('')}
   <div class="sub note">المصدر: جوجل نيوز (آر إس إس)، من غير مفتاح ولا حساب.</div>`);

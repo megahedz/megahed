@@ -7,7 +7,7 @@
     <item name="android:windowBackground">@drawable/splash</item>
     <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
     <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
-    <item name="android:statusBarColor">#04080d</item>
+    <item name="android:statusBarColor">#000000</item>
     <item name="android:navigationBarColor">#000000</item>
     <item name="android:windowLightStatusBar">false</item>
     <item name="android:windowLightNavigationBar">false</item>

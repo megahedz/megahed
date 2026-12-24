@@ -1,6 +1,6 @@
 // الأذكار.
 
-import { $app, api, esc, nf, shell, state } from '../core.js';
+import { $app, ICON, api, esc, nf, shell, state } from '../core.js';
 import { render } from '../router.js';
 
 export async function adhkarView() {
@@ -9,7 +9,7 @@ export async function adhkarView() {
   const key = `mh-dhikr-${state.me.id}-${new Date().toISOString().slice(0, 10)}-${d.part}`;
   let counts = {}; try { counts = JSON.parse(localStorage.getItem(key) || '{}'); } catch { counts = {}; }
   shell('adhkar', `
-  <div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>أذكار ${d.part === 'morning' ? 'الصباح' : 'المساء'}</b><span class="w52"></span></div>
+  <div class="mnav"><a class="link fs14" href="#/today">${ICON.chevron} الرئيسية</a><b>أذكار ${d.part === 'morning' ? 'الصباح' : 'المساء'}</b><span class="w52"></span></div>
   <div class="seg"><button data-p="morning" class="${d.part === 'morning' ? 'on' : ''}">الصباح</button><button data-p="evening" class="${d.part === 'evening' ? 'on' : ''}">المساء</button></div>
   <div class="sub note4">${d.part === 'morning' ? 'الشروق' : 'المغرب'} ${d.times[d.part === 'morning' ? 'sunrise' : 'maghrib']} · خلّصت ${d.items.filter((it, i) => (counts[i] || 0) >= it.count).length} من ${d.items.length}</div>
   ${d.items.map((it, i) => { const c = Math.min(it.count, counts[i] || 0); return `<section class="card dhikr ${c >= it.count ? 'done' : ''}" data-i="${i}">

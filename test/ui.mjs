@@ -199,11 +199,15 @@ try {
   assert.ok(tt.includes('السيرفر'), 'ومكانه كارت السيرفر');
   assert.ok(!tt.includes('التنبيهات'), 'التنبيهات moved out of الرئيسية to the account screen');
   assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'الرئيسية carries no editors');
-  const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs a')].map((a) => a.textContent.trim()));
-  // البار اتغيّر بقراره (٢٠ ديسمبر): «نطبخ إيه» بدل «الاحتياجات» — التست كان لسه على القديم
-  assert.deepEqual(tabsTxt, ['الرئيسية', 'المواعيد', 'نطبخ إيه', 'شهري'], 'four named tabs, and the + sits between المواعيد and نطبخ إيه');
-  const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs .tabplus'); const b = document.querySelector('nav.tabs a'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
+  const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs .tab')].map((a) => a.textContent.trim()));
+  // البار الجديد (٢٤ ديسمبر): الرئيسية · المواعيد · [+] · نطبخ إيه · القائمة. «شهري» في الدرج.
+  assert.deepEqual(tabsTxt, ['الرئيسية', 'المواعيد', 'نطبخ إيه', 'القائمة'], 'four named tabs plus the menu slot, and the + sits between المواعيد and نطبخ إيه');
+  const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs .tabplus svg'); const b = document.querySelector('nav.tabs .tab'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
   assert.ok(lifted, 'the + is lifted above the bar');
+  await click(him, '#menu'); await sleep(400);
+  assert.ok(await him.evaluate(() => document.getElementById('drawer').classList.contains('open')), 'the drawer opens from the bar menu button');
+  assert.ok((await text(him)).includes('شهري'), 'شهري is still reachable from the drawer');
+  await click(him, '#dclose'); await sleep(300);
   // كارت القهوة اتغيّر بقراره (٢٠ ديسمبر: «اطلب من بسنت» بدل العدّاد القديم). السطر اللي كان
   // بيضغط [data-coffee] اتشال لأنه مابقاش موجود — وجود الكارت نفسه متأكد فوق في نص الرئيسية.
   await shot(him, '20-today-him-v2');
@@ -307,7 +311,7 @@ try {
   // القائمة الجانبية: زجاج عايم، فيها شاشات البرنامج بس
   await nav(him, '#/today'); await sleep(400);
   await click(him, '#menu'); await sleep(550);
-  assert.ok(await him.evaluate(() => document.getElementById('drawer').classList.contains('open')), 'the drawer opens from the header button');
+  assert.ok(await him.evaluate(() => document.getElementById('drawer').classList.contains('open')), 'the drawer opens from the bar menu button');
   const dg = await him.evaluate(() => { const r = document.querySelector('.drawer-panel').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: innerWidth, h: innerHeight }; });
   assert.ok(dg.top > 4 && dg.bottom < dg.h - 4, 'the drawer floats clear of the top and the bottom');
   assert.ok(dg.left > 4 || dg.right < dg.w - 4, 'and it floats off the side it opens from');
@@ -333,7 +337,7 @@ try {
   });
   await nav(him, '#/today'); await sleep(450);
   let g = await geom();
-  assert.ok(g.navBottom <= g.vh - 8, 'the bar floats clear of the bottom edge');
+  assert.ok(Math.abs(g.navBottom - g.vh) <= 1 && Math.abs((g.navBottom - g.navTop) - 64) <= 1, 'the bar is 64px and sits on the bottom edge');
   assert.equal(g.fabs, 0, 'الشات بقى في الهيدر، مفيش زرار طاير فوق البار');
   assert.ok(g.plusTop <= g.navTop - 4, 'the + sits above the bar, not on it');
   for (const tab of ['today', 'habits', 'wants', 'media', 'money']) {

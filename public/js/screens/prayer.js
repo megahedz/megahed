@@ -1,12 +1,12 @@
 // مواقيت الصلاة.
 
-import { act, api, esc, shell, toast, waitLine } from '../core.js';
+import { ICON, act, api, esc, shell, toast, waitLine } from '../core.js';
 import { render } from '../router.js';
 
 export async function prayerView() {
   const d = await api('GET', '/api/prayer');
   shell('prayer', `
-  <div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>مواقيت الصلاة</b><span class="w52"></span></div>
+  <div class="mnav"><a class="link fs14" href="#/today">${ICON.chevron} الرئيسية</a><b>مواقيت الصلاة</b><span class="w52"></span></div>
   <section class="card"><h2>${d.next.day === 'tomorrow' ? 'فجر بكرة' : 'الصلاة الجاية'}</h2>
     <div class="pnext"><span class="who">${d.next.name}</span><span class="at">${d.next.at}</span></div>
     <div class="sub">${waitLine(d.next.in_minutes)} · ${esc(d.city)}</div>

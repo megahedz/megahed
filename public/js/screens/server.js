@@ -1,6 +1,6 @@
 // السيرفر: أرقام الجهاز اللي البرنامج شغال عليه.
 
-import { act, api, closeSheet, esc, nf, sheet, shell, state, toast } from '../core.js';
+import { ICON, act, api, closeSheet, esc, nf, sheet, shell, state, toast } from '../core.js';
 
 export const srvGB = (n) => nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10);
 // العد بالعربي: يوم/يومين/٣ أيام، مش «2 يوم»
@@ -115,7 +115,7 @@ export function alertsSettingsFrom(root) {
 // والحاويات من محرك دوكر مباشرة — مفيش توكن ولا ويب هوك ولا n8n في الطريق.
 
 export async function serverView() {
-  shell('server', `<div class="mnav"><a class="link fs14" href="#/today">‹ الرئيسية</a><b>السيرفر</b><button class="link fs13" id="srvrefresh">حدّث</button></div>
+  shell('server', `<div class="mnav"><a class="link fs14" href="#/today">${ICON.chevron} الرئيسية</a><b>السيرفر</b><button class="link fs13" id="srvrefresh">حدّث</button></div>
   <div id="srvstat"></div>
   <div id="srvctl"></div>
   <div id="srvmon"></div>
