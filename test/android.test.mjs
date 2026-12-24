@@ -301,7 +301,7 @@ assert.ok(ujob.includes('6 * 3600_000L'), 'فحص تحديث كل ٦ ساعات'
 assert.ok(ujob.includes('Updater.check(ctx)'), 'وبيعمل نفس الفحص');
 assert.ok(/UpdateJob[^>]*BIND_JOB_SERVICE/s.test(manifest), 'والجوب مسجّل في المانيفست');
 assert.ok(main.includes('UpdateJob.schedule(this)') && main.includes('Updater.check(this)'), 'وفحص مع كل فتحة للبرنامج');
-const srvVer = read('server.js').slice(read('server.js').indexOf("route('GET', '/api/app/version'"));
+const srvVer = read('lib/routes/app.js').slice(read('lib/routes/app.js').indexOf("route('GET', '/api/app/version'"));
 assert.ok(srvVer.slice(0, 900).includes('file_sha256'), 'السيرفر بينشر بصمة الملف');
 assert.ok(srvVer.slice(0, 900).includes('behind'), 'وبيقول لو الريل ورا الكوميت اللي شغال');
 assert.ok(acct.includes('مش هننزّلها — استنى بناء جديد'), 'والشاشة بتقولها بالنص بدل ما تعرض تحديث');
