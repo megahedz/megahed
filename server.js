@@ -872,6 +872,19 @@ route('PUT', '/api/prefs', {}, async ({ user, body }) => {
 // المحساب من lib/prayer.js (طريقة الهيئة المصرية)، فمافيش أي طلب لموقع بره ولا حاجة لإنترنت.
 const prayerPrefs = async (uid) => ({ remind: (await pref(uid, 'prayer_remind', '0')) === '1', lead: Number(await pref(uid, 'prayer_lead', '0')) || 0 });
 
+// الوقت من مصدر واحد: التطبيق بياخده من هنا ويحسب عليه الساعة، عشان ساعة الموبايل
+// لو غلط أو منطقتها غلط، المعروض يفضل توقيت القاهرة الصح.
+route('GET', '/api/time', { auth: false }, () => {
+  const now = new Date();
+  return {
+    utc: now.toISOString(),
+    zone: 'Africa/Cairo',
+    local: hhmm(now),
+    date: cairo(now),
+    offset_min: (() => { const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(now).reduce((a, p) => ({ ...a, [p.type]: p.value }), {}); return Math.round((Date.UTC(+f.year, +f.month - 1, +f.day, +f.hour, +f.minute) - now.getTime()) / 60000); })(),
+  };
+});
+
 route('GET', '/api/prayer', {}, async ({ user, query }) => {
   const now = hhmm();
   const day = prayerOfDay(now, okDate(query.day) ? query.day : cairo());
@@ -3633,6 +3646,17 @@ const PRAYER_GRACE_MIN = 30;   // تنبيه صلاة متأخر نص ساعة �
 
 // What is due for this user right now. One place, so Web Push and the Android shell can never
 // disagree about it: same key, same day, same grace. Delivery is the caller's business.
+// تذكيرات الاختبار بتتعمل بـsetTimeout يتشال بعد ١٠ دقايق، ولو السيرفر اتعمله restart قبل كده
+// السطر بيفضل للأبد وبيبان في الشاشة بوقت قديم. بنشيله بالإقلاع: كل «اختبار إشعار» أقدم من
+// ١٠ دقايق بيتشال، والجديد اللي لسه بيتجرب بيفضل.
+async function staleTestReminders() {
+  const m = (hhmmMin(hhmm()) - 10 + 1440) % 1440;
+  const cutoff = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const r = await q("DELETE FROM routines WHERE title LIKE 'اختبار إشعار%' AND at_time < $1", cutoff);
+  if (r.rowCount) console.log(`stale test reminders removed: ${r.rowCount}`);
+  return r.rowCount;
+}
+
 async function dueFor(user, ctx = {}) {
   const day = ctx.day || cairo(); const dk = ctx.dk || dayKey();
   const now = ctx.now || hhmm(); const nowMin = ctx.nowMin ?? hhmmMin(now);
@@ -4434,6 +4458,9 @@ migrate()
   .then(() => seedLibrary(q).then((r) => { if (r.seeded) console.log(`dish library: ${r.seeded} أطباق`); }))
   .then(() => moneyCleanup().catch((e) => console.error('money cleanup failed:', e.message)))
   .then(() => setupPush())
+  // تنضيف تذكيرات الاختبار اللي اتسابت: الـsetTimeout بيموت مع أي إعادة تشغيل (وأحنا بنعمل
+  // deploy كتير)، فالسطر بيفضل في الشاشة بوقت قديم — وده اللي بيخلّي الوقت يبان غلط بفرق ساعات.
+  .then(() => staleTestReminders().catch((e) => console.error('test reminder cleanup failed:', e.message)))
   .then(() => {
     server.listen(PORT, () => console.log(`Megahed's Home on :${PORT} (assets ${VERSION}, postgres ${DB.host}/${DB.database}, ${DB.tls ? 'TLS' : 'no TLS'})`));
     // الشريط: سحب بعد الإقلاع بقليل، وبعد كده كل ساعة. لو السحب فشل، المحاولة الجاية بعد ساعة

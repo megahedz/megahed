@@ -1,7 +1,7 @@
 // الراوتر: مين يتفتح على أي عنوان، وخدمة العمل (service worker) والتحديث الذاتي.
 
 import { authView } from './auth.js';
-import { $app, ICON, api, cairoNow, closeSheet, esc, formSheet, go, handTokenToShell, norm, sheet, state } from './core.js';
+import { $app, ICON, api, cairoNow, closeSheet, esc, formSheet, go, handTokenToShell, norm, sheet, state, syncClock } from './core.js';
 import { accountView } from './screens/account.js';
 
 import { adhkarView } from './screens/adhkar.js';
@@ -83,3 +83,5 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || reloaded) return; reloaded = true; location.reload(); }); // new version took over: reload into it
 }
 render();
+// الوقت من السيرفر مرة عند الإقلاع: الهيدر بيعرض ساعة القاهرة الصح مهما كانت ساعة الموبايل
+syncClock();

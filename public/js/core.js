@@ -158,6 +158,16 @@ export const cairoHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZon
 export const greetWord = () => (cairoHour() < 12 ? 'صباح الخير' : 'مساء الخير');
 
 export const weekdayAr = () => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long' }).format(new Date());
+// الساعة بتوقيت القاهرة من مصدر واحد: بناخد الوقت من /api/time مرة ونحسب الفرق، فلو ساعة
+// الموبايل غلط أو منطقتها غلط، المعروض يفضل صح.
+let clockOffset = 0;
+export const syncClock = async () => {
+  try {
+    const t = await api('GET', '/api/time');
+    if (t && t.utc) clockOffset = Date.parse(t.utc) - Date.now();
+  } catch { /* من غير نت بنكمل بساعة الموبايل */ }
+};
+export const clockText = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(Date.now() + clockOffset));
 
 export const dayNum = () => Number(cairoNow().slice(8, 10));
 
@@ -191,7 +201,7 @@ export function shell(active, inner, { wide } = {}) {
   }).join('');
   $app.innerHTML = `<header class="top2">
     <a href="#/account" class="avatar" aria-label="حسابك" title="حسابك">${esc(initial())}</a>
-    <div class="greet"><b>${greetWord()} يا ${esc(firstName())}</b><span>${weekdayAr()} ${dayNum()} ${MONTHS[Number(cairoNow().slice(5, 7)) - 1]}</span></div>
+    <div class="greet"><b>${greetWord()} يا ${esc(firstName())}</b><span>${weekdayAr()} ${dayNum()} ${MONTHS[Number(cairoNow().slice(5, 7)) - 1]} · <b class="hclock" id="hclock">${clockText()}</b></span></div>
     <div class="hacts">
       <a href="#/chat" class="hbtn ${active === 'chat' ? 'on' : ''}" id="chatbtn" aria-label="الشات" title="الشات">${ICON.chat}${unread ? `<i class="ndot" aria-label="${unread} رسالة جديدة"></i>` : ''}</a>
     </div></header>
@@ -202,6 +212,9 @@ export function shell(active, inner, { wide } = {}) {
     <button class="drow" id="theme">${THEME_ICON[themePref()]}<span>${THEME_LABEL[themePref()]}</span></button>
   </div></div>`;
   document.getElementById('theme').onclick = cycleTheme;
+  // الساعة في الهيدر: بتتحدث كل ٣٠ ثانية، ومؤقت واحد بس مهما اتنقلنا بين الشاشات
+  clearInterval(clockTimer);
+  clockTimer = setInterval(() => { const el = document.getElementById('hclock'); if (el) el.textContent = clockText(); else clearInterval(clockTimer); }, 30000);
   const qa = document.getElementById('quickadd');
   if (qa) qa.onclick = quickAdd;
   // long press on the greeting tells which shell build is running
@@ -223,6 +236,8 @@ export function shell(active, inner, { wide } = {}) {
 }
 
 // الزائد اللي في نص البار: الأربع حاجات اللي بتتضاف كل يوم، كل واحدة على نفس الشيت بتاعها
+
+let clockTimer = null;
 
 export const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 

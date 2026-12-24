@@ -1349,3 +1349,9 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 .apptgrid .appt .acts{gap:8px;margin-top:2px}
 .apptgrid .appt .acts .link{font-size:11px;min-height:26px}
 .apptgrid .appt .note-item{font-size:11px}
+/* ساعة الهيدر: صغيرة، أرقام ثابتة العرض، ومش بتزحزح السطر */
+.greet .hclock{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:700;letter-spacing:.02em}
+/* التاريخ والساعة في سطر واحد */
+.greet>span{white-space:nowrap;font-size:11px}
+.greet .hclock{font-size:11px}
+header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
