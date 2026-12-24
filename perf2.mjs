@@ -1,0 +1,26 @@
+import puppeteer from 'puppeteer-core';
+import { scratchDb, startServer, client } from './test/lib.mjs';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const db = await scratchDb();
+const { srv, base } = await startServer(db.url, 8219, {});
+const him = client(base);
+await him('POST', '/api/setup', { code: 'setup-secret-1', name: 'محمد', email: 'him@example.com', password: 'password-123' });
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox'] });
+const p = await browser.newPage();
+await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+const [ckn, ...ckv] = him.cookie().split('=');
+await p.setCookie({ name: ckn, value: ckv.join('='), url: base });
+const times = {};
+p.on('request', (r) => { times[r.url()] = { start: Date.now(), type: r.resourceType() }; });
+p.on('requestfinished', (r) => { const t = times[r.url()]; if (t) t.ms = Date.now() - t.start; });
+await p.goto(base + '/#/today', { waitUntil: 'networkidle2' });
+await sleep(2500);
+// ارجع للرئيسية من شاشة تانية وقيس
+await p.evaluate(() => { location.hash = '#/money'; });
+await sleep(1200);
+Object.keys(times).forEach((k) => delete times[k]);
+await p.evaluate(() => { location.hash = '#/today'; });
+await sleep(6000);
+const rows = Object.entries(times).filter(([, v]) => v.ms > 30).map(([u, v]) => ({ url: u.replace(base, ''), ms: v.ms })).sort((a, b) => b.ms - a.ms);
+console.log('SLOW', JSON.stringify(rows.slice(0, 10), null, 0));
+await browser.close(); srv.kill(); await db.drop(); process.exit(0);

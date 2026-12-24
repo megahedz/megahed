@@ -47,6 +47,8 @@ public class PlayerActivity extends Activity {
     private View controls, topBar;
     private TextView title, clock, btnPlay, btnSpeed;
     private SeekBar bar;
+    private boolean seeking = false;
+    private long seekStart = 0, seekTo = 0, lastTap = 0;
     private boolean playing = true, audioOnly = false, controlsShown = true;
     private String url = "", name = "", next = "";
     private long startMs = 0;
@@ -124,43 +126,79 @@ public class PlayerActivity extends Activity {
         LinearLayout bar2 = new LinearLayout(this);
         bar2.setOrientation(LinearLayout.HORIZONTAL);
         bar2.setGravity(Gravity.CENTER_VERTICAL);
-        bar2.setPadding(dp(10), dp(8), dp(10), dp(26));
-        bar2.setBackgroundColor(Color.parseColor("#99000000"));
+        bar2.setPadding(dp(8), dp(4), dp(8), dp(18));
+        bar2.setBackgroundColor(Color.parseColor("#B3000000"));
         btnPlay = new TextView(this);
         btnPlay.setText("⏸");
         btnPlay.setTextColor(Color.WHITE);
-        btnPlay.setTextSize(22f);
-        btnPlay.setPadding(dp(12), dp(6), dp(12), dp(6));
+        btnPlay.setTextSize(18f);
+        btnPlay.setGravity(Gravity.CENTER);
+        btnPlay.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(36)));
         btnPlay.setOnClickListener(v -> toggle());
         bar = new SeekBar(this);
         bar.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         TextView tracks = new TextView(this);
-        tracks.setText("صوت/ترجمة");
+        tracks.setText("صوت");
         tracks.setTextColor(Color.WHITE);
         tracks.setTextSize(13f);
-        tracks.setPadding(dp(12), dp(6), dp(4), dp(6));
+        tracks.setGravity(Gravity.CENTER);
+        tracks.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(36)));
         tracks.setOnClickListener(v -> tracksMenu());
+        // خروج: يقفل المشغّل ويرجّع البرنامج زي ما كان (الشرائط بترجع)
+        TextView exit = new TextView(this);
+        exit.setText("✕");
+        exit.setTextColor(Color.WHITE);
+        exit.setTextSize(18f);
+        exit.setGravity(Gravity.CENTER);
+        exit.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(36)));
+        exit.setOnClickListener(v -> finish());
         bar2.addView(btnPlay);
         bar2.addView(bar);
         bar2.addView(tracks);
+        bar2.addView(exit);
         controls = bar2;
         root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
         setContentView(root);
 
-        // لمسة واحدة في النص = إظهار/إخفاء الأزرار. السحب يمين/شمال = سطوع، فوق/تحت = صوت.
+        // اللمس: سحب أفقي = تقديم/تأخير، سحب رأسي (يمين الشاشة) = صوت، (شمالها) = سطوع،
+        // لمسة واحدة = إظهار/إخفاء الشريط، ولمستين ورا بعض = تشغيل/إيقاف.
         surface.setOnTouchListener((v, e) -> {
             switch (e.getAction()) {
                 case android.view.MotionEvent.ACTION_DOWN:
-                    downX = e.getX(); downY = e.getY(); downAt = System.currentTimeMillis(); brightnessBase = windowBrightness(); return true;
-                case android.view.MotionEvent.ACTION_MOVE:
+                    downX = e.getX(); downY = e.getY(); downAt = System.currentTimeMillis();
+                    brightnessBase = windowBrightness();
+                    seeking = false; seekTo = 0;
+                    try { seekStart = player == null ? 0 : player.getTime(); } catch (Throwable ignored) { seekStart = 0; }
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
                     float dx = e.getX() - downX, dy = e.getY() - downY;
-                    if (Math.abs(dx) > Math.abs(dy)) setBrightness(brightnessBase + dx / (float) getResources().getDisplayMetrics().widthPixels);
-                    else if (Math.abs(dy) > dp(24)) volumeBy(-dy / (float) getResources().getDisplayMetrics().heightPixels);
+                    int w = getResources().getDisplayMetrics().widthPixels;
+                    if (Math.abs(dx) > dp(20) && Math.abs(dx) > Math.abs(dy)) {
+                        // سحب أفقي: الشاشة كلها = دقيقتين تقديم/تأخير
+                        seeking = true;
+                        seekTo = Math.max(0, seekStart + (long) (dx / (float) w * 120000));
+                        if (clock != null) clock.setText(fmt(seekTo));
+                        return true;
+                    }
+                    if (Math.abs(dy) > dp(20)) {
+                        if (e.getX() > w / 2f) volumeBy(-dy / (float) getResources().getDisplayMetrics().heightPixels);
+                        else setBrightness(brightnessBase + (-dy / (float) getResources().getDisplayMetrics().heightPixels));
+                        return true;
+                    }
                     return true;
-                case android.view.MotionEvent.ACTION_UP:
-                    if (System.currentTimeMillis() - downAt < 250 && Math.abs(e.getX() - downX) < dp(12) && Math.abs(e.getY() - downY) < dp(12)) toggleControls();
+                }
+                case android.view.MotionEvent.ACTION_UP: {
+                    boolean quick = System.currentTimeMillis() - downAt < 260;
+                    boolean still = Math.abs(e.getX() - downX) < dp(12) && Math.abs(e.getY() - downY) < dp(12);
+                    if (seeking) { try { if (player != null) player.setTime(seekTo); } catch (Throwable ignored) { } seeking = false; return true; }
+                    if (quick && still) {
+                        long now = System.currentTimeMillis();
+                        if (now - lastTap < 300) { lastTap = 0; toggle(); }   // دبل كليك = تشغيل/إيقاف
+                        else { lastTap = now; toggleControls(); }
+                    }
                     return true;
+                }
             }
             return false;
         });
