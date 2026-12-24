@@ -1184,16 +1184,16 @@ nav.tabs a.on, nav.tabs .tab.on{color:var(--accent);font-weight:700}
 nav.tabs a.on::before, nav.tabs .tab.on::before{opacity:1;transform:none}
 nav.tabs a.on svg.pi, nav.tabs .tab.on svg.pi{fill:var(--accent);color:var(--accent)}
 nav.tabs .tabplus{
-  flex:0 0 64px;width:64px;height:64px;margin:0;padding:0;border:0;background:none;
+  flex:0 0 64px;width:64px;height:64px;margin:-18px 0 0;padding:0;border:0;background:none;
   display:grid;place-items:center;cursor:pointer;color:#fff;position:relative;
 }
 nav.tabs .tabplus svg.pi{
   width:52px;height:52px;padding:14px;box-sizing:border-box;border-radius:50%;
   background:linear-gradient(160deg,var(--accent-2),var(--accent));color:#fff;
-  box-shadow:0 8px 18px -8px rgba(20,90,180,.55);transform:translateY(-14px);
+  box-shadow:0 8px 18px -8px rgba(20,90,180,.55);
   transition:transform .16s var(--ease);
 }
-nav.tabs .tabplus:active svg.pi{transform:translateY(-14px) scale(.93)}
+nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
 
 /* ---------- 2. أيقونات: بلاطة مربعة مدوّرة بلون واحد من ستة ---------- */
 .itile{

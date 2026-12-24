@@ -12,7 +12,7 @@ const him = client(base);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let n = 0; const ok = (m) => console.log(`ok ${++n} - ${m}`);
 let c = null;
-const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
 try {
   await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'passpass1' });
   // الأخبار في كاش السيرفر بنفس مفاتيح الأقسام — نفس اللي /api/news بيقراه، ومفيش اعتراض شبكة

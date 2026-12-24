@@ -5,7 +5,8 @@ const CACHE = 'mh-shell-' + VERSION;
 const SHELL = ['/', '/index.html', '/app.js', '/icons.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/badge-96.png', '/icon.svg', '/apple-touch-icon.png',
   '/js/core.js', '/js/router.js', '/js/auth.js', '/js/push.js',
   '/js/screens/today.js', '/js/screens/media.js', '/js/screens/appointments.js', '/js/screens/wants.js', '/js/screens/money.js',
-  '/js/screens/news.js', '/js/screens/prayer.js', '/js/screens/server.js', '/js/screens/control.js', '/js/screens/chat.js', '/js/screens/adhkar.js', '/js/screens/account.js'];
+  '/js/screens/news.js', '/js/screens/prayer.js', '/js/screens/server.js', '/js/screens/control.js', '/js/screens/chat.js', '/js/screens/adhkar.js', '/js/screens/account.js',
+  '/js/screens/bills.js', '/js/screens/docs.js', '/js/screens/rotations.js', '/js/screens/car.js', '/js/screens/meals.js', '/js/screens/recipes.js', '/js/screens/reports.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -54,7 +55,7 @@ self.addEventListener('push', (e) => {
   e.waitUntil(self.registration.showNotification(d.title, {
     // Android draws the small icon from badge's alpha only, so a colour icon there turns into a white square.
     // badge-96.png is the roof on transparent; icon stays the full app icon for the large picture.
-    body: d.body, icon: '/icon-192.png', badge: '/badge-96.png', '/icon.svg', '/apple-touch-icon.png', dir: 'rtl', lang: 'ar',
+    body: d.body, icon: '/icon-192.png', badge: '/badge-96.png', dir: 'rtl', lang: 'ar',
     tag: d.tag || d.url || 'mh', data: { url: d.url || '/' },
   }));
 });

@@ -12,7 +12,7 @@ const { srv, base } = await startServer(db.url, port);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browsers = [];
 async function phone(scheme = 'light') {
-  const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
   browsers.push(browser);
   const p = await (await browser.defaultBrowserContext()).newPage();
   await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

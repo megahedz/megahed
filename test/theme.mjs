@@ -13,7 +13,7 @@ const db = await scratchDb();
 const port = 3460 + Math.floor(Math.random() * 40);
 const shots = process.env.SHOTS || path.join(os.tmpdir(), 'mh-shots');
 const a = await startServer(db.url, port, {});
-const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox'] });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox'] });
 try {
   const phone = client(a.base);
   await phone('POST', '/api/setup', { code: 'setup-secret-1', name: 'محمد', email: 'him@example.com', password: 'password-123' });

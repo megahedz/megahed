@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const appPath = new URL('../public/app.js', import.meta.url);
 const original = fs.readFileSync(appPath);
 let a = await startServer(db.url, port, {});
-const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox'] });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox'] });
 try {
   // headers: the page revalidates, the hashed assets are cacheable forever
   const page = await (await browser.defaultBrowserContext()).newPage();

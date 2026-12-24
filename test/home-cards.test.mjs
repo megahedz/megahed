@@ -11,7 +11,7 @@ const { srv, base } = await startServer(db.url, port, { LIVE_INTERVAL_MINUTES: '
 const him = client(base);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let n = 0; const ok = (m) => console.log(`ok ${++n} - ${m}`);
-const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
 let c = null;
 try {
   await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'passpass1' });

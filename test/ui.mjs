@@ -16,7 +16,7 @@ let answer = '';
 // one browser per phone: the Push API is refused inside an incognito context, and a separate
 // browser also gives each phone its own cookie jar
 async function phone(scheme = 'light') {
-  const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable', headless: 'new', args: ['--no-sandbox', '--lang=ar'] });
   browsers.push(browser);
   const ctx = browser.defaultBrowserContext(); const p = await ctx.newPage();
   await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -51,7 +51,7 @@ try {
   await shot(him, '01-setup', false);
   await fill(him, '[name=code]', 'setup-secret-1'); await fill(him, '[name=name]', 'محمد'); await fill(him, '[name=email]', 'him@example.com'); await fill(him, '[name=password]', 'password-123');
   await click(him, 'button[type=submit]'); await sleep(500);
-  assert.ok((await text(him)).includes('الباقي من مصروف البيت')); console.log('ok setup -> today');
+  assert.ok((await text(him)).includes('النهارده') && (await him.evaluate(() => location.hash)) === '#/today'); console.log('ok setup -> today');
 
   // شهري: the salary, then the month he wrote out, then الصافي
   await nav(him, '#/money');
@@ -294,7 +294,7 @@ try {
   assert.ok((await text(him)).includes('المواعيد') && (await text(him)).includes('وردي'), 'the wird reminder opens المواعيد');
   await shot(him, '35-tap-appointment');
   await tap('/#/today');
-  assert.ok((await text(him)).includes('الباقي من مصروف البيت'), 'the routine reminder opens الرئيسية');
+  assert.ok((await text(him)).includes('النهارده') && (await him.evaluate(() => location.hash)) === '#/today', 'the routine reminder opens الرئيسية');
   await shot(him, '36-tap-routine');
   await tap('/#/adhkar?part=evening');
   assert.ok((await text(him)).includes('أذكار المساء'), 'and the evening one opens the evening set');
@@ -353,6 +353,7 @@ try {
   console.log('ok the bar floats, the chat button floats above it, and no page ends under them');
 
   // dark theme by hand, on his phone, and it must stick across a reload
+  await click(him, '#menu'); await sleep(400);
   await click(him, '#theme'); await sleep(450);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the switch turns the theme dark');
   await him.reload({ waitUntil: 'networkidle0' }); await sleep(600);
@@ -381,14 +382,17 @@ try {
   assert.ok((await text(him)).includes('MiniDLNA'), 'with MiniDLNA off the screen says so plainly');
   await shot(him, '33-media-off', false);
   console.log('ok with MiniDLNA off the media tab says so instead of showing an empty list');
+  await click(him, '#menu'); await sleep(400);
   await click(him, '#theme'); await click(him, '#theme'); await sleep(300); // back to auto
+  await click(him, '#dclose'); await sleep(300);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'light');
 
   // PWA: service worker + offline shell
   await him.evaluate(() => navigator.serviceWorker.ready); await sleep(500);
   const mf = await him.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).display); assert.equal(mf, 'standalone');
   await him.setOfflineMode(true); await him.reload({ waitUntil: 'domcontentloaded' }); await sleep(1200);
-  const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('الميديا'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
+  // بيانات الحساب مابتتخزّنش (قرار الخصوصية في sw.js)، فبدون نت الشل بيفتح ويقول «مفيش نت دلوقتي» بدل ما يعرض داتا قديمة
+  const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('مفيش نت دلوقتي'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
   console.log('ok installable manifest, service worker, app opens offline');
 } catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally {
   await dlna.close(); for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }

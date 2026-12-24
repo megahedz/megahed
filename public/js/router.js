@@ -58,7 +58,7 @@ export async function render() {
   if (name === 'adhkar' && params.get('part')) state.adhkarPart = params.get('part');
   try {
     if (!state.me) { try { state.me = await api('GET', '/api/me'); } catch { state.me = null; } }
-    if (!state.me) return authView('login');
+    if (!state.me) { await authView('login'); return; }
     if (name === 'login' || name === '') return go('#/today');
     // الفئة ليها شاشة لوحدها: #/recipes/cat/chicken
     if (name.startsWith('recipes/cat/')) { await categoryView(decodeURIComponent(name.slice(12))); handTokenToShell(); return; }
