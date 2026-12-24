@@ -1382,3 +1382,13 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 #sheetwrap.pfull{padding:0;inset:0}
 #sheetwrap.pfull .pstage{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #sheetwrap.pfull .pctl{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+/* الميديا: شبكة مصغّرات للمحتوى (٣ في السطر) بدل صفوف */
+.mthumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.mthumb{display:flex;flex-direction:column;gap:3px;min-width:0;cursor:pointer}
+.mthumb.off{opacity:.55}
+.mthumbimg{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:var(--field);border:1px solid var(--glass-line);display:grid;place-items:center}
+.mthumbimg img{width:100%;height:100%;object-fit:cover;display:block}
+.mticon svg{width:26px;height:26px;fill:currentColor;color:var(--ink2);opacity:.7}
+.mplay{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:18px;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.mthumbname{font-size:11px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mthumbsub{font-size:10px;color:var(--ink2)}

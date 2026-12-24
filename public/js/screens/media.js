@@ -40,17 +40,19 @@ export async function mediaView() {
   ${dirs.length ? `<section class="card"><h2>فولدرات (${nf.format(dirs.length)})</h2><div class="mgrid">${dirs.map((i) => `<button class="mcard" data-open="${esc(i.id)}" data-title="${esc(i.title)}" type="button">
     <div class="mcover-wrap">${MI.dir}${i.cover ? `<img class="mcover" src="${esc(i.cover.url)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
     <span class="mname">${esc(i.title)}</span></button>`).join('')}</div></section>` : ''}
-  ${files.length ? `<section class="card"><h2>ملفات (${nf.format(files.length)})</h2>${files.map((i) => {
+  ${files.length ? `<section class="card"><h2>ملفات (${nf.format(files.length)})</h2><div class="mthumbs">${files.map((i) => {
     // الشل الأندرويد بيفتح الفيديو في VLC، وVLC بيشغّل mkv/avi/كل حاجة — فمش من العدل
     // نعلّمها «مش بيتشغل» لأن المتصفح لوحده مابيعرفهاش.
     const byShell = !!(typeof window !== 'undefined' && window.MHPlayer && i.stream && (i.kind === 'video' || i.kind === 'audio'));
     const can = i.playable || byShell;
     const label = byShell && !i.playable ? 'VLC' : i.kind === 'video' ? 'فيديو' : i.kind === 'audio' ? 'صوت' : 'صورة';
-    return `<div class="row mrow ${can ? '' : 'off'}" ${can ? `data-play="${esc(i.id)}"` : `data-cant="${esc(i.why)}"`}>
-    <div class="mt">${MI[i.kind] || MI.file}<span>${esc(i.title)}</span></div>
-    <div class="mm">${can ? `<span class="pill">${label}</span>` : '<span class="pill gold">مش بيتشغل هنا</span>'}<span class="sub fs12">${[sizeAr(i.size), durAr(i.duration)].filter(Boolean).join(' · ')}</span></div>
+    // مصغّرات المحتوى نفسه: الصورة نفسها، أو thumb الفيديو، أو أيقونة النوع
+    return `<div class="mthumb ${can ? '' : 'off'}" ${can ? `data-play="${esc(i.id)}"` : `data-cant="${esc(i.why)}"`}>
+    <div class="mthumbimg">${i.thumb ? `<img src="${esc(i.thumb)}" alt="" loading="lazy" onerror="this.remove()">` : `<span class="mticon">${MI[i.kind] || MI.file}</span>`}${i.kind === 'video' ? '<span class="mplay">▶</span>' : ''}</div>
+    <div class="mthumbname">${esc(i.title)}</div>
+    <div class="mthumbsub">${can ? label : 'مش بيتشغل'}${i.duration ? ' · ' + durAr(i.duration) : ''}</div>
   </div>`;
-  }).join('')}</section>` : ''}
+  }).join('')}</div></section>` : ''}
   ${d.ok ? `<div class="sub note3">الملفات بتمر من السيرفر، فبتشتغل وإنت في البيت أو بره على تيلسكيل أو على الفانل العام. الفيديوهات الكبيرة على بيانات الموبايل بتحتاج وقت تحميل، والسياق بيتحمّل أول شوية ويفضل شغال.</div>` : ''}`);
   const up = document.getElementById('up');
   // «رجوع» بيمشي مع تاريخ المتصفح (فنفس الخطوة بترجع بزر الموبايل)، ولو مفيش خطوة محفوظة بينقص المكدّس
