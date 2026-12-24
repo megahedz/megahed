@@ -50,6 +50,7 @@ public class PlayerActivity extends Activity {
     private boolean seeking = false;
     private long seekStart = 0, seekTo = 0, lastTap = 0;
     private TextView hint;
+    private FrameLayout root;
     private android.os.Handler hideHandler;
     private Runnable hintRunnable, hideRunnable;
     private boolean playing = true, audioOnly = false, controlsShown = true;
@@ -90,7 +91,7 @@ public class PlayerActivity extends Activity {
         } catch (Throwable ignored) { }
 
         // الأساس: VLC في نص الشاشة، والأزرار فوقه، والخلفية سودا
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         surface = new SurfaceView(this);
         surface.getHolder().addCallback(new SurfaceHolder.Callback() {
@@ -188,6 +189,8 @@ public class PlayerActivity extends Activity {
                         seeking = true;
                         seekTo = Math.max(0, seekStart + (long) (dx / (float) w * 120000));
                         if (clock != null) clock.setText(fmt(seekTo));
+                        long diff = seekTo - seekStart;
+                        flash((diff >= 0 ? "+" : "−") + fmt(Math.abs(diff)) + "  ·  " + fmt(seekTo));
                         return true;
                     }
                     if (Math.abs(dy) > dp(20)) {
@@ -267,6 +270,8 @@ public class PlayerActivity extends Activity {
         String u = next;
         next = "";
         if (u == null || u.isEmpty()) { finish(); return; }
+        wireTimers();
+        armHide();
         play(u, 0);
     }
 
@@ -274,6 +279,20 @@ public class PlayerActivity extends Activity {
         if (player == null) return;
         if (player.isPlaying()) { player.pause(); playing = false; btnPlay.setText("▶"); }
         else { player.play(); playing = true; btnPlay.setText("⏸"); }
+    }
+
+    /** يظبط المؤقتات مرة واحدة بعد ما الأزرار تتبني */
+    private void wireTimers() {
+        hintRunnable = () -> {
+            try { if (hint != null) hint.setVisibility(View.GONE); } catch (Throwable ignored) { }
+        };
+        hideRunnable = () -> {
+            try {
+                controlsShown = false;
+                controls.setVisibility(View.GONE);
+                topBar.setVisibility(View.GONE);
+            } catch (Throwable ignored) { }
+        };
     }
 
     private void toggleControls() {
@@ -317,7 +336,6 @@ public class PlayerActivity extends Activity {
                 hint.setBackgroundResource(R.drawable.pchip);
                 hint.setPadding(dp(16), dp(8), dp(16), dp(8));
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
-                ((FrameLayout) hint.getParent() == null ? new FrameLayout(this) : new FrameLayout(this)).removeAllViews();
                 root.addView(hint, lp);
             }
             hint.setText(text);
@@ -373,13 +391,16 @@ public class PlayerActivity extends Activity {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = b;
         getWindow().setAttributes(lp);
+        flash("سطوع " + Math.round(b * 100) + "٪");
     }
     private void volumeBy(float delta) {
         android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
         if (am == null) return;
         int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
         int now = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
-        am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.max(0, Math.min(max, now + Math.round(delta * max))), 0);
+        int target = Math.max(0, Math.min(max, now + Math.round(delta * max)));
+        am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0);
+        flash("صوت " + (max <= 0 ? 0 : Math.round(target * 100f / max)) + "٪");
     }
 
     // ---------- الموقع: كل ملف بيكمّل من مكانه ----------
