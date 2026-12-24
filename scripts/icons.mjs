@@ -9,6 +9,8 @@ const NAMES = [
   'moon-stars', 'circle-half', 'moon', 'sun', 'check', 'x', 'star', 'caret-left', 'caret-right',
   'chart-bar', 'folder', 'music-notes', 'image', 'file', 'film-slate', 'magnifying-glass',
   'coffee', 'tea-bag', 'clock', 'plus',
+  // كل مشروب في كارت القهوة له أيقونته: حبة بن للاسبريسو، وكوباية واسعة للماكياتو، وبرطمان للنسكافيه
+  'coffee-bean', 'bowl-steam', 'jar',
 ];
 const WEIGHTS = ['regular', 'fill', 'duotone'];
 const base = new URL('../node_modules/@phosphor-icons/core/assets/', import.meta.url);

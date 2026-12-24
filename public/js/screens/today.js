@@ -355,7 +355,15 @@ export async function todayView() {
 
 // كارت القهوة: أربع مشروبات، كل واحد أربع كوبايات بشكل المشروب نفسه،
 // والتوتال تقديري بالكافايين مقابل المرجع اليومي ٤٠٠ مجم.
-const CUP = { espresso: pi('coffee', 'regular'), macchiato: pi('coffee', 'regular'), nescafe: pi('coffee', 'regular'), tea: pi('tea-bag', 'regular') };
+// كل مشروب بأيقونته: فنجان للقهوة، حبة بن للاسبريسو، كوباية واسعة للماكياتو، برطمان للنسكافيه، وكيس شاي.
+// (الأيقونات كلها من Phosphor — مفيش SVG مرسوم بالإيد، والتست بيمنع ده.)
+const CUP = {
+  coffee: pi('coffee', 'regular'),
+  espresso: pi('coffee-bean', 'regular'),
+  macchiato: pi('bowl-steam', 'regular'),
+  nescafe: pi('jar', 'regular'),
+  tea: pi('tea-bag', 'regular'),
+};
 // المشروبات اللي ليها زرار طلب — الكلام بتاعه هو، زي ما قاله
 const ASK = { coffee: 'ممكن تعمليلي كوباية قهوة؟', tea: 'ممكن تعمليلي كوباية شاي؟' };
 
@@ -368,7 +376,7 @@ function coffeeCard(c) {
       const n = Number(c.drinks[d.key] || 0);
       const made = ((c.request_cups || {})[d.key] || []).map(Number);
       const cups = [1, 2, 3, 4].map((i) => `<button class="cup${n >= i ? ' on' : ''}${made.includes(i) ? ' made' : ''}" data-cup="${d.key}" data-i="${i}" aria-label="${esc(d.name)} كوباية ${i}" title="${esc(d.name)}">
-        ${CUP[d.key] || CUP.espresso}${made.includes(i) ? '<i class="cmade" aria-hidden="true"></i>' : ''}</button>`).join('');
+        ${CUP[d.key] || CUP.coffee}${made.includes(i) ? '<i class="cmade" aria-hidden="true"></i>' : ''}</button>`).join('');
       const ask = ASK[d.key] ? `<button class="cask" data-ask="${d.key}" title="اطلب من بسنت">اطلب</button>` : '';
       return `<div class="crow"><div class="cname"><b>${esc(d.name)}</b><span>${nf.format(d.mg)} مجم للكوباية</span></div><div class="cups">${cups}</div>${ask}</div>`;
     }).join('')}
