@@ -1271,3 +1271,34 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 .pseek::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:0}
 .pseek::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--accent)}
 #sheetwrap.pfull .pctl{padding:12px 14px 20px}
+/* مصروفات شهرية: كل بند كارت مستقل بحواف ولون، ومصاريفه جواه متجمّعة */
+.card.sec{padding:14px 14px 12px;border-width:1px;border-style:solid}
+.sec-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--glass-line)}
+.sec-h h2{margin:0;display:flex;align-items:center;gap:8px;font-size:16px}
+.sectot{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.secdot{width:9px;height:9px;border-radius:50%;background:var(--hue);box-shadow:0 0 0 4px color-mix(in srgb,var(--hue) 16%,transparent)}
+.sec-blue{--hue:var(--accent);border-color:color-mix(in srgb,var(--accent) 26%,var(--glass-line))}
+.sec-teal{--hue:#1f9d8b;border-color:color-mix(in srgb,#1f9d8b 30%,var(--glass-line))}
+.sec-coral{--hue:#d1603d;border-color:color-mix(in srgb,#d1603d 30%,var(--glass-line))}
+.sec-green{--hue:#2f8f57;border-color:color-mix(in srgb,#2f8f57 30%,var(--glass-line))}
+.sec-amber{--hue:#c98a12;border-color:color-mix(in srgb,#c98a12 30%,var(--glass-line))}
+.card.sec .planrow{border:1px solid var(--glass-line);border-radius:14px;background:var(--field);margin:6px 0;padding:7px 10px}
+.card.sec .planrow:first-of-type{border:1px solid var(--glass-line)}
+.card.sec .planrow .flat6{padding:0}
+.card.sec .planrow .t{font-weight:700}
+.card.sec .planrow .reprow{margin:2px 0 0}
+.card.sec .row.total{margin-top:8px;padding-top:8px}
+.card.sec .addbtn{margin:10px 0 0}
+:root[data-theme=dark] .card.sec .planrow{background:rgba(255,255,255,.03)}
+/* صفوف المصروف جوه كارت البند: مسافات أضيق من غير ما الشاشة تتكدس */
+.card.sec .planrow{padding:5px 10px}
+.card.sec .planrow .flat6{min-height:0;gap:6px}
+.card.sec .planrow .amt{gap:6px}
+.card.sec .planrow .amt .link{min-height:30px;font-size:12px}
+.card.sec .planrow .t{font-size:15px;line-height:1.35}
+.card.sec .planrow .m{font-size:12px;line-height:1.3;margin-top:1px}
+.card.sec .reprow{margin:1px 0 0}
+.card.sec .repchip{font-size:11px;padding:2px 8px}
+.card.sec .boxes{gap:6px;padding:2px 0 6px}
+.card.sec .box input{min-height:38px}
+.card.sec .sec-h h2::before{display:none}

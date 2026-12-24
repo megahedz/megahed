@@ -15,8 +15,10 @@ export async function moneyView() {
         <div class="m">من تاب الجمعية${r.next ? ` · الجاي ${esc(r.next)}` : ''}${r.remaining ? ` · فاضل ${nf.format(r.remaining)} ج` : ''}</div></div>
       <div class="amt"><b>${egp(r.amount)}</b></div>
     </div></div>`;
-  const sectionCard = (s) => `<section class="card">
-    <h2>${esc(s.label)}</h2>
+  // كل بند كارت مستقل بحواف ولون واضح، وعنوانه وإجماليه جواه، ومصاريفه متجمّعة تحت بعض
+  const HUE = { home: 'blue', mine: 'teal', credit: 'coral', charity: 'green', jam3eya: 'amber' };
+  const sectionCard = (s) => `<section class="card sec sec-${HUE[s.key] || 'blue'}">
+    <div class="sec-h"><h2><span class="secdot"></span>${esc(s.label)}</h2><b class="sectot">${egp(s.total)}</b></div>
     ${s.rows.length ? s.rows.map((r) => (r.auto ? autoRow(r) : `<div class="planrow ${r.cancelled ? 'off' : ''}" data-pid="${r.id}">
       <div class="row flat6">
         <div><div class="t">${esc(r.label)}</div>
@@ -29,7 +31,6 @@ export async function moneyView() {
     </div>`)).join('') : '<div class="empty">مفيش بنود</div>'}
     ${s.key === 'jam3eya' ? `<div class="sub mt8">الأرقام دي من <a class="link" href="#/rotations">تاب الجمعية</a> نفسها — نفس السجل. أي إضافة أو تعديل أو حذف من أي ناحية بيبان في التانية.</div>` : ''}
     <button class="btn alt sm addbtn mt10" data-addbtn="${s.key}">${s.key === 'jam3eya' ? '+ جمعية جديدة' : `+ بند في ${esc(s.label)}`}</button>
-    <div class="row total"><span>إجمالي ${esc(s.label)}</span><b>${egp(s.total)}</b></div>
   </section>`;
   shell('money', `
   <div class="mnav"><button class="link" id="pm">${ICON.chevron} ${monthName(shiftMonth(month, -1))}</button><b>مصروفات شهرية</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} <span class="flip">${ICON.chevron}</span></button></div>
