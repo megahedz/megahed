@@ -112,275 +112,127 @@ const shiftDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 8640
 // بناء الوجبة: البروتين من التلاجة، والخضار من قايمة كاملة (ممكن أكتر من واحدة)، والطبق الآخر
 // (ممكن اتنين). الاقتراح من مكتبته على قد اللي اختاره، والوصفة بتفتح في نفس الشيت.
 // لو مش عاجبه، بيقترح من النت — واللي يختاره بيتحفظ في مربع اليوم.
+// شيت الوجبة: اختيار مباشر من الاستوك، أو «أرديحي»، أو اقتراح من النت وقت الطلب.
+// مفيش مكتبة أطباق محلية: اللي هو بيختاره هو الوجبة، والاقتراح (لو طلبه) من النت بس.
+function sayUsed(r) {
+  const takes = (r && r.fridge && r.fridge.takes) || [];
+  const notes = (r && r.fridge && r.fridge.notes) || [];
+  const line = takes.map((t) => `${t.name} ${nf.format(t.take)} ${t.unit}`).join('، ');
+  const msg = [line ? `اتحفظ · خصمت ${line}` : 'اتحفظ', ...notes].join(' · ');
+  toast(msg.length > 180 ? `${msg.slice(0, 177)}…` : msg);
+}
+
 function slotSheet(day, slot, d, fr) {
   const meal = (d.days.find((x) => x.day === day) || { meals: {} }).meals[slot];
   const head = `<h2>${esc(d.slots[slot])} · ${esc(dayLabel(day))}</h2>`;
   if (meal) return mealSheet(day, slot, d, meal, head);
 
-  // الاختيارات: كل واحدة باسمها وقسمها والكمية اللي هيعملها. الأول قسم، وتحت القسم قايمته.
-  const picks = [];        // [{name, cat, qty, unit}]
-  let ready = '';          // طبق أرديحي جاهز من غير بروتين
-  const open = new Set();  // الأقسام المفتوحة
-  const inFridge = (name) => (fr.items || []).find((x) => x.name === name);
-  const defaultUnit = (name) => (inFridge(name) || {}).unit || 'كيلو';
+  const picks = [];   // [{name, cat, qty, unit}]
+  let ready = '';     // «أرديحي» اختيار واحد مباشر، من غير أي قايمة أطباق
+  const stockItems = () => (fr.items || []);
+  const inFridge = (name) => stockItems().find((x) => x.name === name);
 
-  const s = sheet(`<div class="f">${head}
+  const view = sheet(`<div class="f">${head}
     <div class="twoway">
       <button class="btn" id="bstock" type="button">من الاستوك</button>
       <button class="btn alt" id="bready" type="button">أرديحي</button>
     </div>
     <div id="bquick"></div>
-    <button class="btn ghost sm mt8" id="binstant" type="button">اقترح على طول</button>
-    <div class="sub mt8">أو اختار بنفسك من اللي عندك، وحدد هتعمل قد إيه.</div>
-    <div id="bpick"></div>
-    <div id="bcats"></div>
-    <button class="btn" id="bsug">اقترح الوجبة</button>
+    <div class="sub mt8">هطبخ أنا — اسم الطبق</div>
+    <input class="mtitle" id="btitle" maxlength="80" placeholder="اكتب اسم الأكل اللي هتعمله">
+    <button class="btn" id="bsave" type="button">هطبخ أنا — حطها في ${esc(d.slots[slot])}</button>
+    <button class="btn ghost sm mt8" id="bweb" type="button">اقترح من النت</button>
     <div id="bres"></div>
     <button class="btn ghost" id="bcancel" type="button">إلغاء</button></div>`);
-  s.querySelector('#bcancel').onclick = closeSheet;
-  const pickBox = s.querySelector('#bpick');
-  const catsBox = s.querySelector('#bcats');
-  const res = s.querySelector('#bres');
-  // قايمة الاستوك وأرديحي بتظهر فوق خالص تحت الزرارين مباشرة — مكانها تحت كان بيخليها بره الشاشة
-  const quick = s.querySelector('#bquick');
+  view.querySelector('#bcancel').onclick = closeSheet;
+  const quickBox = view.querySelector('#bquick');
+  const titleBox = view.querySelector('#btitle');
+  const webBox = view.querySelector('#bres');
 
+  // مفيش قايمة مكونات تحت: الاختيار بيتشال من نفس قايمة الاستوك (الدايرة)، والاسم بيتكتب تحت
   const drawPicks = () => {
-    if (!picks.length && !ready) { pickBox.innerHTML = ''; return; }
-    pickBox.innerHTML = `<div class="sub mt8">هتعمل إيه</div>${picks.map((p, i) => `<div class="pickrow">
-      <span class="pn">${esc(p.name)}</span>
-      <input class="pq" data-q="${i}" inputmode="decimal" value="${p.qty}">
-      <span class="pu">${esc(p.unit)}</span>
-      <button class="link red13" data-del="${i}">شيل</button></div>`).join('')}
-      ${ready ? `<div class="pickrow"><span class="pn">${esc(ready)}</span><span class="pu">أرديحي</span><button class="link" data-saveready="1">حطها</button><button class="link red13" data-delr="1">شيل</button></div>` : ''}`;
-    pickBox.querySelectorAll('[data-q]').forEach((el) => { el.oninput = () => { picks[Number(el.dataset.q)].qty = Number(el.value) || 0; }; });
-    pickBox.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { picks.splice(Number(b.dataset.del), 1); drawPicks(); drawCats(); }; });
-    const dr = pickBox.querySelector('[data-delr]');
-    if (dr) dr.onclick = () => { ready = ''; drawPicks(); drawCats(); };
-    const sr = pickBox.querySelector('[data-saveready]');
-    if (sr) sr.onclick = () => act(async () => {
-      const used = picks.filter((p) => p.qty > 0 && inFridge(p.name)).map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
-      const r = await api('POST', '/api/meals', { day, slot, title: ready, used });
-      closeSheet(); sayUsed(r); render();
-    });
+    const readyBtn = view.querySelector('#bready');
+    readyBtn.classList.toggle('on', !!ready);
+    if (!titleBox.dataset.mine) titleBox.value = ready || picks.map((p) => p.name).join('، ');
   };
 
-  const drawCats = () => {
-    catsBox.innerHTML = (fr.categories || []).map((c) => {
-      const chosen = picks.filter((p) => p.cat === c.key).map((p) => p.name);
-      const isOpen = open.has(c.key);
-      return `<div class="bstep"><button class="catrow" data-cat="${c.key}">${esc(c.label)}
-          <span class="cnt">${chosen.length ? chosen.join('، ') : `${nf.format((c.options || []).length)}`}</span></button>
-        ${isOpen ? `<div class="catlist">${(c.options || []).map((o) => {
-          const on = c.key === 'ready' ? ready === o : chosen.includes(o);
-          return `<button class="chipx${on ? ' on' : ''}" data-o="${esc(o)}" data-k="${c.key}">${esc(o)}${inFridge(o) ? ` <i>${nf.format(inFridge(o).qty)} ${esc(inFridge(o).unit)}</i>` : ''}</button>`;
-        }).join('')}
-          <button class="chipx add" data-add="${c.key}">+ ضيف</button></div>` : ''}</div>`;
-    }).join('');
-    catsBox.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => { const k = b.dataset.cat; if (open.has(k)) open.delete(k); else open.add(k); drawCats(); }; });
-    catsBox.querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => {
-      const name = b.dataset.o; const k = b.dataset.k;
-      if (k === 'ready') { ready = ready === name ? '' : name; drawPicks(); drawCats(); return; }
-      const at = picks.findIndex((p) => p.name === name && p.cat === k);
-      if (at >= 0) picks.splice(at, 1);
-      // الكمية الافتراضية ١ من وحدته (فرخة، كيلو) — هو بيعدّلها لللي هيعمله فعلًا
-      else picks.push({ name, cat: k, qty: 1, unit: defaultUnit(name) });
-      drawPicks(); drawCats();
-
-    }; });
-    catsBox.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => fridgeForm(null, { ...fr, kind: b.dataset.add }); });
-  };
-  drawPicks(); drawCats();
-
-  // «من الاستوك»: أصناف التلاجة نفسها، وكل صنف بكمية تزيد/تقل، وبضغطة واحدة يدخل في الوجبة
-  const stockItems = () => (fr.items || []);
-  const pickOf = (name) => picks.find((z) => z.name === name);
-  const stockSheet = () => {
+  // من الاستوك: أصناف التلاجة نفسها، كل صنف بدايرة اختيار وكمية تزيد/تقل أو تتكتب
+  const drawStock = () => {
     const items = stockItems();
     if (!items.length) { toast('التلاجة فاضية — ضيف اللي عندك الأول'); return; }
-    quick.innerHTML = `<div class="sub mt8">اختار الصنف وحدد الكمية</div>
+    quickBox.innerHTML = `<div class="sub mt8">اختار الصنف وحدد الكمية</div>
       <div class="mrlist">${items.map((x) => {
-        const p = pickOf(x.name);
+        const chosen = picks.find((z) => z.name === x.name);
         return `<div class="mrrow">
-          <button type="button" class="tickbtn${p ? ' on' : ''}" data-sadd="${x.id}" aria-label="اختار">${p ? '✓' : ''}</button>
+          <button type="button" class="tickbtn${chosen ? ' on' : ''}" data-sadd="${x.id}" aria-label="اختار">${chosen ? '✓' : ''}</button>
           <span class="mrname">${esc(x.name)}<span class="mrun">${esc(x.unit || '')}</span></span>
-          <span class="mrctl"><button type="button" class="mrbtn" data-sdec="${x.id}">−</button><input class="mrq" data-sq="${x.id}" inputmode="decimal" value="${p ? p.qty : 1}"><button type="button" class="mrbtn" data-sinc="${x.id}">+</button></span>
+          <span class="mrctl"><button type="button" class="mrbtn" data-sdec="${x.id}">−</button><input class="mrq" data-sq="${x.id}" inputmode="decimal" value="${chosen ? chosen.qty : 1}"><button type="button" class="mrbtn" data-sinc="${x.id}">+</button></span>
         </div>`;
       }).join('')}</div>
       <button class="btn mt12" id="sdone" type="button">خلصت</button>`;
-    const qOf = (id) => quick.querySelector(`[data-sq="${id}"]`);
-    quick.querySelectorAll('[data-sinc]').forEach((b) => { b.onclick = () => { const i = qOf(b.dataset.sinc); i.value = String((Number(i.value) || 0) + 1); }; });
-    quick.querySelectorAll('[data-sdec]').forEach((b) => { b.onclick = () => { const i = qOf(b.dataset.sdec); i.value = String(Math.max(0, (Number(i.value) || 0) - 1)); }; });
-    quick.querySelectorAll('[data-sadd]').forEach((b) => { b.onclick = () => {
+    const qtyOf = (id) => quickBox.querySelector(`[data-sq="${id}"]`);
+    quickBox.querySelectorAll('[data-sinc]').forEach((b) => { b.onclick = () => { const box = qtyOf(b.dataset.sinc); box.value = String((Number(box.value) || 0) + 1); }; });
+    quickBox.querySelectorAll('[data-sdec]').forEach((b) => { b.onclick = () => { const box = qtyOf(b.dataset.sdec); box.value = String(Math.max(0, (Number(box.value) || 0) - 1)); }; });
+    quickBox.querySelectorAll('[data-sadd]').forEach((b) => { b.onclick = () => {
       const item = items.find((z) => String(z.id) === String(b.dataset.sadd));
       if (!item) return;
-      const qty = Number(qOf(b.dataset.sadd).value);
+      const qty = Number(qtyOf(b.dataset.sadd).value);
       if (!Number.isFinite(qty) || qty <= 0) { toast('الكمية لازم تكون أكبر من صفر'); return; }
-      const cat = item.kind === 'carb' ? 'carb' : (item.kind === 'vegetable' ? 'vegetable' : 'protein');
       const at = picks.findIndex((z) => z.name === item.name);
-      if (at >= 0) picks[at].qty = qty; else picks.push({ name: item.name, cat, qty, unit: item.unit || 'كيلو' });
-      toast(`اتضاف: ${item.name} ${nf.format(qty)} ${item.unit || ''}`.trim());
-      drawPicks(); drawCats();
-      b.classList.add('on'); b.textContent = '✓';
+      if (at >= 0) picks.splice(at, 1);
+      else picks.push({ name: item.name, cat: item.kind || 'protein', qty, unit: item.unit || 'كيلو' });
+      drawPicks(); drawStock();
     }; });
-    quick.querySelector('#sdone').onclick = () => { quick.innerHTML = ''; };
+    quickBox.querySelector('#sdone').onclick = () => { quickBox.innerHTML = ''; };
   };
 
-  // «أرديحي»: أطباق جاهزة من غير بروتين، اختيار واحد بس
-  const readyList = () => {
-    const cat = (fr.categories || []).find((z) => z.key === 'ready');
-    return (cat && cat.options) || [];
+  view.querySelector('#bstock').onclick = () => {
+    try { drawStock(); } catch (err) { toast('مش قادر أفتح الاستوك: ' + ((err && err.message) || err)); }
   };
-  const readySheet = () => {
-    const list = readyList();
-    if (!list.length) { toast('مفيش أطباق أرديحي في المكتبة'); return; }
-    quick.innerHTML = `<div class="sub mt8">أكل من غير بروتين — اختار واحد</div>
-      <div class="catlist open">${list.map((o) => `<button class="chipx${ready === o ? ' on' : ''}" data-rdy="${esc(o)}">${esc(o)}</button>`).join('')}</div>
-      <button class="btn ghost mt8" id="rdone" type="button">خلصت</button>`;
-    quick.querySelectorAll('[data-rdy]').forEach((b) => { b.onclick = () => {
-      ready = b.dataset.rdy;
-      quick.querySelectorAll('[data-rdy]').forEach((z) => z.classList.toggle('on', z.dataset.rdy === ready));
-      drawPicks(); drawCats();
-    }; });
-    quick.querySelector('#rdone').onclick = () => { quick.innerHTML = ''; };
+  view.querySelector('#bready').onclick = () => {
+    ready = ready ? '' : 'أرديحي';
+    drawPicks();
+    toast(ready ? 'أرديحي — من غير بروتين' : 'اتشال');
   };
 
-  // الزرارين اللي فوق: أي فشل يبان في توست، مش ضغطة صامتة
-  s.querySelector('#bstock').onclick = () => {
-    try { stockSheet(); } catch (err) { toast('مش قادر أفتح الاستوك: ' + ((err && err.message) || err)); }
-  };
-  s.querySelector('#bready').onclick = () => {
-    try { readySheet(); } catch (err) { toast('مش قادر أفتح أرديحي: ' + ((err && err.message) || err)); }
-  };
-
-  const saveLib = async (x) => {
-    const used = picks.filter((p) => p.qty > 0 && inFridge(p.name)).map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
-    const r = await api('POST', '/api/meals', { day, slot, used, ...(x.library_id ? { library_id: x.library_id } : { dish_id: x.dish_id }) });
-    closeSheet(); sayUsed(r); render();
-  };
-  const saveWeb = async (x) => {
-    const used = picks.filter((p) => p.qty > 0 && inFridge(p.name)).map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
-    const r = await api('POST', '/api/meals/from-web', { day, slot, used, web_id: x.web_id, title: x.title, minutes: x.minutes, url: x.url, video: x.video, ingredients: x.ingredients });
-    closeSheet(); sayUsed(r); render();
-  };
-  const sayUsed = (r) => {
-    const takes = (r && r.fridge && r.fridge.takes) || [];
-    const notes = (r && r.fridge && r.fridge.notes) || [];
-    const line = takes.map((t) => `${t.name} ${nf.format(t.take)} ${t.unit}`).join('، ');
-    const msg = [line ? `اتحفظ · خصمت ${line}` : 'اتحفظ', ...notes].join(' · ');
-    toast(msg.length > 180 ? `${msg.slice(0, 177)}…` : msg);
-  };
-
-  const recipe = (x, fromWeb) => {
-    res.innerHTML = `<div class="mealbig"><b>${esc(x.title)}${fromWeb ? ' <span class="pill">من النت</span>' : ''}</b>
-        <span>${[x.minutes ? `${nf.format(x.minutes)} دقيقة` : '', fromWeb ? 'من النت' : (x.source || '')].filter(Boolean).join(' · ')}</span></div>
-      <div class="sub">${esc((x.ingredients || []).join('، ') || 'المقادير في الوصفة')}</div>
-      ${x.url ? `<a class="btn alt sm" href="${esc(x.url)}" target="_blank" rel="noopener">${x.video ? 'شوف الفيديو' : 'شوف الوصفة'}</a>` : ''}
-      <button class="btn" id="bput">حطها في ${esc(d.slots[slot])}</button>
-      <button class="btn ghost" id="bback">رجّع الاقتراحات</button>`;
-    res.querySelector('#bput').onclick = () => act(async () => { if (fromWeb) await saveWeb(x); else await saveLib(x); });
-    res.querySelector('#bback').onclick = () => drawSug(lastLib, lastWeb);
-  };
-
-  let lastLib = null; let lastWeb = null;
-  // groupName: صف من قسم «وجبات كذا لوحدها» — مش لازم يقول «فيه كل اللي اختارته»
-  const sugRow = (x, fromWeb, groupName) => `<button class="sug" data-${fromWeb ? 'w' : 'l'}="${esc(String(fromWeb ? x.web_id : (x.library_id || x.dish_id)))}">
-    <b>${esc(x.title)}${fromWeb ? ' <span class="pill">من النت</span>' : ''}</b>
-    <span>${groupName ? `وجبة ${esc(groupName)}` : (x.cov >= 1 ? 'فيه كل اللي اختارته' : `فيه ${nf.format(x.covered)} من ${nf.format((lastLib && lastLib.core_total) || 0)}`)}${x.minutes ? ` · ${nf.format(x.minutes)} دقيقة` : ''}${x.video ? ' · فيديو' : ''}</span></button>`;
-
-  const drawSug = (lib, web) => {
-    lastLib = lib || lastLib; lastWeb = web || lastWeb;
-    const L = (lastLib && lastLib.items) || [];
-    const W = (lastWeb && lastWeb.items) || [];
-    const E = (lastLib && lastLib.each) || [];
-    res.innerHTML = `${L.length ? `<div class="sub mt8">${lastLib.partial ? 'مفيش طبق فيه كل اللي اختارته — دي أقرب حاجة' : 'اللي فيه كل اللي اختارته'}</div>${L.map((x) => sugRow(x, false)).join('')}` : ''}
-      ${E.map((g) => `<div class="sub mt8">وجبات ${esc(g.name)} لوحدها</div>${g.items.map((x) => sugRow(x, false, g.name)).join('')}`).join('')}
-      ${W.length ? '<div class="sub mt8">من النت — مش من مكتبتك</div>' + W.map((x) => sugRow(x, true)).join('') : ''}
-      ${!L.length && !W.length && !E.length ? '<div class="sub mt8">مفيش اقتراح على اللي اختارته. جرّب اختيار تاني، أو دوّر من النت.</div>' : ''}`;
-    const all = [...L, ...E.flatMap((g) => g.items)];
-    res.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => recipe(all.find((x) => String(x.library_id || x.dish_id) === b.dataset.l), false); });
-    res.querySelectorAll('[data-w]').forEach((b) => { b.onclick = () => recipe(W.find((x) => String(x.web_id) === b.dataset.w), true); });
-  };
-  const askWeb = async () => {
-    const note = document.createElement('div');
-    note.className = 'sub mt8';
-    note.textContent = 'بدوّر بره المكتبة…';
-    res.appendChild(note);
+  // الاقتراح: من النت وقت الطلب بس. حالة تحميل واضحة، ورسالة لو مفيش نت، ومفيش نسخة محلية احتياطية.
+  view.querySelector('#bweb').onclick = async () => {
+    const words = picks.map((p) => p.name);
+    if (!words.length && !ready) { toast('اختار من الاستوك أو أرديحي الأول عشان أدوّر بيه'); return; }
+    webBox.innerHTML = '<div class="sub mt8" id="bwait">بدوّر في النت…</div>';
+    let answer;
     try {
-      const w = await api('POST', '/api/meals/build/web', { picks, ready });
-      note.remove();
-      if (!w.ok) { res.insertAdjacentHTML('beforeend', '<div class="sub mt8">مش قادر أوصل لوصفات النت دلوقتي.</div>'); return; }
-      drawSug(lastLib, w);
-    } catch { note.textContent = 'مش قادر أوصل لوصفات النت دلوقتي.'; }
-  };
-
-  // «اقترح على طول»: زرار واحد — البرنامج بياخد من التلاجة بنفسه ويقترح، و«اقتراح تاني» بيكمّل
-  let skip = [];
-  let lastUsed = [];
-  const showInstant = (it) => {
-    res.innerHTML = `<div class="mealbig"><b>${esc(it.title)}${it.origin === 'web' ? ' <span class="pill">من النت</span>' : ''}</b>
-        <span>${[it.minutes ? `${nf.format(it.minutes)} دقيقة` : '', it.origin === 'web' ? 'من النت' : (it.source || '')].filter(Boolean).join(' · ')}</span></div>
-      <div class="sub">${esc((it.ingredients || []).join('، ') || 'المقادير في الوصفة')}</div>
-      ${it.url ? `<a class="btn alt sm" href="${esc(it.url)}" target="_blank" rel="noopener">${it.video ? 'شوف الفيديو' : 'شوف الوصفة'}</a>` : ''}
-      <button class="btn" id="bput">حطها في ${esc(d.slots[slot])}</button>
-      <button class="btn alt" id="bagain">اقتراح تاني</button>
-      ${it.origin === 'web' ? '' : '<button class="btn ghost" id="bweb">مش عاجبني — من النت</button>'}`;
-    res.querySelector('#bput').onclick = () => act(async () => {
-      const used = lastUsed.filter((u) => inFridge(u.name));
-      if (it.origin === 'web') {
-        const r = await api('POST', '/api/meals/from-web', { day, slot, used, web_id: it.web_id, title: it.title, minutes: it.minutes, url: it.url, video: it.video, ingredients: it.ingredients });
-        closeSheet(); sayUsed(r); render();
-      } else {
-        const r = await api('POST', '/api/meals', { day, slot, used, ...(it.library_id ? { library_id: it.library_id } : { dish_id: it.dish_id }) });
-        closeSheet(); sayUsed(r); render();
-      }
-    });
-    res.querySelector('#bagain').onclick = () => instant();
-    const wb = res.querySelector('#bweb');
-    if (wb) wb.onclick = () => instantWeb();
-  };
-  const instant = async () => {
-    res.innerHTML = 'بدوّر…';
-    try {
-      const r = await api('POST', '/api/meals/instant', { skip });
-      if (!r.ok) {
-        if (r.need_web) { await instantWeb(r.words); return; }
-        res.innerHTML = `<div class="sub">${esc(r.reason || 'مفيش اقتراح دلوقتي')}</div>`;
-        return;
-      }
-      lastUsed = r.used || [];
-      skip = [...skip, r.item.library_id ? 'l' + r.item.library_id : 'd' + r.item.dish_id];
-      showInstant(r.item);
-    } catch (e) { res.innerHTML = `مش قادر أجيب اقتراح: ${esc(e.message || String(e))}`; }
-  };
-  const instantWeb = async (words) => {
-    res.innerHTML = 'بدوّر بره المكتبة…';
-    try {
-      const w = await api('POST', '/api/meals/build/web', words && words.length ? { picks: words.map((n) => ({ name: n, cat: 'other' })) } : { picks });
-      if (!w.ok || !w.items.length) { res.innerHTML = '<div class="sub">مفيش اقتراح برضه من النت دلوقتي.</div>'; return; }
-      const it = { ...w.items[0], origin: 'web' };
-      lastUsed = picks.map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
-      showInstant(it);
-    } catch { res.innerHTML = '<div class="sub">مش قادر أوصل لوصفات النت دلوقتي.</div>'; }
-  };
-  s.querySelector('#binstant').onclick = () => instant();
-
-  s.querySelector('#bsug').onclick = async () => {
-    if (!picks.length && !ready) { toast('اختار حاجة الأول'); return; }
-    res.innerHTML = 'بدوّر…';
-    try {
-      const r = await api('POST', '/api/meals/build', { picks: picks.map((p) => ({ name: p.name, cat: p.cat, qty: p.qty, unit: p.unit })), ready });
-      lastLib = r; lastWeb = null;
-      drawSug(r, null);
-      if (r.need_web) {
-        res.insertAdjacentHTML('beforeend', '<button class="btn ghost" id="bweb">مش عاجبني — اقترح من النت</button>');
-        const wb = res.querySelector('#bweb');
-        if (wb) wb.onclick = () => askWeb();
-        if (r.partial || !r.items.length) askWeb();
-      }
-    } catch (e) {
-      res.innerHTML = `مش قادر أجيب اقتراح: ${esc(e.message || String(e))}`;
+      answer = await api('GET', `/api/meals/web?q=${encodeURIComponent(words.join(' '))}`);
+    } catch (err) {
+      webBox.innerHTML = '<div class="sub mt8">مفيش نت دلوقتي — جرّب تاني لما النت يرجع.</div>';
+      return;
     }
+    if (!answer || answer.ok === false) {
+      webBox.innerHTML = `<div class="sub mt8">${esc((answer && answer.reason) || 'مش قادر أوصل لوصفات النت دلوقتي')}</div>`;
+      return;
+    }
+    const items = answer.items || [];
+    if (!items.length) { webBox.innerHTML = '<div class="sub mt8">النت مجابش وصفة على اللي اختارته. جرّب اختيار تاني.</div>'; return; }
+    webBox.innerHTML = `<div class="sub mt8">من النت</div>${items.map((it, i) => `<button class="sug" type="button" data-web="${i}">
+      <b>${esc(it.title)}</b>
+      <span>${[it.minutes ? `${nf.format(it.minutes)} دقيقة` : '', it.video ? 'فيديو' : ''].filter(Boolean).join(' · ') || 'وصفة'}</span></button>`).join('')}`;
+    webBox.querySelectorAll('[data-web]').forEach((b) => { b.onclick = () => act(async () => {
+      const it = items[Number(b.dataset.web)];
+      const used = picks.filter((p) => p.qty > 0 && inFridge(p.name)).map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
+      const r = await api('POST', '/api/meals/from-web', { day, slot, used, web_id: it.web_id, title: it.title, minutes: it.minutes, url: it.url, video: it.video, ingredients: it.ingredients });
+      closeSheet(); sayUsed(r); render();
+    }); });
   };
+
+  titleBox.oninput = () => { titleBox.dataset.mine = titleBox.value.trim() ? '1' : ''; };
+
+  view.querySelector('#bsave').onclick = () => act(async () => {
+    const used = picks.filter((p) => p.qty > 0 && inFridge(p.name)).map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
+    const title = String(titleBox.value || '').trim() || ready || picks.map((p) => p.name).join('، ');
+    if (!title) { toast('اختار من الاستوك أو اكتب اسم الأكل'); return; }
+    const r = await api('POST', '/api/meals', { day, slot, title, used });
+    closeSheet(); sayUsed(r); render();
+  });
 }
 
 // التلاجة: الاسم والكمية والوحدة، وإضافة/تعديل/حذف

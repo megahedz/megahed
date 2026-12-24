@@ -1421,3 +1421,8 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .catlist.open{display:flex}
 .mrrow .tickbtn{flex:0 0 auto;width:26px;height:26px;padding:0;border-radius:50%;border:1.5px solid var(--accent-line);background:var(--card);color:var(--on-accent);font-size:14px;line-height:1;display:grid;place-items:center}
 .mrrow .tickbtn.on{background:var(--accent);border-color:var(--accent)}
+
+/* اسم الطبق اللي هيطبخه بنفسه */
+.mtitle{width:100%;margin:4px 0 8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:15px}
+/* «أرديحي» وهو مختار: نفس لون الاكسنت بدل الشكل الفاتح */
+.twoway .btn.alt.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}

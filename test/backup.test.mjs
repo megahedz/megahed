@@ -76,7 +76,7 @@ try {
   const dbjs = fs.readFileSync(new URL('../lib/db.js', import.meta.url), 'utf8');
   const created = [...dbjs.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
   const exported = new Set([...dbjs.matchAll(/\{ name: '(\w+)'/g)].map((m) => m[1]));
-  const NOT_USER_DATA = new Set(['app_settings', 'audit_log', 'device_tokens', 'dish_library', 'live_cache', 'login_fails', 'login_locks', 'login_pair_locks', 'poll_log', 'push_log', 'push_subs', 'recovery_codes', 'revoked_tokens']);
+  const NOT_USER_DATA = new Set(['app_settings', 'audit_log', 'device_tokens', 'live_cache', 'login_fails', 'login_locks', 'login_pair_locks', 'poll_log', 'push_log', 'push_subs', 'recovery_codes', 'revoked_tokens']);
   const forgotten = [...new Set(created)].filter((t) => !exported.has(t) && !NOT_USER_DATA.has(t));
   assert.deepEqual(forgotten, [], 'كل جدول بيانات مستخدم لازم يكون في TABLES: ' + forgotten.join(', '));
   ok('النسخة الاحتياطية: مفيش جدول بيانات مستخدم ناسي');

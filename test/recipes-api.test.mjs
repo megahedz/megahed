@@ -114,18 +114,13 @@ try {
   assert.deepEqual(none.body.dishes, [], 'من غير مكونات مفيش اقتراح');
   assert.equal(none.body.recipes.items.length, 0);
   ok('«اقترح عليا»: وجبات مكتبته + وصفات المصدر على مكوناته');
-  // 7. مكتبة البرنامج: بتيجي مع البرنامج، من نفس المصدر، وبتشارك في الاقتراح مع أطباقه
+  // 7. مكتبة البرنامج اتشالت: الاقتراح من أطباقه هو ومن المصدر أونلاين بس
   const meals = await him('GET', '/api/meals');
   assert.equal(meals.status, 200);
-  assert.ok(meals.body.library.length >= 30, `مكتبة البرنامج فيها ${meals.body.library.length} طبق`);
-  const lib = meals.body.library[0];
-  assert.ok(lib.title && lib.ingredients.length, 'كل طبق بعنوانه ومقاديره');
-  assert.ok(lib.source, 'وبمصدره');
+  assert.equal(meals.body.library, undefined, 'مفيش مكتبة أطباق في رد الخطة');
   const two = await him('GET', '/api/recipes/suggest?ingredients=' + encodeURIComponent('بصل,طماطم'));
-  assert.ok(two.body.library.length >= 1, 'مكونين كفاية إن المكتبة تقترح');
-  assert.ok(two.body.library.every((x) => x.have > 0), 'وكل اقتراح فيه واحد من اللي كتبه على الأقل');
-  assert.ok(two.body.library[0].have >= two.body.library[two.body.library.length - 1].have, 'الترتيب بالأكتر استخدامًا لمكوناته');
-  ok('مكتبة البرنامج: جاهزة من غير إعداد، وبمصدرها، وبتشارك في الاقتراح');
+  assert.equal(two.body.library, undefined, 'ومفيش مكتبة في اقتراح المكونات');
+  ok('مكتبة البرنامج اتشالت من المسارين');
 } finally {
   srv.kill(); src.close(); await db.drop();
 }

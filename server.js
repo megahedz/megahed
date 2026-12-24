@@ -28,11 +28,10 @@ import * as pdf from './lib/pdf.js'
 import * as net from './lib/adguard.js'
 import * as gps from './lib/gpsreport.js'
 import * as rec from './lib/recipes.js';
-import { seedLibrary } from './lib/library.js';
 import { normalisePhone, looksLikePhone } from './lib/phone.js';
 import * as control from './lib/control.js';
 import * as serverctl from './lib/serverctl.js';
-import { CATEGORIES, VEG_COOK, VEG_SALAD, CARBS, LEGUMES, PROTEINS, VEGETABLES, UNITS, buildWords, planUse } from './lib/fridge.js';
+import { CATEGORIES, VEG_COOK, VEG_SALAD, CARBS, LEGUMES, PROTEINS, VEGETABLES, UNITS, planUse } from './lib/fridge.js';
 import * as billfetch from './lib/billfetch.js';
 import { policyError } from './lib/pass.js';
 import * as totp from './lib/totp.js';
@@ -1336,17 +1335,8 @@ route('GET', '/api/recipes/suggest', {}, async ({ user, query }) => {
     return { id: Number(d.id), name: d.name, have: got.length, total: list.length, got, missing: list.filter((x) => !got.includes(x)) };
   }).filter((d) => d.total && d.have > 0)
     .sort((a, b) => (b.have / b.total) - (a.have / a.total) || b.have - a.have);
-  // مكتبة البرنامج: نفس المطابقة بالمرادفات، والترتيب باللي بيستخدم مكوناته أكتر
-  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, licence, tier FROM dish_library');
-  const library = lib.map((d) => {
-    const list = (Array.isArray(d.ingredients) ? d.ingredients : []).filter(Boolean);
-    const got = list.filter((x) => want.some((w) => rec.sameName(x, w)));
-    return { id: Number(d.id), title: d.title, have: got.length, total: list.length, got, missing: list.filter((x) => !got.includes(x)), minutes: d.minutes, servings: d.servings, source: d.source, url: d.url, video: d.video, licence: d.licence, tier: d.tier };
-  }).filter((d) => d.total && d.have > 0)
-    // مكوناته الأول، وبعدين المصري قبل باقي العربي، وبعدين نسبة اللي عنده
-    .sort((a, b) => b.have - a.have || a.tier - b.tier || (b.have / b.total) - (a.have / a.total));
   const r = await rec.byIngredients(ing);
-  return { ingredients: ing, dishes: matches.slice(0, 8), library: library.slice(0, 10), recipes: r };
+  return { ingredients: ing, dishes: matches.slice(0, 8), recipes: r };
 });
 
 route('GET', '/api/recipes/:id', {}, async ({ params }) => {
@@ -1616,16 +1606,16 @@ const MEAL_SLOTS = { breakfast: 'فطار', lunch: 'غدا', dinner: 'عشا' };
 const mealDay = (v) => (okDate(v) ? v : cairo());
 const weekStart = (iso) => shiftDate(iso, -((new Date(Date.parse(iso + 'T00:00:00Z')).getUTCDay() + 1) % 7)); // السبت أول الأسبوع
 const mealOut = (r) => ({
-  id: r.id, day: r.day, slot: r.slot, dish_id: r.dish_id, library_id: r.library_id || null,
+  id: r.id, day: r.day, slot: r.slot, dish_id: r.dish_id,
   title: r.title, ingredients: r.ingredients || [],
   minutes: r.minutes ?? null, source: r.source || '', url: r.url || '', video: !!r.video,
 });
 
 async function mealsWeek(user, start) {
   const days = Array.from({ length: 7 }, (_, i) => shiftDate(start, i));
-  const rows = await all(`SELECT to_char(m.day,'YYYY-MM-DD') AS day, m.slot, m.dish_id, m.library_id, m.title,
-      COALESCE(d.ingredients, l.ingredients) AS ingredients, l.minutes, l.source, l.url, l.video
-    FROM meal_plan m LEFT JOIN dishes d ON d.id = m.dish_id LEFT JOIN dish_library l ON l.id = m.library_id
+  const rows = await all(`SELECT to_char(m.day,'YYYY-MM-DD') AS day, m.slot, m.dish_id, m.title,
+      d.ingredients, d.source, d.url, d.video
+    FROM meal_plan m LEFT JOIN dishes d ON d.id = m.dish_id
     WHERE m.household_id=$1 AND m.day BETWEEN $2::date AND $3::date`, user.household_id, days[0], days[6]);
   const byDay = {};
   for (const d of days) byDay[d] = { breakfast: null, lunch: null, dinner: null };
@@ -1637,8 +1627,7 @@ route('GET', '/api/meals', {}, async ({ user, query }) => {
   const start = weekStart(mealDay(query.week));
   const dishes = await all(`SELECT id, name, ingredients, notes, favourite FROM dishes WHERE household_id=$1 ORDER BY favourite DESC, name`, user.household_id);
   const today = cairo();
-  const library = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library ORDER BY tier, title');
-  return { today, start, days: await mealsWeek(user, start), dishes: dishes.map((d) => ({ ...d, ingredients: d.ingredients || [] })), library, slots: MEAL_SLOTS };
+  return { today, start, days: await mealsWeek(user, start), dishes: dishes.map((d) => ({ ...d, ingredients: d.ingredients || [] })), slots: MEAL_SLOTS };
 });
 
 route('POST', '/api/meals', {}, async ({ user, body }) => {
@@ -1646,37 +1635,28 @@ route('POST', '/api/meals', {}, async ({ user, body }) => {
   const slot = MEAL_SLOTS[String(body.slot)] ? String(body.slot) : null;
   if (!slot) throw bad('الوقت لازم يكون فطار أو غدا أو عشا');
   const dishId = body.dish_id ? Number(body.dish_id) : null;
-  const libraryId = body.library_id ? Number(body.library_id) : null;
   let title = String(body.title || '').trim().slice(0, 80);
   if (dishId) {
     const d = await one('SELECT name FROM dishes WHERE id=$1 AND household_id=$2', dishId, user.household_id);
     if (!d) throw new HttpError(404, 'الطبق مش موجود');
     title = d.name;
   }
-  if (libraryId) {
-    const l = await one('SELECT title FROM dish_library WHERE id=$1', libraryId);
-    if (!l) throw new HttpError(404, 'الطبق مش في المكتبة');
-    title = l.title;
-  }
-  if (!dishId && !libraryId && !title) throw bad('اختار طبق أو اكتب اسم الأكل');
-  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,library_id,title) VALUES ($1,$2::date,$3,$4,$5,$6)
-    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=excluded.dish_id, library_id=excluded.library_id, title=excluded.title`,
-    user.household_id, day, slot, dishId, libraryId, title);
+  if (!dishId && !title) throw bad('اختار طبق أو اكتب اسم الأكل');
+  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,title) VALUES ($1,$2::date,$3,$4,$5)
+    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=excluded.dish_id, title=excluded.title`,
+    user.household_id, day, slot, dishId, title);
   // اللي الطبق ده استهلكه من التلاجة (لو الحاجة موجودة عندنا بمقاديرها)
   let dish = null;
-  if (libraryId) dish = await one('SELECT title, ingredients, amounts FROM dish_library WHERE id=$1', libraryId);
-  else if (dishId) dish = await one('SELECT name AS title, ingredients, \'{}\'::jsonb AS amounts FROM dishes WHERE id=$1', dishId);
+  if (dishId) dish = await one('SELECT name AS title, ingredients, \'{}\'::jsonb AS amounts FROM dishes WHERE id=$1', dishId);
   // لو الشاشة بعتت الكميات اللي هو قالها، بنخصمها هي؛ وإلا بنرجع لكميات الوصفة
   const stated = Array.isArray(body.used) ? body.used : null;
   const fridge = stated && stated.length ? await useStated(user, stated) : await useFromFridge(user, dish);
   // الطبق نفسه بيتسجّل في أطباق البيت بيومه — سواء جه من المكتبة أو من أطباقه
-  let lib = null;
-  if (libraryId) lib = await one('SELECT title, ingredients, url, video, source FROM dish_library WHERE id=$1', libraryId);
   const dishRecord = await recordDish(user, day, {
-    title: lib ? lib.title : (dish ? dish.title : title),
-    ingredients: lib ? lib.ingredients : (dish ? dish.ingredients : []),
-    url: lib ? lib.url : '', video: lib ? lib.video : false,
-    source: lib ? String(lib.source || '') : 'أطباق البيت',
+    title: dish ? dish.title : title,
+    ingredients: dish ? dish.ingredients : [],
+    url: '', video: false,
+    source: dish ? 'أطباق البيت' : 'من عندي',
   });
   return { ok: true, fridge, dish_id: dishRecord };
 });
@@ -1694,14 +1674,12 @@ route('GET', '/api/fridge', {}, async ({ user }) => {
   const items = (await all('SELECT * FROM fridge_items WHERE household_id=$1 ORDER BY kind, id', user.household_id)).map(fridgeOut);
   const saved = await one('SELECT month, items FROM fridge_stock WHERE household_id=$1 AND month=$2', user.household_id, month);
   const prev = await one('SELECT month, items FROM fridge_stock WHERE household_id=$1 AND month<$2 ORDER BY month DESC LIMIT 1', user.household_id, month);
-  // قايمة الأقسام: قسم أول، وتحت كل قسم قايمته. البروتين من التلاجة (+ الشايع)،
-  // وأرديحي = أطباق جاهزة من غير بروتين من مكتبته
-  const vegReady = (await all('SELECT title, ingredients FROM dish_library ORDER BY tier, title'))
-    .filter((d) => rec.isVegetarian(d)).map((d) => d.title).slice(0, 40);
+  // قايمة الأقسام: قسم أول، وتحت كل قسم قايمته. البروتين من التلاجة (+ الشايع).
+  // «أرديحي» بقى اختيار واحد مباشر في شاشة الوجبة، مش قايمة أطباق من مكتبة.
   const proteinNames = [...new Set([...items.filter((x) => x.kind === 'protein').map((x) => x.name), ...PROTEINS])];
   const options = {
     protein: proteinNames, veg_cook: VEG_COOK, veg_salad: VEG_SALAD,
-    carb: CARBS, legume: LEGUMES, ready: vegReady,
+    carb: CARBS, legume: LEGUMES,
   };
   return {
     items, units: UNITS, categories: CATEGORIES.map((c) => ({ ...c, options: options[c.key] || [] })),
@@ -1779,17 +1757,18 @@ async function useStated(user, used) {
 
 // كل طبق بيتحفظ بيتسجّل في أطباق البيت: الاسم والمقادير واللينك، ويوم ما اتعمل، وعدد المرات.
 // اللي جاي من النت بيتسجّل بعلامة «من النت» ولينكه، فالمرة الجاية البحث بيلاقيه مع أطباقه.
-async function recordDish(user, day, { title, ingredients, url, video, source, libraryId }) {
+async function recordDish(user, day, { title, ingredients, url, video, source }) {
   const name = String(title || '').trim().slice(0, 120);
   if (!name) return null;
   const ings = (Array.isArray(ingredients) ? ingredients : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 40);
   const existing = await one('SELECT id, ingredients FROM dishes WHERE household_id=$1 AND name=$2', user.household_id, name);
   if (existing) {
     const merged = [...new Set([...(existing.ingredients || []), ...ings])];
+    // merged مصفوفة: q بتقرا أول وسيط كـarray لوحده، فلازم تتلف في مصفوفة واحدة
     await q(`UPDATE dishes SET ingredients=$1, url=CASE WHEN $2 <> '' THEN $2 ELSE url END,
         video=CASE WHEN $2 <> '' THEN $3 ELSE video END, source=CASE WHEN $4 <> '' THEN $4 ELSE source END,
         last_cooked=$5::date, cook_count=cook_count+1 WHERE id=$6`,
-      merged, url || '', !!video, source || '', day, existing.id);
+      [merged, url || '', !!video, source || '', day, existing.id]);
     return existing.id;
   }
   const r = await one(`INSERT INTO dishes (household_id,name,ingredients,url,video,source,last_cooked,cook_count)
@@ -1814,166 +1793,13 @@ async function useFromFridge(user, dish) {
 // الترتيب على التغطية زي البحث بالظبط، واللي مش موجود في المكتبة بيتجاب من النت.
 // البروتين واحد، والخضار ممكن تبقى واحدة أو أكتر (مسقعة = باذنجان وطماطم وفلفل)، والنشويات أكتر من واحد.
 // بنقبل الاتنين من الأول عشان لو قرر يعلّم على أكتر من خضار ماحتجش نغيّر الـAPI.
-const asList = (v, max = 4) => (Array.isArray(v) ? v : [v]).map((x) => (x == null ? '' : str(x, 60))).filter(Boolean).slice(0, max);
-// الاختيارات بقت من قوايم أقسام: كل اختيار باسمه وقسمه والكمية اللي هيعملها
-// (نص كيلو من اللحمة، فرخة من الاتنين). لو الكمية مش مبعوتة، بناخد كمية الوصفة.
-const CORE_CATS = new Set(['protein', 'veg_cook', 'veg_salad']);
-const buildBody = (body) => {
-  // الحقول الفاضية بتتفلتر، مش بتترمي كخطأ: الشاشة بتبعت '' للحاجات اللي مش مختارة
-  const picks = (Array.isArray(body.picks) ? body.picks : []).map((p) => ({
-    name: p && p.name ? str(p.name, 60) : '',
-    cat: p && CATEGORIES.some((c) => c.key === p.cat) ? p.cat : 'other',
-    qty: p && Number(p.qty) > 0 ? Number(p.qty) : null,
-    unit: p && p.unit ? str(p.unit, 20) : '',
-  })).filter((p) => p.name).slice(0, 8);
-  const ready = body.ready ? str(body.ready, 80) : '';
-  // الشكل القديم لسه شغال (protein/veg/carbs) عشان أي شاشة قديمة ماتقعش
-  if (!picks.length) {
-    const protein = body.protein == null ? '' : str(body.protein, 60);
-    const vegs = asList(body.veg, 4);
-    const carbs = asList(body.carbs, 4);
-    if (protein) picks.push({ name: protein, cat: 'protein', qty: null, unit: '' });
-    for (const v of vegs) picks.push({ name: v, cat: 'veg_cook', qty: null, unit: '' });
-    for (const c of carbs) picks.push({ name: c, cat: 'carb', qty: null, unit: '' });
-  }
-  if (!picks.length && !ready) throw bad('اختار حاجة من التلاجة الأول');
-  const names = picks.map((p) => p.name);
-  const core = picks.filter((p) => CORE_CATS.has(p.cat)).map((p) => p.name);
-  const extra = picks.filter((p) => !CORE_CATS.has(p.cat)).map((p) => p.name);
-  return { picks, ready, protein: picks.find((p) => p.cat === 'protein')?.name || '', core, extra,
-    words: [...new Set([...(ready ? [ready] : []), ...names])] };
-};
-route('POST', '/api/meals/build', {}, async ({ user, body }) => {
-  const b = buildBody(body);
-  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library');
-  const mine = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1', user.household_id);
-  const rows = [
-    ...mine.map((d) => ({ dish_id: d.id, title: d.name, ingredients: d.ingredients || [], minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 })),
-    ...lib.map((d) => ({ library_id: d.id, title: d.title, ingredients: d.ingredients || [], minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier || 0 })),
-  ];
-  // البروتين والخضار أساسيين، والنشويات والبقوليات بتتقدم مع الطبق: وجودها بيرجّح،
-  // وغيابها مش بيخلي الطبق غلط — الرز مش مكوّن في الشوربة ولا في صينية الفراخ.
-  // «أرديحي» مالوش بروتين أصلاً، فالكلمة اللي اختارها هي الأساسي.
-  const core = b.ready ? [b.ready] : b.core;
-  const r = rec.rankCoverage(rows, b.words, { core, extra: b.extra });
-  // الطبق اللي مش فيه البروتين اللي هو اختاره مش إجابة: سمك بالبتنجان مش اقتراح لحد عايز لحمة.
-  // لو مفيش حاجة فيها البروتين، بنرجّع فاضي والشاشة تروح للنت.
-  const pool = b.protein && !b.ready ? r.items.filter((x) => (x.coveredWords || []).includes(b.protein)) : r.items;
-  const items = pool.slice(0, 8).map((x) => ({
-    library_id: x.library_id || null, dish_id: x.dish_id || null, title: x.title,
-    covered: x.covered, cov: x.cov, extra: x.extra, core_total: r.coreTotal, covered_words: x.coveredWords || [],
-    have: x.have, total: x.total, missing_words: x.missingWords || [],
-    minutes: x.minutes, source: x.source, url: x.url, video: x.video, ingredients: x.ingredients, origin: 'library',
-  }));
-  // وكل حاجة اختارها بتطلّع وجباتها لوحدها كمان: اختار دجاج ورز، يبقى له وصفات فراخ
-  // ووصفات رز (رز محمر، رز بالشعرية) — الرز طبق في حد ذاته مش بس مرافقة.
-  const seenIds = new Set(items.map((x) => x.library_id ? 'l' + x.library_id : 'd' + x.dish_id));
-  const each = [];
-  for (const p of b.picks) {
-    const rr = rec.rankCoverage(rows, [p.name], { core: [p.name] });
-    const list = rr.items.filter((x) => {
-      const id = x.library_id ? 'l' + x.library_id : 'd' + x.dish_id;
-      if (seenIds.has(id)) return false;
-      seenIds.add(id);
-      return true;
-    }).slice(0, 4).map((x) => ({
-      library_id: x.library_id || null, dish_id: x.dish_id || null, title: x.title,
-      covered: x.covered, cov: 1, have: x.have, total: x.total,
-      minutes: x.minutes, source: x.source, url: x.url, video: x.video, ingredients: x.ingredients, origin: 'library',
-    }));
-    if (list.length) each.push({ name: p.name, cat: p.cat, items: list });
-  }
-  return { words: b.words, protein: b.protein, picks: b.picks, ready: b.ready, core, items, each,
-    partial: r.partial || pool.length !== r.items.length, best: r.best, core_total: r.coreTotal,
-    // مفيش طبق في مكتبته فيه البروتين والخضار اللي اختارهم: الشاشة تروح للنت بدل «أقرب حاجة»
-    need_web: items.length === 0 || r.partial };
-});
-route('POST', '/api/meals/build/web', {}, async ({ body }) => {
-  const b = buildBody(body);
-  try {
-    const r = await webFind(b.words);
-    const libTitles = (await all("SELECT title FROM dish_library WHERE btrim(title) <> ''")).map((x) => x.title);
-    const titleKey = (s) => rec.normAr(s).replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
-    const items = r.items.filter((it) => !libTitles.some((t) => titleKey(t) === titleKey(it.title)));
-    return { ok: true, words: b.words, items, hidden_dupes: r.items.length - items.length };
-  } catch (e) { return { ok: false, words: b.words, items: [], reason: e.message || 'مش قادر أوصل لوصفات النت دلوقتي' }; }
-});
-
-// «اقترح لي» بالكلام: هو بيكتب «فراخ وبطاطس»، وبنقسّم على واو العطف والفاصلة والمسافات،
-// وبندوّر في مكتبة البرنامج وفي أطباق البيت. الترتيب على قد ما الوصفة بتغطي اللي هو كتبه:
-// «فراخ وبطاطس» معناه الاتنين مع بعض، واللي اسمه زي ما كتبه بيطلع الأول. لو مفيش حاجة
-// فيها الاتنين، بنعرض بس أعلى تغطية وصلها وبنقول إنها ناقصة — مش أي حاجة فيها كلمة منهم.
+// «اقترح من النت»: هو بيختار من الاستوك، والكلمات دي بتتقسّم على واو العطف والفاصلة والمسافات.
 const splitQuery = (raw) => String(raw || '').trim().split(/[,\n]|\s+و\s*|\s+|،/)
   .map((x) => x.trim().replace(/^و/, '')).filter((x) => x.length > 1).slice(0, 6);
 
-route('GET', '/api/meals/find', {}, async ({ user, query }) => {
-  const words = splitQuery(query.q);
-  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library');
-  const mine = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1', user.household_id);
-  const rows = [
-    ...mine.map((d) => ({ dish_id: d.id, title: d.name, ingredients: d.ingredients || [], minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 })),
-    ...lib.map((d) => ({ library_id: d.id, title: d.title, ingredients: d.ingredients || [], minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier || 0 })),
-  ];
-  const r = rec.rankCoverage(rows, words);
-  const items = r.items.slice(0, 12).map((x) => ({
-    library_id: x.library_id || null, dish_id: x.dish_id || null, title: x.title,
-    have: x.have, total: x.total, covered: x.covered, cov: x.cov, name_hits: x.nameHits, missing_words: x.missingWords || [],
-    minutes: x.minutes, source: x.source, url: x.url, video: x.video, tier: x.tier || 0, origin: 'library',
-  }));
-  return { words, items, total: r.items.length, partial: r.partial, best: r.best,
-    // مفيش حاجة في مكتبته بتغطي كل اللي كتبه (أو النتايج قليلة): الشاشة تدوّر بره المكتبة كمان
-    need_web: words.length > 0 && (r.partial || r.items.length < 4) };
-});
-
-// «اقترح على طول»: زرار واحد من غير التلات خطوات — بياخد من اللي في التلاجة بنفسه
-// (بروتين الأول، وبعده خضار، وبعده نشوي/بقولي لو موجود) ويقترح طبق من مكتبته.
-// «اقتراح تاني» بيكمّل من نفس القايمة من غير تكرار، ولو مكتبته مافيهاش، بيقول للشاشة تروح للنت.
-route('POST', '/api/meals/instant', {}, async ({ user, body }) => {
-  const skip = new Set((Array.isArray(body.skip) ? body.skip : []).map((x) => String(x)));
-  const fridge = (await all('SELECT * FROM fridge_items WHERE household_id=$1 AND qty > 0 ORDER BY kind, id', user.household_id))
-    .map((r) => ({ ...r, qty: Number(r.qty) }));
-  const byKind = (k) => fridge.filter((x) => x.kind === k || (k === 'veg' && (x.kind === 'veg_cook' || x.kind === 'veg_salad')));
-  const proteins = byKind('protein');
-  const vegs = byKind('veg');
-  const carbs = [...byKind('carb'), ...byKind('legume')];
-  if (!proteins.length) return { ok: false, reason: 'مفيش بروتين في التلاجة — ضيف اللي عندك الأول', need_web: false };
-
-  const lib = await all('SELECT id, title, ingredients, minutes, servings, source, url, video, tier FROM dish_library');
-  const mine = await all('SELECT id, name, ingredients FROM dishes WHERE household_id=$1', user.household_id);
-  const rows = [
-    ...mine.map((d) => ({ dish_id: d.id, title: d.name, ingredients: d.ingredients || [], minutes: null, source: 'أطباق البيت', url: '', video: false, tier: 0 })),
-    ...lib.map((d) => ({ library_id: d.id, title: d.title, ingredients: d.ingredients || [], minutes: d.minutes, source: d.source, url: d.url, video: d.video, tier: d.tier || 0 })),
-  ];
-  // البروتين اللي في التلاجة الأول، وكل مرة بيبدأ من واحد مختلف عشان «اقتراح تاني» يغيّر
-  const tries = [];
-  for (const p of proteins) {
-    const vs = vegs.slice(0, 2);
-    const cs = carbs.slice(0, 1);
-    const core = [p.name, ...vs.map((v) => v.name)];
-    const extra = cs.map((c) => c.name);
-    tries.push({ protein: p, core, extra, used: [p, ...vs, ...cs] });
-  }
-  // الأولوية للحاجات اللي في التلاجة فعلًا، وبعدين اللي عندها خضار كمان
-  tries.sort((a, b) => b.core.length - a.core.length);
-  for (const t of tries) {
-    const r = rec.rankCoverage(rows, [...t.core, ...t.extra], { core: t.core, extra: t.extra });
-    const pick = r.items.find((x) => !skip.has(x.library_id ? 'l' + x.library_id : 'd' + x.dish_id));
-    if (pick) {
-      return { ok: true, item: {
-        library_id: pick.library_id || null, dish_id: pick.dish_id || null, title: pick.title,
-        covered: pick.covered, cov: pick.cov, core_total: r.coreTotal, minutes: pick.minutes,
-        source: pick.source, url: pick.url, video: pick.video, ingredients: pick.ingredients,
-      }, used: t.used.map((x) => ({ name: x.name, qty: 1, unit: x.unit })), from: 'fridge', need_web: false };
-    }
-  }
-  // مكتبته مافيهاش حاجة على اللي في تلاجته: الشاشة تروح للنت
-  return { ok: false, need_web: true, used: tries[0] ? tries[0].used.map((x) => ({ name: x.name, qty: 1, unit: x.unit })) : [],
-    words: tries[0] ? [...tries[0].core, ...tries[0].extra] : [] };
-});
-
-// وصفات من النت: لما مكتبته مابتغطيش اللي كتبه، بندوّر عند مصدر الوصفات اللي البرنامج شغال بيه،
-// وبنرجّعها بنفس شكل طبق المكتبة (اسم، مقادير، وقت، لينك/فيديو) ومعلّمة إنها من بره المكتبة.
-// التغطية بتتحسب على مكونات الوصفة الحقيقية، مش على عنوانها، والنتيجة بتتخزن ١٥ دقيقة.
+// وصفات من النت: المصدر الوحيد للاقتراح بعد ما المكتبة المحلية اتشالت.
+// بنرجّعها بنفس شكل الطبق (اسم، مقادير، وقت، لينك/فيديو)، والتغطية بتتحسب على المكونات الحقيقية،
+// والنتيجة بتتخزن ١٥ دقيقة في الذاكرة بس — مفيش أي نسخة محلية احتياطية على القرص أو في الداتابيز.
 const WEB_TTL_MS = 15 * 60 * 1000;
 const webCache = new Map();
 async function webFind(words) {
@@ -1981,14 +1807,13 @@ async function webFind(words) {
   const hit = webCache.get(key);
   if (hit && Date.now() - hit.at < WEB_TTL_MS) return hit.val;
   const seen = new Map();
-  let unreachable = true;      // لو كل الكلمات رجعت «المصدر مش متاح»، الشاشة تقول كده مش «مفيش نتايج»
+  let unreachable = true;
   for (const w of words.slice(0, 3)) {
     const r = await rec.searchText(w, 12).catch(() => ({ items: [], unavailable: true }));
     if (!r.unavailable) unreachable = false;
     for (const it of r.items || []) if (it.id && !seen.has(it.id)) seen.set(it.id, it);
   }
-  if (unreachable) throw new ServerCtlError('مش قادر أوصل لوصفات النت دلوقتي');
-  // المقادير من الوصفة نفسها: أول ٨ مرشحين بس، اتنين في نفس الوقت عشان الشاشة ماتستناش كتير
+  if (unreachable) throw new HttpError(503, 'مش قادر أوصل لوصفات النت دلوقتي', 'offline');
   const cands = [...seen.values()].slice(0, 8);
   const full = [];
   for (let i = 0; i < cands.length; i += 2) {
@@ -2019,14 +1844,7 @@ route('GET', '/api/meals/web', {}, async ({ query }) => {
   let r;
   try { r = await webFind(words); }
   catch (e) { return { ok: false, words, items: [], reason: e.message || 'مش قادر أوصل لوصفات النت دلوقتي' }; }
-  // اللي هو أصلًا في مكتبته مابيتعرضش تاني كأنه جديد: نفس الطبق مرة واحدة بس
-  const libTitles = (await all("SELECT title FROM dish_library WHERE btrim(title) <> ''")).map((x) => x.title);
-  // نفس الطبق = نفس الاسم بنفس الكلمات (بعد التطبيع والترتيب). مابنستخدمش مطابقة المرادفات
-  // هنا: هي بتقارن كلمة بكلمة، فبتخلّي «فراخ مشوية» و«طاجن فراخ بالبشاميل» طبق واحد.
-  const titleKey = (s) => rec.normAr(s).replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
-  const same = (a, b) => { const x = titleKey(a), y = titleKey(b); return !!x && x === y; };
-  const items = r.items.filter((it) => !libTitles.some((t) => same(t, it.title)));
-  return { ok: true, words, ...r, items, hidden_dupes: r.items.length - items.length };
+  return { ok: true, words, ...r };
 });
 
 // طبق من النت اتختار: بيتحفظ في المكتبة معلَّم إنه من بره (source_id بـweb: وtier ٩)، وبعدها
@@ -2040,18 +1858,14 @@ route('POST', '/api/meals/from-web', {}, async ({ user, body }) => {
   if (!title || !webId) throw bad('الطبق مش مكتمل');
   const ings = (Array.isArray(body.ingredients) ? body.ingredients : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 40);
   const url = String(body.url || '').trim().slice(0, 400);
-  const row = await one(`INSERT INTO dish_library (source_id,title,ingredients,minutes,source,url,video,tier)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,9)
-    ON CONFLICT (source_id) DO UPDATE SET title=excluded.title, ingredients=excluded.ingredients,
-      minutes=excluded.minutes, url=excluded.url, video=excluded.video
-    RETURNING id`, 'web:' + webId, title, ings, Number(body.minutes) || null, 'من النت', url, !!body.video);
-  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,library_id,title) VALUES ($1,$2::date,$3,NULL,$4,$5)
-    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=NULL, library_id=excluded.library_id, title=excluded.title`,
-    user.household_id, day, slot, row.id, title);
   const stated = Array.isArray(body.used) ? body.used : null;
   const fridge = stated && stated.length ? await useStated(user, stated) : await useFromFridge(user, { title, ingredients: ings, amounts: [] });
+  // الطبق بيتسجّل في أطباق البيت الأول، والوجبة بتشاور عليه — عشان اللينك والمقادير يفضلوا معاها
   const dishRecord = await recordDish(user, day, { title, ingredients: ings, url, video: !!body.video, source: 'من النت' });
-  return { ok: true, library_id: row.id, fridge, dish_id: dishRecord };
+  await q(`INSERT INTO meal_plan (household_id,day,slot,dish_id,title) VALUES ($1,$2::date,$3,$4,$5)
+    ON CONFLICT (household_id,day,slot) DO UPDATE SET dish_id=excluded.dish_id, title=excluded.title`,
+    user.household_id, day, slot, dishRecord, title);
+  return { ok: true, fridge, dish_id: dishRecord };
 });
 
 // «اقترح لي»: طبق من المكتبة مش متخطّط في آخر ٧ أيام، ولو كله متخطّط بيرجع أقدم واحد اتخطّط
@@ -4455,7 +4269,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 migrate()
-  .then(() => seedLibrary(q).then((r) => { if (r.seeded) console.log(`dish library: ${r.seeded} أطباق`); }))
   .then(() => moneyCleanup().catch((e) => console.error('money cleanup failed:', e.message)))
   .then(() => setupPush())
   // تنضيف تذكيرات الاختبار اللي اتسابت: الـsetTimeout بيموت مع أي إعادة تشغيل (وأحنا بنعمل

@@ -2,10 +2,8 @@
 // بيتجاب من النت بنفس الشكل ومعلَّم إنه من بره — ويفضل محفوظ بعد تنضيف المكتبة.
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import pg from 'pg';
 import { scratchDb, startServer, client } from './lib.mjs';
 import { rankCoverage } from '../lib/recipes.js';
-import { seedLibrary } from '../lib/library.js';
 
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 
@@ -63,18 +61,12 @@ const him = client(base);
 try {
   await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'Home-megahed1' });
 
-  // البحث في المكتبة: اللي مش موجود بيقول إنه محتاج يدوّر بره
-  const find = (await him('GET', '/api/meals/find?q=' + encodeURIComponent('فراخ وكيوي'))).body;
-  assert.equal(find.need_web, true, 'مكتبته مافيهاش الحاجة دي: لازم يدوّر بره');
-  assert.ok(find.items.every((x) => x.covered === find.best), 'وكل اللي رجّعه بنفس أعلى تغطية');
-  ok('البحث في المكتبة بيقول لما محتاج يدوّر بره، ومابيرجّعش أي حاجة فيها كلمة');
-
+  // مفيش مكتبة محلية: الاقتراح من النت بس
   // النت
   const web = (await him('GET', '/api/meals/web?q=' + encodeURIComponent('فراخ وبطاطس'))).body;
   assert.equal(web.ok, true);
-  assert.equal(web.items.length, 1, 'الطبق اللي فيه الاتنين بس');
-  assert.equal(web.hidden_dupes, 1, 'واللي أصلًا في مكتبته اتشال من قسم النت');
-  const w = web.items[0];
+  assert.equal(web.items.length, 2, 'الأطباق اللي فيها الاتنين');
+  const w = web.items.find((x) => x.title === 'طاجن فراخ بالبطاطس بالبشاميل الحار') || web.items[0];
   assert.equal(w.origin, 'web', 'معلَّم إنه من النت');
   assert.equal(w.title, 'طاجن فراخ بالبطاطس بالبشاميل الحار');
   assert.equal(w.minutes, 55, 'ووقته');
@@ -83,7 +75,7 @@ try {
   assert.ok(w.covered === 2, 'وبيغطي الكلمتين');
   ok('النت بيرجّع نفس شكل الطبق: اسم، وقت، لينك، فيديو، وتغطية محسوبة من المكونات');
 
-  // اختياره بيتحفظ في اليوم وفي المكتبة معلَّم
+  // اختياره بيتحفظ في اليوم
   const day = (await him('GET', '/api/meals')).body.today;
   const saved = (await him('POST', '/api/meals/from-web', { day, slot: 'dinner', ...w })).body;
   assert.equal(saved.ok, true);
@@ -93,17 +85,6 @@ try {
   assert.equal(meal.source, 'من النت', 'ومكتوب إنه من النت');
   ok('الطبق اللي من النت اتحفظ في مربع اليوم ومعاه اللينك');
 
-  // تنضيف المكتبة عند الإقلاع مايمسحوش
-  const c = new pg.Client({ connectionString: db.url, ssl: false });
-  await c.connect();
-  const before = await c.query("SELECT id, tier FROM dish_library WHERE source_id LIKE 'web:%'");
-  assert.equal(before.rows.length, 1, 'الطبق اتحفظ في المكتبة');
-  assert.equal(before.rows[0].tier, 9, 'ومعلَّم إنه من النت');
-  await seedLibrary((text, ...p) => c.query(text, p));   // نفس اللي بيحصل عند الإقلاع
-  const after = await c.query("SELECT id FROM dish_library WHERE source_id LIKE 'web:%'");
-  await c.end();
-  assert.equal(after.rows.length, 1, 'وتنضيف المكتبة مامسحوش');
-  ok('طبق النت بيفضل في المكتبة بعد تنضيفها عند الإقلاع');
 } finally {
   srv.kill(); stub.close(); await db.drop();
 }
