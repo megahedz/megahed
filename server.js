@@ -3968,6 +3968,13 @@ async function upcomingFor(user, ctx = {}) {
   return out.filter((x) => x.title && x.url).sort((a, b) => a.at_ms - b.at_ms);
 }
 
+// آخر أسئلة الموبايل: poll_log بيتكتب مع كل سؤال لـ/api/reminders/due، فمن هنا بنعرف
+// إذا كانت الخدمة بتسأل أصلاً ولا واقفة — قبل كده كان الفرق بين «مفيش حاجة» و«مفيش سؤال» مستحيل يتشاف.
+route('GET', '/api/reminders/log', {}, async ({ user }) => {
+  const rows = await all('SELECT at, items, keys FROM poll_log WHERE user_id=$1 ORDER BY id DESC LIMIT 10', user.id);
+  return { polls: rows.map((r) => ({ at: r.at, n: r.items, keys: r.keys })) };
+});
+
 route('GET', '/api/reminders/due', {}, async ({ user, req }) => {
   const items = await dueFor(user);
   // سجل السؤال: منه بنعرف بعدين هل الموبايل سأل وقت التذكير ولا الخدمة كانت واقفة

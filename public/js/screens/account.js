@@ -1,6 +1,6 @@
 // حسابك: هويتك، دعوة المدام، النسخة الاحتياطية، والخروج.
 
-import { act, api, cairoNow, closeSheet, esc, go, shell, sheet, state, time12, toast } from '../core.js';
+import { act, api, cairoNow, closeSheet, esc, go, nf, shell, sheet, state, time12, toast } from '../core.js';
 import { disablePush, enablePush, missedLine, openGuide, pushHeadline, pushState, shellDiag, shellDiagRaw, shellNotify } from '../push.js';
 import { render } from '../router.js';
 import { usersPanel } from './control.js';
@@ -17,9 +17,10 @@ export async function accountView() {
   <div class="mnav"><b>حسابك</b><span></span></div>
   <section class="card"><h2>التنبيهات</h2>
     <div class="row flat"><div><div class="t" id="pushtitle">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m" id="pushsub">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
-    ${ps.on ? '<button class="btn alt sm" id="pushtest">جرّب إشعار</button><button class="btn ghost sm" id="serverpush">جرّب من السيرفر</button><button class="link muted13" id="pushoff">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}
+    ${ps.on ? '' : '<button class="btn alt sm" id="pushon">شغّل</button>'}${shellNotify() ? '<button class="btn alt sm" id="pushtest">جرّب إشعار دلوقتي</button>' : ''}${ps.on ? '<button class="btn ghost sm" id="serverpush">جرّب من السيرفر</button><button class="link muted13" id="pushoff">اقفل</button>' : ''}
     ${shellNotify() ? '<button class="btn ghost sm" id="notifguide">دليل التشغيل</button>' : ''}</div>
     <div class="sub mt8" id="pushdiag"></div>
+    <div class="sub mt8" id="pollline"></div>
     ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
     <div class="sub mt8" id="alarmline"></div>
   </section>
@@ -124,6 +125,18 @@ export async function accountView() {
       upBox.after(b);
     }
   }
+  // آخر أسئلة الموبايل للسيرفر: لو الخدمة وقفت، الفراغ بيبان هنا قبل أي حاجة تانية
+  try {
+    const lg = await api('GET', '/api/reminders/log');
+    const box = document.getElementById('pollline');
+    if (box && lg && Array.isArray(lg.polls)) {
+      if (!lg.polls.length) box.textContent = 'الموبايل لسه ماسألش السيرفر ولا مرة.';
+      else {
+        const hm = (s) => { const t = new Date(s); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+        box.innerHTML = lg.polls.slice(0, 3).map((p) => `<div>آخر سؤال ${hm(p.at)} · السيرفر رجّع ${nf.format(p.n)} ${p.n === 1 ? 'بند' : 'بنود'}</div>`).join('');
+      }
+    }
+  } catch { /* الشاشة بتفضل شغالة */ }
   // تذكير الصلوات: الافتراضي على السيرفر مقفول (prayer_remind = '0')، ولو مقفول مفيش تذكير
   // صلاة بيتبعت أصلاً — والحالة دي كانت بتبان زي «مفيش إشعار» بالظبط. بنسمّيها هنا.
   try {
