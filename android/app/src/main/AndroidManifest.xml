@@ -22,6 +22,13 @@
   <!-- التحديث من جوّه التطبيق: أندرويد بيسأله إذن مرة واحدة، وبعد كده بينزّل ويسلّم للمسطّب -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+  <!-- أندرويد ١١+ مابيشوفش التطبيقات التانية غير لو عرّفنا إحنا بندوّر على إيه:
+       الكاميرا (ورق البيت بيصوّر) ومنتقي الملفات (صورة أو PDF) -->
+  <queries>
+    <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+    <intent><action android:name="android.intent.action.GET_CONTENT" /><data android:mimeType="*/*" /></intent>
+  </queries>
+
   <!-- الصفحة بتتفتح من عنوان الشبكة في البيت (http) ومن عنوان تيلسكيل بره (https)،
        فالشبكة مسموحة نص صريح للعنوان المحلي بس، مش لكل حاجة -->
   <application
@@ -33,6 +40,10 @@
     android:allowBackup="false"
     android:supportsRtl="true"
     android:theme="@style/AppTheme">
+
+    <!-- مكان الكاميرا بتكتب فيه الصورة: content:// بدل ملف عادي، فمفيش إذن تخزين مطلوب -->
+    <provider android:name=".DocFileProvider" android:authorities="eg.megahed.home.files"
+      android:exported="false" android:grantUriPermissions="true" />
 
     <activity android:name=".MainActivity" android:exported="true"
       android:configChanges="orientation|screenSize|keyboardHidden|uiMode"

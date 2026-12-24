@@ -9,7 +9,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.ClipData;
 import android.content.Intent;
+import android.provider.MediaStore;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -34,6 +36,7 @@ import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
+import android.webkit.ValueCallback;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceResponse;
 import android.widget.FrameLayout;
@@ -44,6 +47,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A thin shell around the app on his server. It holds no copy of the app: a git pull on the server
@@ -74,6 +81,11 @@ public class MainActivity extends Activity {
     // below the bottom bar are the page's colour in both themes and there is no seam
     private static final int LIGHT_TOP = 0xFFFBFDFF, LIGHT_PAGE = 0xFFEFF5FC;
     private static final int DARK_TOP = 0xFF000000, DARK_PAGE = 0xFF000000;
+    // اختيار الملفات من الصفحة (ورق البيت): الويب فيو مابيفتحش منتقي ملفات لوحده —
+    // لازم onShowFileChooser، وده اللي كان ناقص فزرار «ورق جديد» كان مش بيعمل أي حاجة.
+    private ValueCallback<Uri[]> filePick;
+    private Uri cameraOut;
+    private static final int REQ_PICK = 4310, REQ_CAM = 4311;
     private boolean dark;
     private boolean authRetried = false;    // one silent retry with the device token per launch
     private boolean fullscreen = false;    // a video or a photo is filling the screen
@@ -150,6 +162,17 @@ public class MainActivity extends Activity {
             @Override public boolean onConsoleMessage(ConsoleMessage m) {
                 if (m != null && m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) say("JS " + m.message() + " :" + m.lineNumber());
                 return true;
+            }
+
+            // <input type="file">: الكاميرا لو الصفحة طلبت تصوير، وإلا منتقي ملفات عادي
+            // (صور وPDF، وأكتر من ملف). من غير الدالة دي الضغط على الزرار مابيعملش أي حاجة خالص.
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (filePick != null) { filePick.onReceiveValue(null); filePick = null; }
+                filePick = cb;
+                boolean capture = false;
+                try { capture = params != null && params.isCaptureEnabled(); } catch (Throwable ignored) { }
+                if (capture && startCamera()) return true;
+                return startPicker();
             }
         });
         web.addJavascriptInterface(new Bridge(), "MHLocation");
@@ -597,6 +620,66 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
+    }
+
+    /** الكاميرا: الصورة بتتكتب في cache البرنامج عن طريق DocFileProvider (مفيش إذن تخزين). */
+    private boolean startCamera() {
+        try {
+            File dir = DocFileProvider.dir(this);
+            if (!dir.exists()) dir.mkdirs();
+            File f = new File(dir, "doc-" + System.currentTimeMillis() + ".jpg");
+            cameraOut = DocFileProvider.uriFor(this, f);
+            Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraOut);
+            cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(cam, REQ_CAM);
+            return true;
+        } catch (Throwable t) {
+            say("camera: " + t);
+            cameraOut = null;
+            return false;                 // مفيش كاميرا؟ بنفتح منتقي الملفات بدالها
+        }
+    }
+
+    /** منتقي الملفات: صور وPDF، وأكتر من ملف في المرة. */
+    private boolean startPicker() {
+        try {
+            Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.setType("*/*");
+            pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "image/*", "application/pdf" });
+            pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(pick, REQ_PICK);
+            return true;
+        } catch (Throwable t) {
+            say("picker: " + t);
+            if (filePick != null) { filePick.onReceiveValue(null); filePick = null; }
+            Toast.makeText(this, "مش لاقي منتقي ملفات على الجهاز", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    /** رجع من الكاميرا أو من منتقي الملفات: بنسلّم الصفحة الملفات اللي اختارها. */
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req != REQ_PICK && req != REQ_CAM) { super.onActivityResult(req, res, data); return; }
+        ValueCallback<Uri[]> cb = filePick;
+        filePick = null;
+        if (cb == null) { cameraOut = null; return; }
+        if (res != RESULT_OK) { cb.onReceiveValue(null); cameraOut = null; return; }
+        if (req == REQ_CAM) {
+            Uri shot = cameraOut;
+            cameraOut = null;
+            cb.onReceiveValue(shot == null ? null : new Uri[] { shot });
+            return;
+        }
+        List<Uri> out = new ArrayList<>();
+        if (data != null) {
+            ClipData cd = data.getClipData();
+            if (cd != null) {
+                for (int i = 0; i < cd.getItemCount(); i++) { Uri u = cd.getItemAt(i).getUri(); if (u != null) out.add(u); }
+            } else if (data.getData() != null) out.add(data.getData());
+        }
+        cb.onReceiveValue(out.isEmpty() ? null : out.toArray(new Uri[0]));
     }
 
     /**

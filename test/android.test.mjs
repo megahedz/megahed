@@ -313,3 +313,28 @@ assert.ok(updaterSrc.includes('String full = outside ? url : origin + url'), 'و
 const relFile = JSON.parse(read('deploy/apk-release.json'));
 assert.ok(relFile.url.startsWith('https://github.com/megahedz/megahed/releases/download/'), 'ملف النشرة فيه رابط الريل');
 assert.ok(/^[0-9a-f]{64}$/.test(relFile.sha256), 'ومعاه بصمة sha256 كاملة — البصمة بتتنشر من السيرفر مش من جنب الملف');
+
+// A3: «ورق جديد» — اختيار الملفات من الصفحة (كاميرا أو من الجهاز)
+// من غير onShowFileChooser الويب فيو مابيفتحش أي منتقي، والزرار كان مش بيعمل أي حاجة.
+const mainSrc = read('android/app/src/main/java/eg/megahed/home/MainActivity.java');
+assert.ok(mainSrc.includes('public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params)'),
+  'الشل بيعمل onShowFileChooser — من غيره <input type=file> مابيعملش أي حاجة');
+assert.ok(mainSrc.includes('params.isCaptureEnabled()') && mainSrc.includes('startCamera()'),
+  'ولو الصفحة طلبت تصوير بيفتح الكاميرا');
+assert.ok(mainSrc.includes('ACTION_IMAGE_CAPTURE') && mainSrc.includes('MediaStore.EXTRA_OUTPUT'),
+  'والكاميرا بتكتب في مسار بنحدده إحنا');
+assert.ok(mainSrc.includes('Intent.ACTION_GET_CONTENT') && mainSrc.includes('EXTRA_ALLOW_MULTIPLE'),
+  'ومنتقي الملفات بيسمح بأكتر من ملف');
+assert.ok(mainSrc.includes('new String[] { "image/*", "application/pdf" }'), 'وصور وPDF بس');
+assert.ok(mainSrc.includes('onActivityResult(int req, int res, Intent data)') && mainSrc.includes('cb.onReceiveValue('),
+  'والنتيجة بترجع للصفحة');
+const provider = read('android/app/src/main/java/eg/megahed/home/DocFileProvider.java');
+assert.ok(provider.includes('eg.megahed.home.files') && provider.includes('ParcelFileDescriptor.open'),
+  'ومزوّد content:// بيدي الكاميرا إذن كتابة من غير إذن تخزين');
+const manifestXml = read('android/app/src/main/AndroidManifest.xml');
+assert.ok(/<provider[^>]*DocFileProvider[^>]*grantUriPermissions="true"/s.test(manifestXml), 'والمزوّد مسجّل في المانيفست بإذن URI');
+assert.ok(/<queries>[\s\S]*IMAGE_CAPTURE[\s\S]*GET_CONTENT[\s\S]*<\/queries>/.test(manifestXml), 'وأندرويد ١١+ بيلاقي الكاميرا والمنتقي (queries)');
+assert.ok(!/uses-permission[^>]*WRITE_EXTERNAL_STORAGE/.test(manifestXml), 'ومن غير أي إذن تخزين');
+const docsJs = read('public/js/screens/docs.js');
+assert.ok(docsJs.includes('صوّر بالموبايل') && docsJs.includes('اختار من الجهاز'), 'وفي الشاشة زرارين واضحين');
+assert.ok(docsJs.includes("input.capture = 'environment'"), 'وزرار الكاميرا بيطلب تصوير من الشل');

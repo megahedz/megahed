@@ -115,7 +115,7 @@ export async function docsView() {
   document.querySelectorAll('#dtypes [data-t]').forEach((b) => { b.onclick = () => { filterType = b.dataset.t; document.querySelectorAll('#dtypes .chip').forEach((x) => x.classList.toggle('on', x === b)); draw(); }; });
   document.getElementById('dexp').onclick = (e) => { onlyExpiring = !onlyExpiring; e.currentTarget.classList.toggle('on', onlyExpiring); draw(); };
   wireCards(d.documents);
-  document.getElementById('adddoc').onclick = () => pickFiles(d);
+  document.getElementById('adddoc').onclick = () => newDocSheet(d);
   const copy = document.getElementById('copykey');
   if (copy) copy.onclick = () => act(async () => {
     const k = await api('GET', '/api/docs/key');
@@ -127,12 +127,25 @@ export async function docsView() {
   });
 }
 
-// اختيار الملفات: كاميرا أو معرض أو PDF، وبعدها بيانات المستند، وبعدها الرفع صفحة صفحة
-function pickFiles(meta) {
+// «ورق جديد»: الأول بنسأله صورة بالموبايل ولا ملف من الجهاز، وبعدين بيانات المستند، وبعدين الرفع
+// صفحة صفحة. في التطبيق الاتنين بيفتحوا منتقي أندرويد الحقيقي (الشيل بيعمل onShowFileChooser).
+function newDocSheet(meta) {
+  const s = sheet(`<div class="f"><h2>ورق جديد</h2>
+    <div class="sub">صوّر الورقة بالموبايل، أو اختار ملف جاهز من الجهاز (صورة أو PDF).</div>
+    <button class="btn" id="ndcam">صوّر بالموبايل</button>
+    <button class="btn alt" id="ndfile">اختار من الجهاز</button>
+    <button class="btn ghost" id="ndlater" type="button">بعدين</button></div>`);
+  s.querySelector('#ndcam').onclick = () => { closeSheet(); pickFiles(meta, { capture: true }); };
+  s.querySelector('#ndfile').onclick = () => { closeSheet(); pickFiles(meta); };
+  s.querySelector('#ndlater').onclick = closeSheet;
+}
+
+// capture=true معناه «افتح الكاميرا»: نفس الـinput، بس بالخاصية اللي الشيل بيقراها
+function pickFiles(meta, { capture = false } = {}) {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = 'image/*,application/pdf';
-  input.multiple = true;
+  input.accept = capture ? 'image/*' : 'image/*,application/pdf';
+  if (capture) { input.capture = 'environment'; input.multiple = false; } else input.multiple = true;
   input.onchange = async () => {
     const files = [...input.files];
     if (!files.length) return;
