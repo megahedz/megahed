@@ -124,6 +124,18 @@ export async function accountView() {
       upBox.after(b);
     }
   }
+  // تذكير الصلوات: الافتراضي على السيرفر مقفول (prayer_remind = '0')، ولو مقفول مفيش تذكير
+  // صلاة بيتبعت أصلاً — والحالة دي كانت بتبان زي «مفيش إشعار» بالظبط. بنسمّيها هنا.
+  try {
+    const pr = await api('GET', '/api/prayer');
+    const host = document.getElementById('alarmline');
+    if (host && pr && pr.remind === false) {
+      const d = document.createElement('div');
+      d.className = 'goldmt4';
+      d.innerHTML = 'تذكير الصلوات: <b>مقفول</b> — <a class="link" href="#/prayer">شغّله من مواقيت الصلاة</a>';
+      host.after(d);
+    }
+  } catch { /* الشاشة بتفضل شغالة */ }
   // المنبّهات: التذكيرات بقت منبّهات دقيقة في أندرويد، واللي بيمنعها بيبان هنا بالاسم
   const alBox = document.getElementById('alarmline');
   if (alBox) {
