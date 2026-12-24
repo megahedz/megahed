@@ -1302,3 +1302,29 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 .card.sec .boxes{gap:6px;padding:2px 0 6px}
 .card.sec .box input{min-height:38px}
 .card.sec .sec-h h2::before{display:none}
+/* كارت البند بقى أكثف: حشو أقل، هيدر أصغر، وصفوف أقصر — نفس الحواف والألوان */
+.card.sec{padding:10px 11px 9px;margin:10px 0}
+.sec-h{margin:0 0 7px;padding-bottom:6px;gap:8px}
+.sec-h h2{font-size:14px;gap:6px}
+.sectot{font-size:13px}
+.secdot{width:7px;height:7px;box-shadow:0 0 0 3px color-mix(in srgb,var(--hue) 16%,transparent)}
+.card.sec .planrow{padding:3px 8px;margin:4px 0;border-radius:11px}
+.card.sec .planrow .t{font-size:14px;line-height:1.25}
+.card.sec .planrow .m{font-size:11px;line-height:1.2;margin-top:0}
+.card.sec .planrow .amt{gap:5px}
+.card.sec .planrow .amt b{font-size:14px}
+.card.sec .planrow .amt .link{font-size:11px;min-height:26px}
+.card.sec .reprow{margin:0}
+.card.sec .repchip{font-size:10px;padding:1px 7px}
+.card.sec .boxes{gap:4px;padding:1px 0 3px}
+.card.sec .box{font-size:11px;gap:2px}
+.card.sec .box input{min-height:32px;font-size:13px}
+.card.sec .addbtn{margin:7px 0 0;height:32px;min-height:32px;font-size:13px}
+.card.sec .sub.mt8{margin-top:5px;font-size:12px}
+/* صف واحد مضغوط: العنوان والمبلغ واللينكات في سطر، وشيب «كل شهر» جنبهم مش تحتهم */
+.card.sec .planrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 8px}
+.card.sec .planrow .flat6{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0}
+.card.sec .planrow .flat6>div:first-child{min-width:0}
+.card.sec .planrow .t,.card.sec .planrow .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.sec .reprow{flex:0 0 auto;margin:0;order:-1}
+.card.sec .boxes{flex:1 1 100%}
