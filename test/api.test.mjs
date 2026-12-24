@@ -521,6 +521,8 @@ try {
   // النهارده» بدل ما «مفيش إشعار» و«الإشعار ضاع» يبقوا نفس الحاجة
   const dueFull = await (await fetch(base + '/api/reminders/due', { headers: { Authorization: 'Bearer ' + tok } })).json();
   assert.ok(Array.isArray(dueFull.missed), 'الرد فيه missed');
+  // السيرفر بيرجّع المحفوظ فعلًا؛ الافتراضي عنده lead=0 (من غير تقديم)، مش ١٠
+  assert.deepEqual(dueFull.prayer, { remind: false, lead: 0 }, 'تفضيلات الصلاة المحفوظة تصل للهاتف عشان الجدولة تشتغل أوفلاين');
   const sun = prayerDay(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
   const at = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   // نافذة الأذكار ٩٠ دقيقة بعد وقتها (ADHKAR_GRACE_MIN في server.js)

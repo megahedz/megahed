@@ -77,6 +77,13 @@ assert.ok(sched.includes('setExactAndAllowWhileIdle'), 'والمنبّه دقي�
 assert.ok(sched.includes('canScheduleExactAlarms'), 'وبيسأل أندرويد إذا كان الإذن موجود');
 assert.ok(sched.includes('setAndAllowWhileIdle'), 'ولو الإذن مش موجود بيحجز منبّه عادي بدل ما يسكت');
 assert.ok(sched.includes('"upcoming"'), 'والمواعيد الجاية بتيجي من السيرفر');
+const localPrayer = read('android/app/src/main/java/eg/megahed/home/LocalPrayerTimes.java');
+assert.ok(localPrayer.includes('LAT = 31.2001') && localPrayer.includes('LON = 29.9187'), 'الحساب المحلي لإسكندرية');
+assert.ok(localPrayer.includes('shift(t[5], -30)') && localPrayer.includes('shift(t[3], -30)'), 'الأذكار قبل الشروق والمغرب بنص ساعة');
+assert.ok(localPrayer.includes('if (prayerOn)') && localPrayer.includes('Math.min(30, lead)'), 'الصلوات اختيارية وتراعي المهلة المحفوظة');
+assert.ok(build.includes('AlarmScheduler LocalPrayerTimes AlarmReceiver'), 'البناء يضم كلاس الحساب المحلي');
+assert.ok(sched.includes('LocalPrayerTimes.upcoming') && sched.includes('rememberPrayer'), 'الجدولة المحلية تستخدم الحساب مع إعداد الصلاة المخزّن');
+assert.ok(svc.includes('answer.optJSONObject("prayer")'), 'إعدادات الصلاة تتحدث من مصدر السيرفر');
 assert.ok(sched.includes('am.cancel'), 'والمنبّهات اللي مابقاش لها لازمة بتتلغي');
 assert.ok(alarmRx.includes('ReminderService.post'), 'والمنبّه بينزّل نفس إشعار الخدمة');
 assert.ok(alarmRx.includes('markShown'), 'وبيعمل علامة عشان مفيش تذكير يتكرر');

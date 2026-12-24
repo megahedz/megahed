@@ -162,6 +162,7 @@ public class ReminderService extends Service {
             // والمنبّه بيصحّي الجهاز في وقته بالظبط
             JSONArray upcoming = answer.optJSONArray("upcoming");
             AlarmScheduler.remember(this, upcoming);
+            AlarmScheduler.rememberPrayer(this, answer.optJSONObject("prayer"));
             AlarmScheduler.schedule(this, upcoming);
             LAST_CODE = 200;
             LAST_N = items.length();
