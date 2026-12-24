@@ -31,7 +31,7 @@ export async function mealsView() {
     ${fr.items.length ? `<div class="fridgegrid">${fr.items.map((x) => `<div class="fridge" data-frow="${x.id}">
       <span class="fn">${esc(x.name)}</span>
       <span class="fq">${x.qty > 0 ? `${nf.format(x.qty)} ${esc(x.unit)}` : 'خلص'}</span>
-      <button class="link fs13" data-fedit="${x.id}">تعديل</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيف اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
+      <button class="fpen" data-fedit="${x.id}" aria-label="تعديل">✎</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيف اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
     <button class="btn alt sm mt10" id="addfridge">+ ضيف حاجة للتلاجة</button>
   </section>
   <button class="btn alt" id="shop">ضيف مكونات الأسبوع للمشتريات</button>
@@ -51,14 +51,19 @@ export async function mealsView() {
 
   const goWeek = (shift) => { location.hash = `#/meals?week=${shiftDays(d.start, shift * 7)}`; };
   swipePeriod(document.querySelector('main'), { prev: () => goWeek(-1), next: () => goWeek(1) });
-  document.getElementById('wprev').onclick = (e) => { e.preventDefault(); goWeek(-1); };
-  document.getElementById('wnext').onclick = (e) => { e.preventDefault(); goWeek(1); };
-  document.getElementById('adddish').onclick = () => dishForm(null, d);
+  const wp = document.getElementById('wprev'), wn = document.getElementById('wnext');
+  if (wp) wp.onclick = (e) => { e.preventDefault(); goWeek(-1); };
+  if (wn) wn.onclick = (e) => { e.preventDefault(); goWeek(1); };
+  const ad = document.getElementById('adddish'); if (ad) ad.onclick = () => dishForm(null, d);
   document.querySelectorAll('[data-editd]').forEach((b) => { b.onclick = () => dishForm(d.dishes.find((x) => String(x.id) === b.dataset.editd), d); });
   document.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => slotSheet(b.dataset.day, b.dataset.slot, d, fr); });
   const addFridge = () => fridgeForm(null, fr);
-  document.getElementById('addfridge').onclick = addFridge;
+  const addf = document.getElementById('addfridge'); if (addf) addf.onclick = addFridge;
   const rs = document.getElementById('restock');
+  // الزرار يتوصّل أول حاجة: أي خطأ في أي سطر تحته كان بيمنع الوصلة ويسيب الزرار ميّت
+  if (rs) rs.onclick = () => {
+    try { restockSheet(fr); } catch (err) { toast('مش قادر أفتح الاستوك: ' + ((err && err.message) || err)); }
+  };
   // استوك الشهر: شيت فيه كل حاجة في التلاجة بكمية تزيد/تقل، والحفظ بيبعت الفرق بس.
   // (الزرار ده كان بينادي دالة مش موجودة أصلاً من ٢٠ ديسمبر، فمكانش بيعمل حاجة.)
   const restockSheet = (data) => {
@@ -90,9 +95,8 @@ export async function mealsView() {
       render();
     });
   };
-  if (rs) rs.onclick = () => restockSheet(fr);
   document.querySelectorAll('[data-fedit]').forEach((b) => { b.onclick = () => fridgeForm(fr.items.find((x) => String(x.id) === b.dataset.fedit), fr); });
-  document.getElementById('shop').onclick = () => act(async () => {
+  const shopB = document.getElementById('shop'); if (shopB) shopB.onclick = () => act(async () => {
     const r = await api('POST', '/api/meals/shopping', { week: d.start });
     toast(r.total ? `اتضاف ${nf.format(r.added)}، و${nf.format(r.skipped)} كان موجود` : 'مفيش مكونات في أطباق الأسبوع ده');
   });
