@@ -1340,3 +1340,12 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 #sheetwrap.pfull .pctl .pseek{background:rgba(255,255,255,.28)}
 #sheetwrap.pfull .pctl .pseek::-webkit-slider-thumb{background:#fff}
 #sheetwrap.pfull .pstage{position:relative}
+/* المواعيد: كروت في شبكة عمودين على الموبايل، مش صفوف تحت بعض */
+.apptgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.apptgrid .appt{border:1px solid var(--glass-line);border-radius:12px;background:var(--field);padding:8px;margin:0;border-top:1px solid var(--glass-line)}
+.apptgrid .appt .row{flex-direction:column;align-items:stretch;gap:4px}
+.apptgrid .appt .t{font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.apptgrid .appt .m{font-size:11px;line-height:1.25}
+.apptgrid .appt .acts{gap:8px;margin-top:2px}
+.apptgrid .appt .acts .link{font-size:11px;min-height:26px}
+.apptgrid .appt .note-item{font-size:11px}

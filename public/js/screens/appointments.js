@@ -48,13 +48,13 @@ export async function appointmentsView() {
   ${d.others === 0 ? '<div class="warnbox">مفيش حد تاني في البيت لسه. الملاحظات هتتسجل عندك، ومش هتوصل لحد.</div>'
     : d.other_devices === 0 ? '<div class="warnbox">الملاحظات بتتسجل، بس مفيش موبايل مفعّل عليه الإشعارات للطرف التاني، فمش هيوصله تنبيه لحد ما يفتح البرنامج.</div>' : ''}
   <section class="card"><h2>المواعيد (${nf.format(active.length)})</h2>
-    ${active.length ? active.map((a) => `<div class="appt" data-aid="${a.id}">
+    ${active.length ? `<div class="apptgrid">${active.map((a) => `<div class="appt" data-aid="${a.id}">
       <div class="row flat">
         <div><div class="t">${esc(a.title)}</div><div class="m">${apptWhen(a)} · ${a.start}${a.end ? ' – ' + a.end : ''}${a.place ? ' · ' + esc(a.place) : ''}</div></div>
         <div class="acts"><button class="link" data-edit="${a.id}">تعديل</button><button class="link red" data-cancel="${a.id}">إلغاء</button></div>
       </div>
       ${noteRow(a)}
-    </div>`).join('') : '<div class="empty">مفيش مواعيد</div>'}
+    </div>`).join('')}</div>` : '<div class="empty">مفيش مواعيد</div>'}
   </section>
   ${gone.length ? `<section class="card"><h2>ملغية (${nf.format(gone.length)})</h2>${gone.map((a) => `<div class="row"><div><div class="t done">${esc(a.title)}</div><div class="m">${apptWhen(a)} · ${a.start}</div></div><button class="link" data-restore="${a.id}">رجّعها</button><button class="link red" data-purge="${a.id}">امسحها</button></div>`).join('')}</section>` : ''}`);
   document.getElementById('addap').onclick = () => appointmentForm(null);
