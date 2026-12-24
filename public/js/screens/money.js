@@ -1,6 +1,6 @@
 // شهري: خطة الشهر وفلوسه.
 
-import { $app, act, api, egp, esc, formSheet, ICON, KINDS, monthName, nf, norm, shell, shiftMonth, state, swipePeriod, toast } from '../core.js';
+import { $app, act, api, egp, esc, formSheet, ICON, KINDS, monthName, nf, norm, sheet, shell, shiftMonth, state, swipePeriod, toast } from '../core.js';
 import { render } from '../router.js';
 
 export async function moneyView() {
@@ -15,11 +15,8 @@ export async function moneyView() {
         <div class="m">من تاب الجمعية${r.next ? ` · الجاي ${esc(r.next)}` : ''}${r.remaining ? ` · فاضل ${nf.format(r.remaining)} ج` : ''}</div></div>
       <div class="amt"><b>${egp(r.amount)}</b></div>
     </div></div>`;
-  // كل بند كارت مستقل بحواف ولون واضح، وعنوانه وإجماليه جواه، ومصاريفه متجمّعة تحت بعض
   const HUE = { home: 'blue', mine: 'teal', credit: 'coral', charity: 'green', jam3eya: 'amber' };
-  const sectionCard = (s) => `<section class="card sec sec-${HUE[s.key] || 'blue'}">
-    <div class="sec-h"><h2><span class="secdot"></span>${esc(s.label)}</h2><b class="sectot">${egp(s.total)}</b></div>
-    ${s.rows.length ? s.rows.map((r) => (r.auto ? autoRow(r) : `<div class="planrow ${r.cancelled ? 'off' : ''}" data-pid="${r.id}">
+  const rowHtml = (r) => (r.auto ? autoRow(r) : `<div class="planrow ${r.cancelled ? 'off' : ''}" data-pid="${r.id}">
       <div class="row flat6">
         <div><div class="t">${esc(r.label)}</div>
           <div class="m">${r.kind === 'instalment' ? `ناقص ${nf.format(r.remaining_count ?? 0)} قسط · الباقي ${egp(r.remaining_amount)}` : r.kind === 'group' ? 'مربعات تحت' : ''}</div></div>
@@ -28,10 +25,23 @@ export async function moneyView() {
       <div class="reprow"><button class="repchip${r.once_only ? ' once' : ''}" data-prec="${r.id}" title="دوس تغيّر">${r.once_only ? 'مرة واحدة' : 'كل شهر'}</button>
       </div>
       ${r.boxes.length ? `<div class="boxes">${r.boxes.map((b) => `<label class="box"><span>${esc(b.label)}</span><input inputmode="decimal" data-box="${b.id}" value="${b.paid ?? ''}" placeholder="${b.amount ? nf.format(b.amount) : '0'}"></label>`).join('')}</div>` : ''}
-    </div>`)).join('') : '<div class="empty">مفيش بنود</div>'}
-    ${s.key === 'jam3eya' ? `<div class="sub mt8">الأرقام دي من <a class="link" href="#/rotations">تاب الجمعية</a> نفسها — نفس السجل. أي إضافة أو تعديل أو حذف من أي ناحية بيبان في التانية.</div>` : ''}
-    <button class="btn alt sm addbtn mt10" data-addbtn="${s.key}">${s.key === 'jam3eya' ? '+ جمعية جديدة' : `+ بند في ${esc(s.label)}`}</button>
-  </section>`;
+    </div>`);
+  const addLabel = (s) => (s.key === 'jam3eya' ? '+ جمعية جديدة' : `+ بند في ${esc(s.label)}`);
+  // الكارت في نص العرض: العنوان + الإجمالي + البنود كسطور قصيرة، والضغط عليه بيفتح الشيت الكامل
+  const secCard = (s) => `<button type="button" class="card sec sec-${HUE[s.key] || 'blue'}" data-open="${esc(s.key)}">
+    <div class="sec-h"><h2><span class="secdot"></span>${esc(s.label)}</h2><b class="sectot">${egp(s.total)}</b></div>
+    <div class="seclines">${s.rows.length ? s.rows.slice(0, 3).map((r) => `<div class="secline"><span>${esc(r.label)}</span><b>${egp(r.amount)}</b></div>`).join('') : '<div class="secline muted13">مفيش بنود</div>'}</div>
+    <div class="secfoot"><span>${s.rows.length > 3 ? `+${nf.format(s.rows.length - 3)} كمان` : `${nf.format(s.rows.length)} ${s.rows.length === 1 ? 'بند' : 'بنود'}`}</span><span class="link">افتح</span></div>
+  </button>`;
+  // الشيت: البنود كاملة بتعديلها وإلغائها ومربعاتها، وزرار الإضافة
+  const openSec = (s) => {
+    const el = sheet(`<h2>${esc(s.label)}</h2>
+      <div class="seclist">${s.rows.length ? s.rows.map(rowHtml).join('') : '<div class="empty">مفيش بنود</div>'}</div>
+      ${s.key === 'jam3eya' ? '<div class="sub mt8">الأرقام دي من تاب الجمعية نفسه — نفس السجل.</div>' : ''}
+      <button class="btn alt sm addbtn mt10" data-addbtn="${s.key}">${addLabel(s)}</button>
+      <div class="row total"><span>إجمالي ${esc(s.label)}</span><b>${egp(s.total)}</b></div>`);
+    wirePlan(el);
+  };
   shell('money', `
   <div class="mnav"><button class="link" id="pm">${ICON.chevron} ${monthName(shiftMonth(month, -1))}</button><b>مصروفات شهرية</b><button class="link" id="nm">${monthName(shiftMonth(month, 1))} <span class="flip">${ICON.chevron}</span></button></div>
   <section class="card"><h2>${monthName(month)}</h2>
@@ -40,7 +50,7 @@ export async function moneyView() {
     <div class="sub mt8">${d.carry ? `اللي اترحل من الشهر اللي فات ${egp(d.carry)} وبيتحسب قبل المرتب.` : 'مفيش حاجة اترحلت من الشهر اللي فات.'}</div>
     ${m.cleanup && m.cleanup.expenses != null ? `<div class="sub mt8">تنضيف قبل ${esc(m.cleanup.cutoff)}: اتمسح ${nf.format(m.cleanup.expenses)} مصروف و${nf.format(m.cleanup.plan_items)} بند في ${nf.format(m.cleanup.plan_months)} شهر. النسخة محفوظة${m.cleanup.file ? ' على السيرفر' : ' في الداتابيز'} لو حبيت ترجّعها.</div>` : ''}
   </section>
-  ${d.sections.map(sectionCard).join('')}
+  <div class="secgrid">${d.sections.map(secCard).join('')}</div>
   <section class="card"><h2>الصافي</h2>
     <div class="big ${d.net < 0 ? 'neg' : 'pos'}">${egp(d.net)}</div>
     <div class="sub">المرتب ${egp(d.salary)} + اللي اترحل ${egp(d.carry)} − المصروف ${egp(d.total)}</div>
@@ -81,7 +91,8 @@ export async function moneyView() {
       toast('اتضافت — وهي نفسها في تاب الجمعية');
     },
   });
-  $app.querySelectorAll('[data-addbtn]').forEach((b) => {
+  const wirePlan = (root) => {
+  root.querySelectorAll('[data-addbtn]').forEach((b) => {
     if (b.dataset.addbtn === 'jam3eya') { b.onclick = newRotation; return; }
     const label = (d.sections.find((x) => x.key === b.dataset.addbtn) || {}).label || '';
     b.onclick = () => formSheet({
@@ -90,14 +101,14 @@ export async function moneyView() {
       onSubmit: (v) => api('POST', '/api/plan/items', { month, section: b.dataset.addbtn, label: v.label, amount: norm(v.amount) }),
     });
   });
-  $app.querySelectorAll('[data-pedit]').forEach((b) => {
+  root.querySelectorAll('[data-pedit]').forEach((b) => {
     b.onclick = () => {
       const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.pedit);
       const v = prompt(`المبلغ الجديد لـ ${r.label}`, r.amount); if (v === null) return;
       act(async () => { await api('PATCH', `/api/plan/items/${r.id}`, { amount: norm(v) }); render(); });
     };
   });
-  $app.querySelectorAll('[data-prec]').forEach((b) => {
+  root.querySelectorAll('[data-prec]').forEach((b) => {
     b.onclick = () => {
       const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.prec);
       const next = !r.once_only;
@@ -108,14 +119,19 @@ export async function moneyView() {
       });
     };
   });
-  $app.querySelectorAll('[data-pcancel]').forEach((b) => {
+  root.querySelectorAll('[data-pcancel]').forEach((b) => {
     b.onclick = () => {
       const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.pcancel);
       act(async () => { await api('PATCH', `/api/plan/items/${r.id}`, { cancelled: !r.cancelled }); render(); });
     };
   });
-  $app.querySelectorAll('[data-box]').forEach((i) => {
+  root.querySelectorAll('[data-box]').forEach((i) => {
     i.onchange = () => act(async () => { await api('PATCH', `/api/plan/items/${i.dataset.box}`, { paid: norm(i.value) }); render(); });
+  });
+  };
+  wirePlan($app);
+  $app.querySelectorAll('[data-open]').forEach((b) => {
+    b.onclick = () => { const s2 = d.sections.find((x) => x.key === b.dataset.open); if (s2) openSec(s2); };
   });
   document.getElementById('addacc').onclick = () => formSheet({
     title: 'حساب جديد', submit: 'إضافة',

@@ -1357,3 +1357,24 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 /* «روح على طول»: كل الشاشات، والاسم بيلتف سطرين بدل ما يتقص */
 .qgrid .qtile span:last-child{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.15;font-size:11px;text-align:center}
+/* مصروفات شهرية: كارتين في الصف — الكارت المدمج بيعرض البنود كسطور، والضغط بيفتح الشيت */
+.secgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.secgrid .card.sec{margin:0;padding:9px 9px 8px;text-align:start;font:inherit;color:inherit;cursor:pointer}
+.secgrid .sec-h{margin:0 0 6px;padding-bottom:5px;gap:4px;flex-wrap:wrap}
+.secgrid .sec-h h2{font-size:13px;gap:5px}
+.secgrid .sectot{font-size:12px}
+.seclines{display:flex;flex-direction:column;gap:3px}
+.secline{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:11.5px;line-height:1.25}
+.secline span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.secline b{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.secline.muted13{color:var(--ink2)}
+.secfoot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;font-size:11px;color:var(--ink2)}
+.secfoot .link{font-size:11px}
+/* الشيت: البنود الكاملة */
+.seclist .planrow{border:1px solid var(--glass-line);border-radius:12px;background:var(--field);margin:6px 0;padding:6px 9px}
+.seclist .planrow:first-of-type{border:1px solid var(--glass-line)}
+.seclist .planrow .flat6{padding:0}
+.seclist .planrow .amt .link{min-height:30px;font-size:12px}
+.seclist .planrow .repchip{font-size:11px;padding:2px 8px}
+.seclist .planrow .t{font-size:14px}
+.seclist .planrow .m{font-size:11px}
