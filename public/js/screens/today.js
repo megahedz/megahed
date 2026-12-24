@@ -257,10 +257,14 @@ export function routineSheet() {
 }
 
 export async function todayView() {
-  const t = await api('GET', '/api/today'); const h = t.household; const hb = t.habits;
+  // الرئيسية كانت بتستنى طلبين ورا بعض؛ بقوا مع بعض
+  const [t, due] = await Promise.all([
+    api('GET', '/api/today'),
+    api('GET', '/api/reminders/due').catch(() => ({ items: [], missed: [] })),
+  ]);
+  const h = t.household; const hb = t.habits;
   state.unread = Number(t.unread || 0); state.month = t.month;
   // اللي وقته عدّى النهارده بيتعرض في الإعدادات تحت التنبيهات، مش على الرئيسية
-  const due = await api('GET', '/api/reminders/due').catch(() => ({ items: [], missed: [] }));
   state.missed = due.missed || [];
   const read = (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })();
   const pr = t.prayer; const cur = hb.adhkar;

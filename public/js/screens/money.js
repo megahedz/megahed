@@ -5,8 +5,11 @@ import { render } from '../router.js';
 
 export async function moneyView() {
   const month = state.moneyMonth || state.me.month;
-  const d = await api('GET', `/api/plan?month=${month}`);
-  const m = await api('GET', `/api/money?month=${month}`).catch(() => ({ accounts: [] }));
+  // الطلبين مستقلين: بالتوازي مش واحد ورا التاني (الشاشة كانت بتستنى ~٢×زمن الشبكة)
+  const [d, m] = await Promise.all([
+    api('GET', `/api/plan?month=${month}`),
+    api('GET', `/api/money?month=${month}`).catch(() => ({ accounts: [] })),
+  ]);
   // بند الجمعية بيتعرض من تاب الجمعية نفسه (auto)، فمفيش تعديل ولا إلغاء عليه هنا —
   // الرقم واحد في المكانين، والتعديل من تاب الجمعية.
   const autoRow = (r) => `<div class="planrow auto">
