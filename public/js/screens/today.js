@@ -15,9 +15,9 @@ export const KIND_SUB = (r) => (r.kind === 'wird' ? 'ورد' : r.kind === 'quran
 // الرئيسية نفسها مش محتاجة اختصار، والمالك بس بيشوف شاشاته.
 // الشورت كت: ٤ حاجات بس، ومش موجودة في التاب بار — اللي في البار بيتلمس من البار.
 // أربعة = سطر واحد كامل، فمفيش صف تاني بيتخبى تحت زر الإضافة.
+// كل شاشات القائمة، مش ٤ بس — بتلتف في شبكة ٤ في السطر
 const quickFor = () => MENU_SCREENS
-  .filter(([k]) => !TAB_KEYS.has(k) && (!OWNER_ONLY.has(k) || state.me.role === 'owner'))
-  .slice(0, 4);
+  .filter(([k]) => !TAB_KEYS.has(k) && (!OWNER_ONLY.has(k) || state.me.role === 'owner'));
 
 export function todayRows(hb) {
   const rows = [];

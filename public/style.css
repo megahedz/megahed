@@ -1355,3 +1355,5 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 .greet>span{white-space:nowrap;font-size:11px}
 .greet .hclock{font-size:11px}
 header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
+/* «روح على طول»: كل الشاشات، والاسم بيلتف سطرين بدل ما يتقص */
+.qgrid .qtile span:last-child{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.15;font-size:11px;text-align:center}
