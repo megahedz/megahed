@@ -702,10 +702,28 @@ public class MainActivity extends Activity {
     }
 
     /** the system bars go away and the screen turns with the phone while a video is playing */
+    /**
+     * النوتش: من غير السطر ده، النافذة مابتتمددش جوه منطقة القطع، فالفيديو بيقف عند
+     * النوتش ويسيب سواد حواليه حتى وهو «ملء الشاشة». ALWAYS على أندرويد ١١+ وSHORT_EDGES قبلها.
+     */
+    private void setCutout(boolean on) {
+        try {
+            if (Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode = on
+                    ? (Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                                                   : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES)
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                getWindow().setAttributes(lp);
+            }
+        } catch (Throwable t) { say("cutout: " + t); }
+    }
+
     private void applyFullscreen(boolean on) {
         fullscreen = on;
         try {
             if (on) {
+                setCutout(true);
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR);
                 if (Build.VERSION.SDK_INT >= 30) {
@@ -717,6 +735,7 @@ public class MainActivity extends Activity {
                         | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
                 }
             } else {
+                setCutout(false);
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                 if (Build.VERSION.SDK_INT >= 30) {

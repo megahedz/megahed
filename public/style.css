@@ -1378,3 +1378,7 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .seclist .planrow .repchip{font-size:11px;padding:2px 8px}
 .seclist .planrow .t{font-size:14px}
 .seclist .planrow .m{font-size:11px}
+/* ملء الشاشة على المتصفح: تغطية النوتش بالـsafe-area بدل ما الفيديو يقف عند القطع */
+#sheetwrap.pfull{padding:0;inset:0}
+#sheetwrap.pfull .pstage{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#sheetwrap.pfull .pctl{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
