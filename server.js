@@ -3305,6 +3305,9 @@ route('POST', '/api/plan/salary', {}, async ({ user, body }) => {
   return { ok: true, salary: fromP(amount) };
 });
 route('POST', '/api/plan/items', {}, async ({ user, body }) => {
+  // الجمعية سجل واحد في جدول rotations (تاب الجمعية). بند يدوي في قسم الجمعية معناه
+  // رقمين لنفس الحاجة، فبنرفضه ونقول الطريق الصح.
+  if (body.section === 'jam3eya') throw bad('الجمعية بتتضاف من تاب الجمعية (أو من كارت الجمعية في مصروفات شهرية) — نفس السجل');
   const month = okMonth(body.month) ? body.month : thisMonth();
   const p = await ensurePlan(user.household_id, month);
   const section = PLAN_SECTIONS.some(([k]) => k === body.section) ? body.section : 'home';

@@ -1,6 +1,6 @@
 // شهري: خطة الشهر وفلوسه.
 
-import { $app, act, api, egp, esc, formSheet, ICON, KINDS, monthName, nf, norm, shell, shiftMonth, state, swipePeriod } from '../core.js';
+import { $app, act, api, egp, esc, formSheet, ICON, KINDS, monthName, nf, norm, shell, shiftMonth, state, swipePeriod, toast } from '../core.js';
 import { render } from '../router.js';
 
 export async function moneyView() {
@@ -27,8 +27,8 @@ export async function moneyView() {
       </div>
       ${r.boxes.length ? `<div class="boxes">${r.boxes.map((b) => `<label class="box"><span>${esc(b.label)}</span><input inputmode="decimal" data-box="${b.id}" value="${b.paid ?? ''}" placeholder="${b.amount ? nf.format(b.amount) : '0'}"></label>`).join('')}</div>` : ''}
     </div>`)).join('') : '<div class="empty">مفيش بنود</div>'}
-    ${s.key === 'jam3eya' ? `<div class="sub mt8">الأرقام دي من <a class="link" href="#/rotations">تاب الجمعية</a> نفسها — نفس المصدر، مش حساب تاني.</div>` : ''}
-    <button class="btn alt sm addbtn mt10" data-addbtn="${s.key}">+ بند في ${esc(s.label)}</button>
+    ${s.key === 'jam3eya' ? `<div class="sub mt8">الأرقام دي من <a class="link" href="#/rotations">تاب الجمعية</a> نفسها — نفس السجل. أي إضافة أو تعديل أو حذف من أي ناحية بيبان في التانية.</div>` : ''}
+    <button class="btn alt sm addbtn mt10" data-addbtn="${s.key}">${s.key === 'jam3eya' ? '+ جمعية جديدة' : `+ بند في ${esc(s.label)}`}</button>
     <div class="row total"><span>إجمالي ${esc(s.label)}</span><b>${egp(s.total)}</b></div>
   </section>`;
   shell('money', `
@@ -60,7 +60,28 @@ export async function moneyView() {
     fields: [{ name: 'amount', placeholder: 'المرتب', inputmode: 'decimal', value: d.salary || '', wide: true }],
     onSubmit: (v) => api('POST', '/api/plan/salary', { month, amount: norm(v.amount) }),
   });
+  // الجمعية سجل واحد: الزرار بيكتب في نفس جدول تاب الجمعية (rotations)، مش بند في الخطة.
+  // فالإضافة من هنا بتظهر في التاب، والتعديل/الحذف من التاب بيبانوا هنا — من غير أي عدّ مزدوج.
+  const newRotation = () => formSheet({
+    title: 'جمعية جديدة', submit: 'إضافة',
+    fields: [
+      { name: 'name', placeholder: 'اسم الجمعية (جمعية الشغل، جمعية العيلة…)', required: true, max: 80, wide: true },
+      { name: 'share', placeholder: 'الشريك في الشهر', inputmode: 'decimal' },
+      { name: 'participants', placeholder: 'عدد المشاركين', inputmode: 'numeric', value: 10 },
+      { name: 'start_date', type: 'date', value: new Date().toISOString().slice(0, 10) },
+      { name: 'slots', placeholder: 'أدواري أنا (أرقام مفصولة بفاصلة، مثال: 3)', inputmode: 'numeric' },
+    ],
+    onSubmit: async (v) => {
+      await api('POST', '/api/rotations', {
+        name: v.name, share: norm(v.share), participants: Number(norm(v.participants)) || 10,
+        start_date: v.start_date || new Date().toISOString().slice(0, 10),
+        slots: String(v.slots || '').split(',').map((x) => Number(String(x).trim())).filter((x) => x >= 1),
+      });
+      toast('اتضافت — وهي نفسها في تاب الجمعية');
+    },
+  });
   $app.querySelectorAll('[data-addbtn]').forEach((b) => {
+    if (b.dataset.addbtn === 'jam3eya') { b.onclick = newRotation; return; }
     const label = (d.sections.find((x) => x.key === b.dataset.addbtn) || {}).label || '';
     b.onclick = () => formSheet({
       title: `بند جديد في ${label}`, submit: 'إضافة',

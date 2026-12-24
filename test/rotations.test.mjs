@@ -100,6 +100,32 @@ try {
     assert.ok(!jam.rows.some((r) => r.label === 'قسط الجمعية' && !r.auto), 'والبند اليدوي القديم اتشال عشان مايتحسبش مرتين');
     assert.equal(plan.sections.find((s) => s.key === 'credit').rows.length >= 0, true, 'والكريديت كارد في كارت لوحده');
     ok('مصروفات شهرية: الجمعية من تاب الجمعية نفسه (' + plan.rotations.monthly + ' ج) — رقم واحد في المكانين');
+
+    // 7. سجل واحد: إضافة من كارت الجمعية (POST /api/rotations) بتظهر في التاب والكارت،
+    //    والحذف من التاب بيشيلها من الكارت. وبند يدوي في قسم الجمعية مرفوض.
+    const before = (await him('GET', '/api/plan')).body.sections.find((s2) => s2.key === 'jam3eya').rows.filter((r) => r.auto).length;
+    const made = await him('POST', '/api/rotations', { name: 'جمعية الكارت', share: '900', participants: 5, start_date: TODAY, slots: [1] });
+    assert.equal(made.status, 200, 'الزرار بيعمل سجل جمعية حقيقي');
+    const afterAdd = (await him('GET', '/api/plan')).body.sections.find((s2) => s2.key === 'jam3eya');
+    assert.equal(afterAdd.rows.filter((r) => r.auto).length, before + 1, 'وبيبان في كارت الجمعية على طول');
+    const rowNew = afterAdd.rows.find((r) => r.auto && r.label === 'جمعية الكارت');
+    assert.ok(rowNew && rowNew.amount === 900, 'بنفس الشريك اللي اتكتب');
+    const inTab = (await him('GET', '/api/rotations')).body.rotations.find((r) => r.name === 'جمعية الكارت');
+    assert.ok(inTab, 'ونفس السجل موجود في تاب الجمعية');
+    assert.equal(inTab.share, rowNew.amount, 'والرقم واحد في المكانين');
+    // تعديل من التاب بيبان في الكارت
+    await him('PATCH', '/api/rotations/' + inTab.id, { share: '1200' });
+    const afterEdit = (await him('GET', '/api/plan')).body.sections.find((s2) => s2.key === 'jam3eya').rows.find((r) => r.auto && r.label === 'جمعية الكارت');
+    assert.equal(afterEdit.amount, 1200, 'التعديل من التاب وصل للكارت');
+    // بند يدوي في قسم الجمعية مرفوض
+    const manual = await him('POST', '/api/plan/items', { month: plan.month, section: 'jam3eya', label: 'جمعية بإيدي', amount: '500' });
+    assert.equal(manual.status, 400, 'بند يدوي في الجمعية مرفوض — سجل واحد بس');
+    // الحذف من التاب بيشيلها من الكارت
+    await him('DELETE', '/api/rotations/' + inTab.id);
+    const afterDel = (await him('GET', '/api/plan')).body.sections.find((s2) => s2.key === 'jam3eya');
+    assert.ok(!afterDel.rows.some((r) => r.auto && r.label === 'جمعية الكارت'), 'والحذف من التاب شالها من الكارت');
+    assert.equal(afterDel.rows.filter((r) => r.auto).length, before, 'والعدد رجع زي الأول');
+    ok('الجمعية سجل واحد: إضافة من الكارت، تعديل وحذف من التاب — كله بيبان في الاتنين');
   }
 } finally {
   srv.kill(); await db.drop();
