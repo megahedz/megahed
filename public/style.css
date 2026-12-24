@@ -1406,3 +1406,12 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .rbtn{width:32px;height:32px;border-radius:10px;border:0;background:var(--accent-soft);color:var(--accent);font-size:16px;line-height:1;display:grid;place-items:center}
 .rq{width:52px;height:32px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px}
 .ru{font-size:11px;color:var(--ink2)}
+/* شيت الاستوك: أسماء فريدة عشان مفيش ستايل عام يغلبها */
+.mrlist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.mrrow{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--glass-line);border-radius:12px;background:var(--field);width:100%}
+.mrrow .mrname{flex:1 1 auto;min-width:0;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrrow .mrctl{flex:0 0 auto;display:flex;align-items:center;gap:6px}
+.mrrow .mrbtn{width:32px;height:32px;flex:0 0 32px;border-radius:10px;border:0;background:var(--accent-soft);color:var(--accent);font-size:16px;line-height:1;display:grid;place-items:center}
+.mrrow .mrq{width:54px;flex:0 0 54px;height:32px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;padding:0}
+.mrrow .mrun{font-size:11px;color:var(--ink2);white-space:nowrap}
+.mrrow .mrname .mrun{margin-inline-start:6px;font-weight:500}

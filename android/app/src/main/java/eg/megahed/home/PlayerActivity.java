@@ -49,6 +49,9 @@ public class PlayerActivity extends Activity {
     private SeekBar bar;
     private boolean seeking = false;
     private long seekStart = 0, seekTo = 0, lastTap = 0;
+    private TextView hint;
+    private android.os.Handler hideHandler;
+    private Runnable hintRunnable, hideRunnable;
     private boolean playing = true, audioOnly = false, controlsShown = true;
     private String url = "", name = "", next = "";
     private long startMs = 0;
@@ -152,7 +155,13 @@ public class PlayerActivity extends Activity {
         exit.setGravity(Gravity.CENTER);
         exit.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(36)));
         exit.setOnClickListener(v -> finish());
+        TextView back10 = pill("⏪ ١٠");
+        back10.setOnClickListener(v -> skip(-10000));
+        TextView fwd10 = pill("١٠ ⏩");
+        fwd10.setOnClickListener(v -> skip(10000));
+        bar2.addView(back10);
         bar2.addView(btnPlay);
+        bar2.addView(fwd10);
         bar2.addView(bar);
         bar2.addView(tracks);
         bar2.addView(exit);
@@ -271,6 +280,56 @@ public class PlayerActivity extends Activity {
         controlsShown = !controlsShown;
         controls.setVisibility(controlsShown ? View.VISIBLE : View.GONE);
         topBar.setVisibility(controlsShown ? View.VISIBLE : View.GONE);
+        if (controlsShown) armHide();
+    }
+
+    /** الشريط يختفي لوحده بعد ٣ ثواني من غير لمس (زي أي مشغّل) */
+    private void armHide() {
+        try {
+            if (hideHandler == null) hideHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+            hideHandler.removeCallbacks(hideRunnable);
+            hideHandler.postDelayed(hideRunnable, 3000);
+        } catch (Throwable ignored) { }
+    }
+
+    /** زر مدوّر بنفس الحجم لكل الأزرار */
+    private TextView pill(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(13f);
+        t.setGravity(Gravity.CENTER);
+        t.setBackgroundResource(R.drawable.pbtn);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(36));
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    /** مؤشر السحب: بيبان نص ثانية ويقول إنت فين */
+    private void flash(String text) {
+        try {
+            if (hint == null) {
+                hint = new TextView(this);
+                hint.setTextColor(Color.WHITE);
+                hint.setTextSize(16f);
+                hint.setGravity(Gravity.CENTER);
+                hint.setBackgroundResource(R.drawable.pchip);
+                hint.setPadding(dp(16), dp(8), dp(16), dp(8));
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+                ((FrameLayout) hint.getParent() == null ? new FrameLayout(this) : new FrameLayout(this)).removeAllViews();
+                root.addView(hint, lp);
+            }
+            hint.setText(text);
+            hint.setVisibility(View.VISIBLE);
+            if (hideHandler == null) hideHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+            hideHandler.removeCallbacks(hintRunnable);
+            hideHandler.postDelayed(hintRunnable, 700);
+        } catch (Throwable ignored) { }
+    }
+
+    private void skip(long ms) {
+        try { if (player != null) player.setTime(Math.max(0, player.getTime() + ms)); } catch (Throwable ignored) { }
     }
 
     /** السرعة: من ٠٫٥ لـ٢ — مفيدة للمحاضرات وللفيديو الطويل */

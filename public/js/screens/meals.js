@@ -64,13 +64,13 @@ export async function mealsView() {
   const restockSheet = (data) => {
     const items = (data.items || []).map((x) => ({ ...x, q: Number(x.qty) || 0 }));
     if (!items.length) { toast('مفيش حاجة في التلاجة تتعمل عليها استوك'); return; }
-    const rows = items.map((x) => `<div class="rrow" data-rid="${x.id}">
-      <span class="rn">${esc(x.name)}</span>
-      <span class="rctl"><button type="button" class="rbtn" data-rdec="${x.id}">−</button><input class="rq" data-rq="${x.id}" inputmode="decimal" value="${x.q}"><span class="ru">${esc(x.unit || '')}</span><button type="button" class="rbtn" data-rinc="${x.id}">+</button></span>
+    const rows = items.map((x) => `<div class="mrrow" data-rid="${x.id}">
+      <span class="mrname">${esc(x.name)}<span class="mrun">${esc(x.unit || '')}</span></span>
+      <span class="mrctl"><button type="button" class="mrbtn" data-rdec="${x.id}">−</button><input class="mrq" data-rq="${x.id}" inputmode="decimal" value="${x.q}"><button type="button" class="mrbtn" data-rinc="${x.id}">+</button></span>
     </div>`).join('');
     const el = sheet(`<h2>استوك الشهر</h2>
       <div class="sub">عدّل الكميات اللي عندك دلوقتي، والحفظ بيخصم الفرق من الاستوك.</div>
-      <div class="rlist">${rows}</div>
+      <div class="mrlist">${rows}</div>
       <button class="btn mt12" id="rsave" type="button">احفظ الاستوك</button>
       <button class="btn ghost mt8" id="rcancel" type="button">اقفل</button>`);
     el.querySelector('#rcancel').onclick = closeSheet;
