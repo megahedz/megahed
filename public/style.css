@@ -1264,3 +1264,10 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 :root[data-theme=dark] .btn.danger.solid{background:#d1435b;color:#fff}
 .coffeecard2 .cup svg{fill:currentColor;stroke:none;color:var(--ink2);opacity:.34}
 .coffeecard2 .cup.on svg{color:var(--accent);opacity:1}
+/* مشغّل الميديا: شريط تحكّم ظاهر دايماً تحت الصورة — تشغيل/إيقاف، تقدّم، وقت، ملء الشاشة */
+.pctl{display:flex;align-items:center;gap:8px;padding:10px 2px 0;flex-wrap:nowrap}
+.pbtn{flex:0 0 auto;width:40px;height:40px;border:0;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-size:15px;line-height:1;display:grid;place-items:center}
+.pseek{flex:1 1 auto;min-width:0;width:auto;height:6px;appearance:none;-webkit-appearance:none;background:var(--accent-soft);border-radius:999px}
+.pseek::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:0}
+.pseek::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--accent)}
+#sheetwrap.pfull .pctl{padding:12px 14px 20px}

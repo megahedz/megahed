@@ -3379,15 +3379,35 @@ const thumbUrl = (id) => `/api/media/thumb/${encodeURIComponent(id)}`;
 const coverCache = new Map();
 const COVER_TTL = 10 * 60e3;
 const COVER_MAX = 500;
+// الكوفر بيدوّر جوه الفولدر لحد ما يلاقي حاجة تتفرج: صورة، وإلا فيديو ليه صورة مصغّرة،
+// وإلا ينزل فولدر جوّه (مستويين بالكتير). المكتبة الحقيقية فولدرات جوه فولدرات، والنداء
+// القديم كان بيبص على أول ٨ عناصر على المستوى الأول بس — فمعظم الفولدرات كانت بتطلع من
+// غير صورة خالص، والكارت يبان كأنه فولدر فاضي.
+const COVER_SUBDIRS = 3;                        // مانفترش الشجرة: ٣ فولدرات لكل مستوى
+async function coverIn(id, depth, deadline) {
+  if (Date.now() > deadline) return null;
+  let items;
+  try { ({ items } = await dlnaBrowse(id, { count: 12, timeout: 4000 })); } catch { return null; }
+  const files = items.filter((i) => !i.is_dir);
+  const isImg = (i) => i.kind === 'image' || String(i.mime || '').startsWith('image/');
+  const img = files.find((i) => isImg(i) && i.thumb) || files.find(isImg);
+  if (img) return { id: img.id, title: img.title, small: !!img.thumb };
+  // فولدر أفلام: صورة الغلاف بتيجي من صورة الفيلم المصغّرة
+  const vid = files.find((i) => i.thumb && (i.kind === 'video' || i.kind === 'audio'));
+  if (vid) return { id: vid.id, title: vid.title, small: true };
+  if (depth >= 2) return null;
+  for (const d of items.filter((i) => i.is_dir).slice(0, COVER_SUBDIRS)) {
+    if (Date.now() > deadline) break;
+    const got = await coverIn(d.id, depth + 1, deadline);
+    if (got) return got;
+  }
+  return null;
+}
 async function coverOf(id) {
   const hit = coverCache.get(id);
   if (hit && Date.now() - hit.at < COVER_TTL) return hit.cover;
   let cover = null;
-  try {
-    const { items } = await dlnaBrowse(id, { count: 8, timeout: 5000 });
-    const img = items.find((i) => !i.is_dir && (i.kind === 'image' || String(i.mime || '').startsWith('image/')));
-    if (img) cover = { id: img.id, title: img.title, small: !!img.thumb };
-  } catch { cover = null; }                     // فولدر مش مقروء: كارت من غير صورة، مفيش خطأ
+  try { cover = await coverIn(id, 0, Date.now() + 8000); } catch { cover = null; }
   if (coverCache.size > COVER_MAX) coverCache.clear();
   coverCache.set(id, { cover, at: Date.now() });
   return cover;
