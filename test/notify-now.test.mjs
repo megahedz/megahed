@@ -22,5 +22,9 @@ try {
   ok('التذكير التجريبي: السيرفر بيعمله، والفون بيسحبه من نفس مسار التذكيرات');
   const polls = await him('GET', '/api/reminders/polls');
   assert.ok(JSON.stringify(polls.body).includes(made.body.key), 'وسجل السحب بيبان فيه إن الفون سأل وهو جواه');
-  ok('سجل السحب بيثبت إن الفون سأل والتذكير كان في الرد');
+  assert.ok(polls.body.summary, 'ومعاه ملخص جاهز للتشخيص');
+  assert.ok(polls.body.summary.total >= 1 && polls.body.summary.last_hour >= 1, 'الملخص بيعدّ الأسئلة في آخر ساعة: ' + JSON.stringify(polls.body.summary));
+  assert.equal(polls.body.summary.ips >= 1, true, 'وبيقول من كام عنوان');
+  assert.ok(polls.body.summary.last_at, 'ووقت آخر سؤال');
+  ok('سجل السحب بيثبت إن الفون سأل والتذكير كان في الرد، والملخص بيجاوب على طول');
 } finally { srv.kill(); await db.drop(); }

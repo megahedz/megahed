@@ -3,6 +3,7 @@
 import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, SCREEN_HUE, TAB_KEYS, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
 import { pi } from '/icons.js';
 import { freshNews } from './news.js';
+import { maybeFirstRunGuide } from '../push.js';
 import { render } from '../router.js';
 
 export const KIND_SUB = (r) => (r.kind === 'wird' ? 'ورد' : r.kind === 'quran' ? 'حفظ'
@@ -328,6 +329,7 @@ export async function todayView() {
   bindTicks($app);
   loadLive();
   loadNewsRot();
+  maybeFirstRunGuide();
   const mini = document.getElementById('srvmini');
   if (mini) loadServerMini(mini);
   // المواعيد بتتعلّم زيّ الورد: علامة لكل يوم

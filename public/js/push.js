@@ -1,6 +1,52 @@
 // التنبيهات: الاشتراك، والتشخيص، وسطر «فات النهارده».
 
-import { api, handTokenToShell, toast } from './core.js';
+import { api, closeSheet, esc, handTokenToShell, sheet, toast } from './core.js';
+import { brandGuide, guideChecks, guideNeeds } from './guide.js';
+
+// دليل أول تشغيل: بيظهر لوحده مرة واحدة بعد التركيب، وبعد كده لما أي فحص في السلسلة يبقى عطلان
+// (مرة في كل فتحة، مش مع كل تنقل). وزرايره بتروح لإعدادات أندرويد الصح.
+let guideOpen = false, guideShown = false;
+
+export function openGuide() {
+  const sn = shellNotify();
+  if (!sn) { toast('الدليل ده في التطبيق بس'); return; }
+  const d = shellDiagRaw();
+  const g = brandGuide(d && d.mfr);
+  const checks = d ? guideChecks(d) : [];
+  guideOpen = true;
+  const done = () => {
+    guideOpen = false;
+    try { if (sn.guideDone) sn.guideDone(); } catch { /* شل قديم */ }
+    closeSheet();
+  };
+  const s = sheet(`<div class="f"><h2>تشغيل الإشعارات على الموبايل</h2>
+    <div class="sub">التذكيرات بتوصل من التطبيق نفسه. أربع خطوات بسيطة وخلاص — ولو حاجة مش مظبوطة، الزر جنبها بيفتح الإعداد الصح.</div>
+    ${checks.map((c) => `<div class="sub mt6">${c.ok ? 'تمام' : 'عطلان'} · ${esc(c.label)}${c.ok ? '' : ` <button class="btn alt sm" data-gfix="${esc(c.key)}">إصلاح</button>`}</div>`).join('')}
+    <div class="sub mt10"><b>خطوات ${esc(g.name)}</b></div>
+    <ol class="sub">${g.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+    <button class="btn" id="gdone">تمام</button>
+    <button class="btn ghost" id="glater" type="button">بعدين</button></div>`);
+  s.querySelector('#gdone').onclick = done;
+  s.querySelector('#glater').onclick = done;
+  s.querySelectorAll('[data-gfix]').forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset.gfix;
+      try {
+        if (k === 'exact') sn.askExact();
+        else if (k === 'service') sn.enable();
+        else sn.settings(k === 'notif' ? 'notif' : k === 'channel' ? 'channel' : k === 'battery' ? 'battery' : 'app');
+      } catch { toast('افتح الإعدادات بالإيد من إعدادات الموبايل'); }
+    };
+  });
+}
+
+/** أول تشغيل بعد التركيب، أو لما فحص في السلسلة يبقى عطلان (مرة في الفتحة). */
+export function maybeFirstRunGuide() {
+  if (guideOpen || !shellNotify()) return;
+  const d = shellDiagRaw();
+  if (!d) return;
+  if (d.guide === true || (guideNeeds(d) && !guideShown)) { guideShown = true; openGuide(); }
+}
 
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 // inside the phone app there is no Notification API at all: the shell raises them natively, so the page
@@ -78,7 +124,7 @@ export const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4);
  * لو المنبّهات الدقيقة ممنوعة أو البطارية محسّنة، مابنقولش «بتوصل والبرنامج مقفول» — بنقول الحقيقة.
  */
 export function pushHeadline(d, ps) {
-  if (!d || !d.run === undefined) return null;
+  if (!d || d.run === undefined) return null;
   if (d.perm === false) return { on: false, title: 'مقفولة', sub: 'أندرويد مرفّض إذن الإشعارات للتطبيق. افتح إعدادات إشعارات التطبيق من تحت واسمح.' };
   if (d.allowed === false) return { on: false, title: 'مقفولة', sub: 'الإذن ممنوح، بس إشعارات التطبيق مقفولة من إعدادات النظام.' };
   if (Number(d.ch) === 0) return { on: false, title: 'مقفولة', sub: 'قناة التذكيرات نفسها مقفولة في إعدادات الإشعارات.' };

@@ -1,7 +1,7 @@
 // حسابك: هويتك، دعوة المدام، النسخة الاحتياطية، والخروج.
 
 import { act, api, cairoNow, closeSheet, esc, go, shell, sheet, state, time12, toast } from '../core.js';
-import { disablePush, enablePush, missedLine, pushHeadline, pushState, shellDiag, shellDiagRaw, shellNotify } from '../push.js';
+import { disablePush, enablePush, missedLine, openGuide, pushHeadline, pushState, shellDiag, shellDiagRaw, shellNotify } from '../push.js';
 import { render } from '../router.js';
 import { usersPanel } from './control.js';
 
@@ -17,7 +17,8 @@ export async function accountView() {
   <div class="mnav"><b>حسابك</b><span></span></div>
   <section class="card"><h2>التنبيهات</h2>
     <div class="row flat"><div><div class="t" id="pushtitle">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m" id="pushsub">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
-    ${ps.on ? '<button class="btn alt sm" id="pushtest">جرّب إشعار</button><button class="btn ghost sm" id="serverpush">جرّب من السيرفر</button><button class="link muted13" id="pushoff">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}</div>
+    ${ps.on ? '<button class="btn alt sm" id="pushtest">جرّب إشعار</button><button class="btn ghost sm" id="serverpush">جرّب من السيرفر</button><button class="link muted13" id="pushoff">اقفل</button>' : '<button class="btn alt sm" id="pushon">شغّل</button>'}
+    ${shellNotify() ? '<button class="btn ghost sm" id="notifguide">دليل التشغيل</button>' : ''}</div>
     <div class="sub mt8" id="pushdiag"></div>
     ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
     <div class="sub mt8" id="alarmline"></div>
@@ -77,16 +78,22 @@ export async function accountView() {
     // القناة نفسها مكتومة: القناة بتتعمل مرة واحدة، واسمها القديم كان زي قناة الخدمة بالظبط،
     // فممكن يكون كتم «تذكيرات البيت» بالغلط وهو فاكر إنه بيكتم سطر الخدمة.
     if (raw && Number(raw.ch) === 0) fixes.push(['channel', 'افتح قناة التذكيرات', 'قناة «تذكيرات البيت» مكتومة من إعدادات أندرويد. من الشاشة اللي هتفتح: خلّيها مسموحة.']);
-    if (raw && !raw.batt) fixes.push(['battery', 'افتح إعدادات البطارية', 'أندرويد ممكن يقفل الخدمة وهي شغالة. استثني التطبيق من تحسين البطارية.']);
-    fixes.push(['app', 'افتح إعدادات التطبيق', 'لو فيه حاجة تانية مقفولة (منبّهات دقيقة، بيانات في الخلفية).']);
+    if (raw && raw.exact === false) fixes.push(['exact', 'اسمح بالمنبّهات الدقيقة', 'أندرويد مش مدّي إذن المنبّهات الدقيقة، فالتذكير ممكن يتأخر دقايق.']);
+    if (raw && raw.batt === false) fixes.push(['battery', 'افتح إعدادات البطارية', 'أندرويد ممكن يقفل الخدمة وهي شغالة. استثني التطبيق من تحسين البطارية.']);
+    fixes.push(['app', 'افتح إعدادات التطبيق', 'لو فيه حاجة تانية مقفولة (بيانات في الخلفية، أو بدء تشغيل تلقائي).']);
     pdl.insertAdjacentHTML('beforeend', fixes.map(([k, label, why]) =>
       `<div class="mt8"><button class="btn alt sm" data-fix="${k}">${esc(label)}</button><div class="sub mt6">${esc(why)}</div></div>`).join(''));
     pdl.querySelectorAll('[data-fix]').forEach((b) => { b.onclick = () => act(async () => {
       const sn = shellNotify();
-      if (!sn || !sn.settings) { toast('الإعدادات دي في التطبيق بس'); return; }
-      sn.settings(b.dataset.fix);
+      if (!sn) { toast('الإعدادات دي في التطبيق بس'); return; }
+      try {
+        if (b.dataset.fix === 'exact') sn.askExact();
+        else sn.settings(b.dataset.fix);
+      } catch { toast('افتح الإعدادات بالإيد من إعدادات الموبايل'); }
     }); });
   });
+  const ng = document.getElementById('notifguide');
+  if (ng) ng.onclick = () => openGuide();
   // التطبيق: رقم البناء اللي على الموبايل، واللي على السيرفر، والتحديث من جوّه البرنامج نفسه
   const upBox = document.getElementById('appup');
   if (upBox) {

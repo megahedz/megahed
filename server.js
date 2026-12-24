@@ -3977,11 +3977,19 @@ route('GET', '/api/reminders/due', {}, async ({ user, req }) => {
   // «مفيش حاجة مستنية» و«كان فيه حاجة ووقتها فات»
   return { now: hhmm(), items, missed: items.missed || [], upcoming: await upcomingFor(user) };
 });
-// سجل الأسئلة للمالك: «الموبايل سأل امتى، وكان فيه إيه» — تشخيص الإشعارات اللي مش بتوصل
-route('GET', '/api/reminders/polls', { owner: true }, async ({ user }) => ({
-  polls: (await all(`SELECT to_char(at AT TIME ZONE 'Africa/Cairo','YYYY-MM-DD HH24:MI') AS at, items, keys, ip
-    FROM poll_log WHERE user_id=$1 ORDER BY id DESC LIMIT 30`, user.id)),
-}));
+// سجل الأسئلة للمالك: «الموبايل سأل امتى، وكان فيه إيه» — تشخيص الإشعارات اللي مش بتوصل.
+// summary بيجاوب على طول: آخر سؤال إمتى، وكام سؤال في آخر ساعة، ومن كام عنوان — من غير ما تعدّ بنفسك.
+route('GET', '/api/reminders/polls', { owner: true }, async ({ user }) => {
+  const polls = await all(`SELECT to_char(at AT TIME ZONE 'Africa/Cairo','YYYY-MM-DD HH24:MI') AS at, items, keys, ip
+    FROM poll_log WHERE user_id=$1 ORDER BY id DESC LIMIT 30`, user.id);
+  const s = await one(`SELECT count(*)::int AS total,
+      count(*) FILTER (WHERE at > now() - interval '1 hour')::int AS last_hour,
+      count(*) FILTER (WHERE at > now() - interval '24 hours')::int AS last_day,
+      count(DISTINCT ip)::int AS ips,
+      to_char(max(at) AT TIME ZONE 'Africa/Cairo','YYYY-MM-DD HH24:MI') AS last_local
+    FROM poll_log WHERE user_id=$1`, user.id);
+  return { polls, summary: { total: s.total, last_hour: s.last_hour, last_day: s.last_day, ips: s.ips, last_at: s.last_local || null } };
+});
 
 route('GET', '/api/push/key', {}, async ({ user }) => ({
   key: VAPID ? VAPID.publicKey : null,

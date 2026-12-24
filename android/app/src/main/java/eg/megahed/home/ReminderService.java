@@ -71,6 +71,10 @@ public class ReminderService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, getString(R.string.rem_channel), NotificationManager.IMPORTANCE_HIGH);
             ch.setShowBadge(true);
+            // القناة العالية لازم تبان على شاشة القفل، وبصوت واهتزاز — من غيرها التذكير ييجي ساكت
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            ch.enableVibration(true);
+            ch.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION), null);
             NotificationChannel quiet = new NotificationChannel(QUIET, getString(R.string.svc_channel), NotificationManager.IMPORTANCE_MIN);
             quiet.setShowBadge(false);
             quiet.setSound(null, null);

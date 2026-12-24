@@ -783,9 +783,20 @@ public class MainActivity extends Activity {
                 o.put("ch", imp);
                 o.put("exact", AlarmScheduler.exactAllowed(MainActivity.this));
                 o.put("batt", ReminderService.batteryOk(MainActivity.this));
+                // الشركة المصنّعة بتحدد خطوات إعدادات البطارية والتشغيل التلقائي في دليل أول تشغيل
+                String mfr = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase();
+                o.put("mfr", mfr);
+                // الدليل بيتعرض لوحده مرة واحدة بعد التركيب لحد ما يقفله
+                o.put("guide", !p.getBoolean("guide_done", false));
                 return o.toString();
             } catch (Throwable t) { say("diag: " + t); return "{}"; }
         }
+        /** اتقفل دليل أول تشغيل: مش هيتعرض لوحده تاني، بس زرار «دليل التشغيل» في الكارت لسه بيفتحه */
+        @JavascriptInterface public void guideDone() {
+            try { Prefs.of(MainActivity.this).edit().putBoolean("guide_done", true).apply(); }
+            catch (Throwable ignored) { }
+        }
+
         /** فتح شاشة الإعدادات الصح للعطل اللي على الكارت: إذن الإشعارات، البطارية، أو التطبيق نفسه */
         @JavascriptInterface public void settings(String kind) {
             runOnUiThread(() -> {
