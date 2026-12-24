@@ -26,7 +26,10 @@ SHA=$(git rev-parse --short HEAD 2>/dev/null || echo nogit)
 # الباسورد والبصمة ورقم البناء من deploy/apk-key.sh: المفتاح مش بيتعمل هنا
 if ! keyout=$(MH_APP_DIR="$PWD" bash deploy/apk-key.sh); then die "البناء وقف عند مفتاح التوقيع (السبب فوق)"; fi
 eval "$keyout"
-docker run --rm -v "$PWD":/src -v "$PWD/android/keys":/src/android/keys:ro \
+# بنبني بنفس المستخدم اللي شغّل السكربت (مش root) عشان ملفات android/build تفضل ملكه
+# والبناء الجاي (والـ autodeploy) يقدر يكتب فيها من غير Permission denied.
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD":/src -v "$PWD/android/keys":/src/android/keys:ro \
   -e BUILD_SHA="$SHA" -e BUILD_CODE="$BUILD_CODE" \
   -e MH_KEY_PASS="$MH_KEY_PASS" -e MH_CERT_SHA256="$MH_CERT_SHA256" \
   mh-android || die "بناء الـ APK فشل"

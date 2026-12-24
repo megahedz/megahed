@@ -175,7 +175,9 @@ fi
 WT=$(mktemp -d "${TMPDIR:-/tmp}/mh-apk-XXXXXX")
 cleanup() {
   cd "$APP_DIR" 2>/dev/null || true
-  git worktree remove --force "$WT" >/dev/null 2>&1 || { rm -rf "$WT"; git worktree prune >/dev/null 2>&1 || true; }
+  git worktree remove --force "$WT" >/dev/null 2>&1 || { rm -rf "$WT" 2>/dev/null; git worktree prune >/dev/null 2>&1 || true; }
+  # نسخة شغل قديمة اتكتبت باسم root (من بناء قبل الإصلاح): نقول إزاي تتشال بدل ما نسيبها في السكات
+  if [ -d "$WT" ]; then echo "تنبيه: مجلد مؤقت فاضل ملك root: sudo rm -rf $WT" >&2; fi
 }
 trap cleanup EXIT
 
@@ -208,7 +210,10 @@ if ! keyout=$(MH_APP_DIR="$APP_DIR" MH_KEYS_DIR="$KEYS" MH_APK_IMAGE="$IMAGE" ba
 fi
 eval "$keyout"
 
-docker run --rm -e BUILD_SHA="$short_target" -e BUILD_CODE="$BUILD_CODE" \
+# بنبني بنفس المستخدم اللي شغّل السكربت (مش root): لو الحاوية كتبت باسم root، نسخة الشغل
+# المؤقتة بتفضل ملك root والتنظيف بعدها بيفشل (Permission denied).
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e BUILD_SHA="$short_target" -e BUILD_CODE="$BUILD_CODE" \
   -e MH_KEY_PASS="$MH_KEY_PASS" -e MH_CERT_SHA256="$MH_CERT_SHA256" \
   -v "$WT":/src -v "$KEYS":/src/android/keys:ro "$IMAGE" >>"$STATE/apk-docker.log" 2>&1 \
   || fail "بناء الـ APK جوه الصورة فشل — آخر سطور: $(tail -n 2 "$STATE/apk-docker.log" | tr '\n' ' ')"
