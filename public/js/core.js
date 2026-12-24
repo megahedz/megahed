@@ -349,6 +349,38 @@ export const wireDays = (form) => { const all = form.querySelector('[data-all]')
 
 export const pickedDays = (form) => [...form.querySelectorAll('input[name=days]:checked')].map((x) => x.value);
 
+// سحب أفقي بين الفترات (أسبوع/شهر): يمين = اللي فات، شمال = الجاي — نفس اتجاه أزرار الشاشة.
+// بيتحمّل على حاوية الشاشة، ومابيتدخّلش في أي تمرير رأسي أو تمرير أفقي طبيعي: لازم الحركة
+// تكون أفقية بنسبة واضحة وأكتر من ٦٠px، وإلا بنسيبها للمتصفح.
+export function swipePeriod(el, { prev, next } = {}) {
+  if (!el) return;
+  let x0 = null, y0 = 0, t0 = 0, axis = null;
+  el.addEventListener('touchstart', (e) => {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); axis = null;
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (x0 == null || axis) return;
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    const dx = Math.abs(t.clientX - x0), dy = Math.abs(t.clientY - y0);
+    if (dx > 12 || dy > 12) axis = dx > dy * 1.6 ? 'x' : 'y';
+  }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const t = (e.changedTouches && e.changedTouches[0]) || null;
+    const dx = t ? t.clientX - x0 : 0;
+    const dy = t ? t.clientY - y0 : 0;
+    const dt = Date.now() - t0;
+    const wasX = axis === 'x';
+    x0 = null; axis = null;
+    if (!wasX || dt > 900) return;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    if (dx > 0) { if (prev) prev(); } else if (next) next();
+  }, { passive: true });
+}
+
 export const routineRow = (r, { withDays } = {}) => {
   const mine = r.user_id === state.me.id;
   return `<div class="need ${r.done ? 'done' : ''}"><button class="check ${r.done ? 'on' : ''} dim" data-tick="${r.id}" ${mine ? '' : 'disabled'}>${r.done ? ICON.check : ''}</button>

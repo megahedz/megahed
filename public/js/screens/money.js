@@ -1,6 +1,6 @@
 // شهري: خطة الشهر وفلوسه.
 
-import { $app, ICON, KINDS, act, api, egp, esc, formSheet, monthName, nf, norm, shell, shiftMonth, state } from '../core.js';
+import { $app, act, api, egp, esc, formSheet, ICON, KINDS, monthName, nf, norm, shell, shiftMonth, state, swipePeriod } from '../core.js';
 import { render } from '../router.js';
 
 export async function moneyView() {
@@ -39,6 +39,11 @@ export async function moneyView() {
     ${m.accounts.length ? m.accounts.map((a) => `<div class="row" data-aid="${a.id}"><div><div class="t">${esc(a.name)}</div><div class="m">${KINDS[a.kind] || a.kind}</div></div><div><b>${egp(a.balance)}</b> <button class="link" data-aedit="${a.id}">تعديل</button></div></div>`).join('') : '<div class="empty">لسه مفيش حسابات</div>'}
     <button class="btn alt sm addbtn mt10" id="addacc">+ حساب جديد</button>
   </section>`);
+  // سحب: يمين = الشهر اللي فات، شمال = الجاي (نفس زرارين الشاشة)
+  swipePeriod(document.querySelector('main'), {
+    prev: () => { state.moneyMonth = shiftMonth(month, -1); render(); },
+    next: () => { state.moneyMonth = shiftMonth(month, 1); render(); },
+  });
   document.getElementById('pm').onclick = () => { state.moneyMonth = shiftMonth(month, -1); render(); };
   document.getElementById('nm').onclick = () => { state.moneyMonth = shiftMonth(month, 1); render(); };
   document.getElementById('editsal').onclick = () => formSheet({

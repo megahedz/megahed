@@ -1,6 +1,6 @@
 // الاحتياجات والاحتياجات الشهرية.
 
-import { $app, ICON, act, api, closeSheet, egp, esc, formSheet, go, monthName, nf, norm, sheet, shell, shiftMonth, state, toast } from '../core.js';
+import { $app, act, api, closeSheet, egp, esc, formSheet, go, ICON, monthName, nf, norm, sheet, shell, shiftMonth, state, swipePeriod, toast } from '../core.js';
 import { render } from '../router.js';
 
 export const VIA_AR = { cash: 'كاش', instalment: 'قسط على الكريديت كارد', invested: 'من المبلغ المستثمر' };
@@ -79,6 +79,11 @@ export async function needsView() {
   <section class="card"><h2>المصروفات المتكررة</h2><div class="sub">بتنزل لوحدها في قايمة كل شهر بمبلغها الحالي. لو غيّرت المبلغ، الشهور اللي فاتت بتفضل زي ما كانت.</div>
     ${d.recurring.map((r) => `<div class="row" data-rid="${r.id}"><div><div class="t">${esc(r.title)}</div><div class="m">آخر تعديل ${esc(r.changed_at)}</div></div><div><b>${egp(r.amount)}</b> <button class="link" data-a="redit">تعديل</button><button class="link red" data-a="rdel">إيقاف</button></div></div>`).join('')}
     <button class="btn alt sm addbtn mt10" id="addrec">+ متكرر جديد</button></section>`);
+  // سحب: يمين = الشهر اللي فات، شمال = الجاي
+  swipePeriod(document.querySelector('main'), {
+    prev: () => { state.needsMonth = shiftMonth(month, -1); render(); },
+    next: () => { state.needsMonth = shiftMonth(month, 1); render(); },
+  });
   document.getElementById('pm').onclick = () => { state.needsMonth = shiftMonth(month, -1); render(); };
   document.getElementById('nm').onclick = () => { state.needsMonth = shiftMonth(month, 1); render(); };
   const bf = document.getElementById('bf'); if (bf) bf.onsubmit = (e) => { e.preventDefault(); act(async () => { await api('PUT', '/api/budget', { month, amount: norm(new FormData(bf).get('amount')) }); toast('اتحفظ'); render(); }); };

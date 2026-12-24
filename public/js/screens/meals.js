@@ -1,7 +1,7 @@
 // نطبخ إيه: خطة أسبوع (فطار/غدا/عشا) من مكتبة أطباق البيت، واقتراح من اللي مش متخطّط،
 // وزرار واحد بيحوّل مكونات الأسبوع لمشتريات الشهر.
 
-import { ICON, act, api, closeSheet, esc, formSheet, monthName, nf, sheet, shell, toast } from '../core.js';
+import { act, api, closeSheet, esc, formSheet, ICON, monthName, nf, sheet, shell, swipePeriod, toast } from '../core.js';
 import { render } from '../router.js';
 
 const DAY_NAME = ['السبت', 'الأحد', 'الاتنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
@@ -49,6 +49,7 @@ export async function mealsView() {
   <div class="sub note2">الاقتراح بيختار طبق مش متخطّط في آخر ٧ أيام. ومفيش أي سحب من مواقع وصفات: المكتبة هي اللي البيت بيكتبه.</div>`);
 
   const goWeek = (shift) => { location.hash = `#/meals?week=${shiftDays(d.start, shift * 7)}`; };
+  swipePeriod(document.querySelector('main'), { prev: () => goWeek(-1), next: () => goWeek(1) });
   document.getElementById('wprev').onclick = (e) => { e.preventDefault(); goWeek(-1); };
   document.getElementById('wnext').onclick = (e) => { e.preventDefault(); goWeek(1); };
   document.getElementById('adddish').onclick = () => dishForm(null, d);

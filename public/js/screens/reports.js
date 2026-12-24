@@ -1,7 +1,7 @@
 // التقارير: شهر أو مدى، إجماليات وتصنيفات ومقارنة، وتصدير Excel/CSV.
 // الرسوم SVG صغيرة مرسومة هنا، مفيش مكتبة رسم، والخصوصية زي «شهري»: كل واحد بيشوف اللي مسموح له.
 
-import { act, api, esc, egp, monthName, nf, shell, toast } from '../core.js';
+import { act, api, egp, esc, monthName, nf, shell, shiftMonth, toast } from '../core.js';
 
 // أعمدة أفقية للتصنيفات: نسبة كل تصنيف لأكبر واحد
 export function catBars(rows) {
@@ -78,6 +78,10 @@ export async function reportsView() {
     <div class="sub mt8">الإكسل فيه شيتس: ملخص، بالتصنيف، أعلى المصروفات، الفواتير، لكل واحد، وورقة لكل عربية. والـPDF نفس الكلام على ورقة مطبوعة.</div>
   </section>`);
 
+  // سحب: يمين = الشهر اللي فات، شمال = الجاي
+  const thisMonth = d.range.from.slice(0, 7);
+  const goMonth = (m) => { location.hash = `#/reports?month=${m}`; };
+  swipePeriod(document.querySelector('main'), { prev: () => goMonth(shiftMonth(thisMonth, -1)), next: () => goMonth(shiftMonth(thisMonth, 1)) });
   document.getElementById('rmonth').onchange = (e) => { location.hash = `#/reports?month=${e.target.value}`; };
   document.getElementById('addcat').onclick = () => act(async () => {
     const name = prompt('اسم التصنيف الجديد');
