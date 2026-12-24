@@ -557,6 +557,41 @@ route('POST', '/api/messages', {}, async ({ user, body }) => {
   return { id: r.id };
 });
 
+
+// كروت الرئيسية الزيادة: مواعيد قريبة، الورد، واقتراحات قصيرة كلها من بيانات حقيقية.
+async function todayExtras(user) {
+  const today = cairo();
+  const rows = await all(`SELECT id, kind, title, days, to_char(start_time,'HH24:MI') AS at, place,
+      to_char(on_date,'YYYY-MM-DD') AS on_date FROM schedules WHERE household_id=$1 AND active`, user.household_id);
+  const weekdays = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'];
+  const todayKey = weekdays[(new Date(`${today}T12:00:00Z`).getUTCDay() + 1) % 7];
+  const nextWeekly = (days) => {
+    // أقرب مرة جاية للموعد الأسبوعي: النهارده لو من ضمن أيامه، وإلا أقرب يوم بعده
+    const list = Array.isArray(days) ? days : [];
+    if (list.includes('daily')) return 0;
+    for (let i = 0; i <= 7; i++) {
+      const k = weekdays[(weekdays.indexOf(todayKey) + i) % 7];
+      if (list.includes(k)) return i;
+    }
+    return null;
+  };
+  const upcoming = rows
+    .map((r) => {
+      const days = r.on_date ? dayDiff(r.on_date, today) : nextWeekly(r.days);
+      return { id: r.id, kind: r.kind, title: r.title, at: r.at, place: r.place || '', on_date: r.on_date, days };
+    })
+    .filter((r) => r.days != null && r.days >= 0 && r.days <= 7 && r.kind !== 'wird')
+    .sort((a, b) => a.days - b.days || String(a.at).localeCompare(String(b.at)))
+    .slice(0, 3);
+  const wirdRow = rows.find((r) => r.kind === 'wird');
+  let wird = null;
+  if (wirdRow) {
+    const tick = await one('SELECT 1 x FROM schedule_logs WHERE schedule_id=$1 AND day=$2::date AND done', wirdRow.id, today);
+    wird = { id: wirdRow.id, title: wirdRow.title || 'الورد', at: wirdRow.at, done: !!tick };
+  }
+  return { upcoming, wird };
+}
+
 route('GET', '/api/today', {}, async ({ user }) => {
   const hid = user.household_id; const month = thisMonth(); await ensureMonth(hid, month, user.id);
   // فلوس البيت واحدة للاتنين (ده اللي هو اختاره): الشاشة بتعرض اللي الـAPI بيسلّمه، مش العكس
@@ -577,7 +612,8 @@ route('GET', '/api/today', {}, async ({ user }) => {
     car: await carSoon(user),
     meals: await mealToday(user),
     recent: (await all(NEED_COLS + ' WHERE household_id=$1 AND bought ORDER BY bought_at DESC, id DESC LIMIT 5', hid)).map(needOut),
-    people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread };
+    people: await userMap(hid), last_message: last ? { user_id: last.user_id, body: last.body, ts: last.ts } : null, unread,
+    ...(await todayExtras(user)) };
   {
     // أرقام البيت للاتنين: نفس اللي شاشة «شهري» بتعرضه ونفس اللي /api/money بيرجّعه
     const ids = await hhIds(user);
@@ -586,6 +622,27 @@ route('GET', '/api/today', {}, async ({ user }) => {
     out.money = { balance_total: fromP(accs.filter((a) => a.kind !== 'card').reduce((s, a) => s + num(a.balance), 0)), card_owed: fromP(accs.filter((a) => a.kind === 'card').reduce((s, a) => s + num(a.balance), 0)),
       salary: fromP(num(sal.s)), spent: fromP(num(sp.s)), accounts: accs.length };
   }
+  // اقتراحات قصيرة بالمصري: كل واحدة مبنية على حاجة حقيقية، والأهم الأول، ومفيش اقتراح فاضي
+  const sug = [];
+  for (const b of out.bills || []) {
+    if (b.late) sug.push({ key: `bill:${b.id}`, text: `فاتورة «${b.title}» فات معادها — الحق ادفعها`, href: '#/bills', weight: 100 });
+    else if (b.days === 0) sug.push({ key: `bill:${b.id}`, text: `فاتورة «${b.title}» معادها النهارده`, href: '#/bills', weight: 90 });
+    else if (b.days === 1) sug.push({ key: `bill:${b.id}`, text: `فاتورة «${b.title}» بكرة`, href: '#/bills', weight: 80 });
+  }
+  for (const a of out.upcoming || []) {
+    if (a.days === 0) sug.push({ key: `appt:${a.id}`, text: `«${a.title}» النهارده الساعة ${a.at}`, href: '#/appointments', weight: 85 });
+    else if (a.days === 1) sug.push({ key: `appt:${a.id}`, text: `«${a.title}» بكرة الساعة ${a.at}`, href: '#/appointments', weight: 75 });
+  }
+  // الورد ليه كارت لوحده، فمابيتكررش في الاقتراحات
+  const cups = Number((habits.coffee && habits.coffee.cups) || 0);
+  const limit = Number((habits.coffee && habits.coffee.old_limit) || 0);
+  if (limit > 0 && cups > limit) sug.push({ key: 'coffee', text: `عدّيت حد القهوة النهارده (${cups} من ${limit}) — بطّل بقى`, href: '#/habits', weight: 70 });
+  if (out.money && out.money.salary > 0) {
+    const left = out.money.salary - out.money.spent;
+    if (left < out.money.salary * 0.2) sug.push({ key: 'money', text: `فاضل ${Math.round(left).toLocaleString('ar-EG')} جنيه من مرتب الشهر — خد بالك`, href: '#/money', weight: 65 });
+  }
+  out.upcoming = (out.upcoming || []).map(({ id, title, at, place, on_date, days }) => ({ id, title, at, place, on_date, days }));
+  out.suggestions = sug.sort((a, b) => b.weight - a.weight).slice(0, 3).map(({ key, text, href }) => ({ key, text, href }));
   return out;
 });
 
@@ -2870,10 +2927,12 @@ route('GET', '/api/appointments', {}, async ({ user }) => {
 });
 route('POST', '/api/appointments', {}, async ({ user, body }) => {
   const kind = SCHED_KINDS.includes(body.kind) ? body.kind : 'other';
-  const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place)
-    VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8) RETURNING id`,
+  // on_date اختياري: موعد بيوم معيّن مش كل أسبوع
+  const onDate = body.on_date ? mealDay(body.on_date) : null;
+  const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place,on_date)
+    VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8,$9) RETURNING id`,
     user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), dayList(body.days),
-    clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80));
+    clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80), onDate);
   return { id: r.id };
 });
 route('PATCH', '/api/appointments/:id', {}, async ({ user, params, body }) => {

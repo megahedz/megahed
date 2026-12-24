@@ -865,8 +865,8 @@ header.top2 .ndot{
 .chip.warn{background:var(--gold-soft);color:var(--gold);border-color:transparent}
 .chip.bad{background:var(--red-soft);color:var(--red);border-color:transparent}
 .btrend{display:block;margin-top:8px;fill:var(--accent);opacity:.55}
-.billcard .brow2{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
-.billcard .brow2:first-of-type{border-top:0}
+.billcard .brow2,.apptcard .brow2{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+.billcard .brow2:first-of-type,.apptcard .brow2:first-of-type{border-top:0}
 .billcard .bn{flex:1;font-weight:600;font-size:14px}
 .billcard .bs{font-size:12px;color:var(--ink2);white-space:nowrap}
 .billcard .bv{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1426,3 +1426,14 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .mtitle{width:100%;margin:4px 0 8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:15px}
 /* «أرديحي» وهو مختار: نفس لون الاكسنت بدل الشكل الفاتح */
 .twoway .btn.alt.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+
+/* اقتراحات الرئيسية: سطر قصير لكل حاجة محتاجة انتباه، والأهم فوق */
+.sugstrip{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.sugline{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:14px;background:var(--glass);border:1px solid var(--glass-line);box-shadow:var(--sh1);color:var(--ink);font-size:14px;font-weight:600}
+.sugline .ic{width:16px;height:16px;color:var(--ink2);flex:0 0 auto}
+.wirdcard{display:flex;align-items:center;gap:10px}
+.wirdcard .wdot{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--accent-line);display:grid;place-items:center;color:var(--on-accent)}
+.wirdcard .wdot.on{background:var(--accent);border-color:var(--accent)}
+.wirdcard .wdot .ic{width:14px;height:14px}
+.wirdcard .wtext{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}
+.wirdcard .wtext span{font-size:12px;color:var(--ink2)}

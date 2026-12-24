@@ -283,6 +283,23 @@ export async function todayView() {
     <div class="hbtns">${adh('evening')}${adh('morning')}</div>
   </section>
 
+  ${(t.suggestions || []).length ? `<section class="sugstrip">
+    ${t.suggestions.map((x) => `<a class="sugline" href="${esc(x.href)}"><span>${esc(x.text)}</span>${ICON.chevron}</a>`).join('')}
+  </section>` : ''}
+
+  ${t.wird ? `<a class="card wirdcard" href="#/habits">
+    <span class="wdot ${t.wird.done ? 'on' : ''}">${t.wird.done ? ICON.check : ''}</span>
+    <span class="wtext"><b>${esc(t.wird.title)}</b><span>${t.wird.done ? 'اتقرأ النهارده' : `لسه — ${esc(t.wird.at)}`}</span></span>
+    <span class="chev">${ICON.chevron}</span>
+  </a>` : ''}
+
+  ${(t.upcoming || []).length ? `<section class="card apptcard">
+    <div class="chead"><h2>مواعيد قريبة</h2><a class="link" href="#/appointments">المواعيد ${ICON.chevron}</a></div>
+    ${t.upcoming.map((a) => `<a class="brow2" href="#/appointments"><span class="dot ${a.days === 0 ? 'bad' : 'warn'}"></span>
+      <span class="bn">${esc(a.title)}</span>
+      <span class="bs">${a.days === 0 ? 'النهارده' : a.days === 1 ? 'بكرة' : `بعد ${nf.format(a.days)} أيام`} · ${esc(a.at)}</span></a>`).join('')}
+  </section>` : ''}
+
   <section class="card tcard">
     <div class="chead"><h2>النهارده</h2><a class="link" href="#/habits">كل المواعيد ${ICON.chevron}</a></div>
     ${rows.length ? rows.map(todayRowHtml).join('') : '<div class="empty">مفيش حاجة النهارده</div>'}
