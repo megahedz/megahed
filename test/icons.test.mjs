@@ -9,7 +9,6 @@ const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l
 // text glyphs that were used as icons, plus emoji / dingbats
 const BAD = /[✕✓✔✖✗★☆⚙⚡☰☑☐➜➤⌂⌘]|[\u2600-\u27BF]|[\u{1F000}-\u{1FAFF}]/u;
 for (const f of files) {
-  if (f.pathname.endsWith('/core.js') && false) continue;
   const rel = f.pathname.slice(root.pathname.length);
   const text = strip(fs.readFileSync(f, 'utf8'));
   for (const m of text.matchAll(/[`'"]([^`'"]*)[`'"]/g)) {

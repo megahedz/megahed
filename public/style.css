@@ -197,34 +197,7 @@ input:focus,select:focus,textarea:focus{
 .f{display:grid;gap:9px;margin-top:12px}
 .f.two{grid-template-columns:1fr 1fr}
 
-/* ---------- buttons ---------- */
-.btn{
-  position:relative;
-  border:0;border-radius:var(--r-sm);
-  background:linear-gradient(180deg,var(--accent-2),var(--accent));
-  color:var(--on-accent);
-  padding:10px 18px;min-height:46px;cursor:pointer;font-weight:700;
-  box-shadow:var(--sh2);
-  transition:transform .12s var(--ease),box-shadow .18s var(--ease),filter .18s var(--ease),opacity .18s var(--ease);
-  display:inline-flex;align-items:center;justify-content:center;gap:8px;
-}
-.btn:hover{filter:brightness(1.05)}
-.btn:active{transform:scale(.975);box-shadow:0 3px 10px -6px rgba(20,90,180,.6)}
-.btn.alt{background:var(--accent-soft);color:var(--accent-deep);box-shadow:none;border:1px solid var(--accent-line)}
-.btn.alt:hover{filter:none;background:color-mix(in srgb,var(--accent) 14%,transparent)}
-.btn.ghost{background:transparent;color:var(--ink2);border:1px solid var(--line);box-shadow:none}
-.btn.ghost:hover{filter:none;background:var(--accent-soft);color:var(--ink)}
-.btn.danger{background:var(--red-soft);color:var(--red);box-shadow:none;border:1px solid transparent}
-.btn.sm{min-height:38px;padding:7px 13px;font-size:13.5px;border-radius:var(--r-sm)}
-.btn:disabled{opacity:.5;cursor:default;transform:none}
-.btn.busy{pointer-events:none;opacity:.9;color:transparent}
-.btn.busy::after{
-  content:"";position:absolute;width:18px;height:18px;border-radius:50%;
-  border:2px solid color-mix(in srgb,var(--on-accent) 30%,transparent);
-  border-top-color:var(--on-accent);
-  animation:spin .7s linear infinite;
-}
-.btn.alt.busy::after,.btn.ghost.busy::after{border-color:var(--accent-line);border-top-color:var(--accent)}
+/* ---------- buttons: النظام الموحّد تحت في «الأزرار: نظام واحد» ---------- */
 .link{
   background:none;border:0;color:var(--accent-deep);padding:8px;min-height:40px;cursor:pointer;font-weight:700;
   border-radius:var(--r-sm);transition:background .16s var(--ease);
@@ -771,18 +744,7 @@ header.top2 .ndot{
 .newsrow span{font-size:12px;color:var(--ink2)}
 .newsrow .chev{font-style:normal;font-size:20px;color:var(--ink2)}
 
-/* ---------- the + in the bar, and the quick-add sheet ---------- */
-nav.tabs .tabplus{
-  flex:none;width:66px;display:grid;place-items:center;border:0;background:transparent;padding:0;cursor:pointer;
-  margin-top:-56px;color:var(--on-accent);
-}
-nav.tabs .tabplus svg.pi{
-  width:52px;height:52px;padding:14px;box-sizing:border-box;border-radius:50%;
-  background:linear-gradient(160deg,var(--accent-2),var(--accent));color:var(--on-accent);
-  box-shadow:0 18px 32px -16px rgba(20,90,180,.95),inset 0 1px 0 rgba(255,255,255,.35);
-  transition:transform .16s var(--ease);
-}
-nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
+/* ---------- the quick-add sheet (the + in the bar is styled with the bar above) ---------- */
 .qgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 14px}
 .qbtn{
   display:flex;flex-direction:column;align-items:center;gap:7px;padding:16px 10px;border-radius:var(--r-sm);
@@ -989,9 +951,7 @@ nav.tabs .tabplus:active svg.pi{transform:scale(.93)}
   font-size:12px;font-weight:600;line-height:1.2}
 /* نفس مكوّن أيقونات البار تحت بالظبط: نفس المقاس ونفس التعبئة ونفس اللون.
    القاعدة القديمة كانت بتحوّل الأيقونة المليانة (svg.pi) لخط رفيع، فالخلايا كانت بتبان باهتة */
-.qtile svg.pi{width:22px;height:22px;fill:currentColor;stroke:none;color:var(--ink)}
 .qtile span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qtile:active{transform:scale(.97)}
 @media (max-width:340px){.qgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* الفواتير أونلاين: مربعات الحسابات */
@@ -1099,31 +1059,14 @@ body{ font-size:var(--fs-14); }
 .tab, .tabs a{ font-size:var(--fs-12); }
 /* الغامق: نيفي عميق بلا بيفيل داخلي — عمق من ظل خارجي ناعم بس */
 
-/* ===== دفعة التصميم (فرع ui-batch): تاب بار ٦٠، أيقونات بعائلة واحدة، وغامق AMOLED ===== */
-:root{ --tabs:60px; }
-/* التاب بار: ٦٠px يعني أيقونة ٢٠ وليبل ١١ وفجوة ٢px — من غير كده الليبل بيتقص */
-nav.tabs a{ padding:6px 2px 9px; min-height:56px; gap:1px; font-size:var(--fs-12); }
 /* الليبل بيتقص من تحت لو الline-height مش مضبوط على حجم خط ١٢ */
 nav.tabs a span{ line-height:1.35; padding-bottom:1px; }
-nav.tabs a::before{ top:2px; width:46px; height:30px; }
-nav.tabs .tabplus svg.pi{ width:48px; height:48px; padding:13px; }
-nav.tabs .tabplus{ margin-top:-48px; }
 /* عائلة واحدة: المقاسات على القواعد اللي بتغلب svg.pi فعلاً (مش قواعد زيادة بتتغلب
    بالـspecificity)، ومفيش stroke-width خالص: أيقونات Phosphor مسارات مليانة،
    وسُمك الخط بيتحسب بوحدات الـviewBox (٢٥٦) فـ1.75 كان بيحوّل أي أيقونة مرسومة لشعرة.
    المقاسات: ٢٢ في الخلايا والكروت، ٢٠ في التاب، ١٨ في صفوف الدرج. */
 .card .chead svg, .qbtn svg.pi{ width:22px; height:22px; }
 .card h2 svg{ width:18px; height:18px; }
-/* الغامق: أسود AMOLED بلا بيفيل داخلي، والعمق من ظل خارجي ناعم */
-:root[data-theme=dark]{
-  --page:#000000;
-  --page-top:#04080d;
-  --card:rgba(13,16,20,.92);
-  --glass:rgba(12,15,19,.78);
-  --glass-strong:rgba(16,20,26,.94);
-  --edge:0 1px 0 rgba(255,255,255,.045),0 18px 38px -30px rgba(0,0,0,1),0 4px 12px -10px rgba(0,0,0,.95);
-  --line:rgba(255,255,255,.08);
-}
 
 /* ===== دفعة ٢٣ ديسمبر: كارت الدولار (تلات أسعار) وكارت السيرفر في الرئيسية ===== */
 /* كل صف مستقل: لو سعر واحد مش متاح، التانيين بيفضلوا زي ما هما */
@@ -1211,13 +1154,9 @@ svg.pi .duo{fill:var(--accent);opacity:.25}
 .hue-violet{--h1:#7c6ce0;--h2:#5e4cc7}
 
 .drawer-panel .drow{gap:12px;padding:7px 8px}
-.drawer-panel .drow .itile svg.pi{width:26px;height:26px}
 .qtile{background:transparent;padding:6px 2px;gap:6px;font-size:12px;color:var(--ink)}
-.qtile .itile{width:48px;height:48px}
-.qtile .itile svg.pi{width:26px;height:26px;fill:currentColor;stroke:none;color:#fff}
 .qtile:active .itile{transform:scale(.96)}
 svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-align:-4px}
-.link svg.pi{width:18px;height:18px}
 .flip{display:inline-block;transform:scaleX(-1);line-height:0;vertical-align:-3px}
 
 /* ---------- 3. غامق = AMOLED حقيقي ---------- */
@@ -1297,9 +1236,8 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 .btn.danger.solid:hover{filter:brightness(1.05);background:#d1435b}
 .btn.sm{height:36px;min-height:36px;padding:0 14px;font-size:14px;border-radius:12px}
 .btn.sm::before{content:"";position:absolute;inset:-4px;border-radius:16px}
-.btn.sm:focus-visible{box-shadow:0 0 0 2px var(--page),0 0 0 4px var(--accent)}
-.btn.busy{color:transparent!important}
-.btn.busy::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:currentColor;animation:spin .7s linear infinite}
+.btn.busy{pointer-events:none;opacity:.9;color:transparent!important}
+.btn.busy::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin .7s linear infinite}
 .btn.alt.busy::after,.btn.ghost.busy::after{border-color:var(--accent-line);border-top-color:var(--accent)}
 .btn.danger.busy::after{border-color:var(--red-soft);border-top-color:var(--red)}
 .btn.danger.solid.busy::after{border-color:rgba(255,255,255,.35);border-top-color:#fff}
@@ -1310,7 +1248,6 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 .link{min-height:44px;display:inline-flex;align-items:center;gap:4px}
 .check,.tick{position:relative}
 .check::after,.tick::after{content:"";position:absolute;inset:-7px;border-radius:50%}
-.link svg.pi{width:18px;height:18px;fill:currentColor}
 .hact svg.pi{width:18px;height:18px;fill:currentColor}
 :root[data-theme=dark] .btn{background:var(--accent);color:#04101c;box-shadow:none}
 :root[data-theme=dark] .btn.alt{background:rgba(90,162,255,.14);color:var(--accent)}
