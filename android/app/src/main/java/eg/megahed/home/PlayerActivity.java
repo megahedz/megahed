@@ -3,6 +3,7 @@ package eg.megahed.home;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
@@ -13,10 +14,11 @@ import android.view.Gravity;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -45,7 +47,8 @@ public class PlayerActivity extends Activity {
     private MediaPlayer player;
     private SurfaceView surface;
     private View controls, topBar;
-    private TextView title, clock, btnPlay, btnSpeed;
+    private TextView title, clock, btnSpeed;
+    private ImageButton btnPlay;
     private SeekBar bar;
     private boolean seeking = false;
     private long seekStart = 0, seekTo = 0, lastTap = 0;
@@ -101,11 +104,11 @@ public class PlayerActivity extends Activity {
         });
         root.addView(surface, new FrameLayout.LayoutParams(-1, -1));
 
-        // شريط فوق: الاسم، والساعة، وسرعة
-        topBar = new LinearLayout(this);
-        ((LinearLayout) topBar).setOrientation(LinearLayout.HORIZONTAL);
-        ((LinearLayout) topBar).setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(16), dp(28), dp(16), dp(10));
+        // الشريط فوق: الاسم والساعة والسرعة، بزجاج أزرق مناسب للفيديو الأسود.
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        topRow.setPadding(dp(16), dp(28), dp(16), dp(10));
         title = new TextView(this);
         title.setText(name == null ? "" : name);
         title.setTextColor(Color.WHITE);
@@ -113,61 +116,53 @@ public class PlayerActivity extends Activity {
         title.setSingleLine(true);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         clock = new TextView(this);
-        clock.setTextColor(Color.parseColor("#cfd8e3"));
+        clock.setTextColor(Color.WHITE);
         clock.setTextSize(13f);
+        clock.setGravity(Gravity.CENTER_VERTICAL);
         btnSpeed = new TextView(this);
         btnSpeed.setText("١×");
         btnSpeed.setTextColor(Color.WHITE);
-        btnSpeed.setTextSize(14f);
-        btnSpeed.setPadding(dp(14), dp(4), 0, dp(4));
+        btnSpeed.setTextSize(12f);
+        btnSpeed.setGravity(Gravity.CENTER);
+        btnSpeed.setBackgroundResource(R.drawable.pbtn);
+        btnSpeed.setLayoutParams(buttonLayoutParams());
         btnSpeed.setOnClickListener(v -> speedMenu());
-        ((LinearLayout) topBar).addView(title);
-        ((LinearLayout) topBar).addView(clock);
-        ((LinearLayout) topBar).addView(btnSpeed);
+        topRow.addView(title);
+        topRow.addView(clock);
+        topRow.addView(btnSpeed);
+        topBar = glassBar(topRow);
         root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        watchAutoHide(title);
+        watchAutoHide(clock);
+        watchAutoHide(btnSpeed);
 
-        // شريط تحت: تشغيل، شريط التقدّم، وقوائم الصوت والترجمة
+        // الشريط تحت: ٥ أزرار موحّدة، تقدّم رفيع، ووقت الميديا فوق.
         LinearLayout bar2 = new LinearLayout(this);
         bar2.setOrientation(LinearLayout.HORIZONTAL);
         bar2.setGravity(Gravity.CENTER_VERTICAL);
-        bar2.setPadding(dp(8), dp(4), dp(8), dp(18));
-        bar2.setBackgroundColor(Color.parseColor("#B3000000"));
-        btnPlay = new TextView(this);
-        btnPlay.setText("⏸");
-        btnPlay.setTextColor(Color.WHITE);
-        btnPlay.setTextSize(18f);
-        btnPlay.setGravity(Gravity.CENTER);
-        btnPlay.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(36)));
-        btnPlay.setOnClickListener(v -> toggle());
+        bar2.setPadding(dp(8), dp(4), dp(8), dp(16));
+        LinearLayout back10 = skipButton(R.drawable.ic_p_caret_double_left, "١٠", "رجوع ١٠ ثواني", -10000);
+        btnPlay = iconButton(R.drawable.ic_p_pause, "إيقاف مؤقت", v -> toggle());
+        LinearLayout fwd10 = skipButton(R.drawable.ic_p_caret_double_right, "١٠", "تقديم ١٠ ثواني", 10000);
         bar = new SeekBar(this);
         bar.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView tracks = new TextView(this);
-        tracks.setText("صوت");
-        tracks.setTextColor(Color.WHITE);
-        tracks.setTextSize(13f);
-        tracks.setGravity(Gravity.CENTER);
-        tracks.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(36)));
-        tracks.setOnClickListener(v -> tracksMenu());
-        // خروج: يقفل المشغّل ويرجّع البرنامج زي ما كان (الشرائط بترجع)
-        TextView exit = new TextView(this);
-        exit.setText("✕");
-        exit.setTextColor(Color.WHITE);
-        exit.setTextSize(18f);
-        exit.setGravity(Gravity.CENTER);
-        exit.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(36)));
-        exit.setOnClickListener(v -> finish());
-        TextView back10 = pill("⏪ ١٠");
-        back10.setOnClickListener(v -> skip(-10000));
-        TextView fwd10 = pill("١٠ ⏩");
-        fwd10.setOnClickListener(v -> skip(10000));
+        bar.setMinimumWidth(dp(48));
+        bar.setMinimumHeight(dp(24));
+        bar.setPadding(dp(6), 0, dp(6), 0);
+        bar.setThumbOffset(dp(6));
+        bar.setProgressDrawable(getDrawable(R.drawable.pseek_track));
+        bar.setThumb(getDrawable(R.drawable.pseek_thumb));
+        ImageButton tracks = iconButton(R.drawable.ic_p_subtitles, "اختيار الصوت والترجمة", v -> tracksMenu());
+        ImageButton exit = iconButton(R.drawable.ic_p_x, "خروج من المشغّل", v -> finish());
         bar2.addView(back10);
         bar2.addView(btnPlay);
         bar2.addView(fwd10);
         bar2.addView(bar);
         bar2.addView(tracks);
         bar2.addView(exit);
-        controls = bar2;
+        controls = glassBar(bar2);
         root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        watchAutoHide(bar);
 
         setContentView(root);
 
@@ -177,12 +172,14 @@ public class PlayerActivity extends Activity {
             switch (e.getAction()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     downX = e.getX(); downY = e.getY(); downAt = System.currentTimeMillis();
+                    if (controlsShown) armHide();
                     brightnessBase = windowBrightness();
                     seeking = false; seekTo = 0;
                     try { seekStart = player == null ? 0 : player.getTime(); } catch (Throwable ignored) { seekStart = 0; }
                     return true;
                 case android.view.MotionEvent.ACTION_MOVE: {
                     float dx = e.getX() - downX, dy = e.getY() - downY;
+                    if (controlsShown) armHide();
                     int w = getResources().getDisplayMetrics().widthPixels;
                     if (Math.abs(dx) > dp(20) && Math.abs(dx) > Math.abs(dy)) {
                         // سحب أفقي: الشاشة كلها = دقيقتين تقديم/تأخير
@@ -190,7 +187,8 @@ public class PlayerActivity extends Activity {
                         seekTo = Math.max(0, seekStart + (long) (dx / (float) w * 120000));
                         if (clock != null) clock.setText(fmt(seekTo));
                         long diff = seekTo - seekStart;
-                        flash((diff >= 0 ? "+" : "−") + fmt(Math.abs(diff)) + "  ·  " + fmt(seekTo));
+                        flash((diff >= 0 ? "+" : "−") + fmt(Math.abs(diff)) + "  ·  " + fmt(seekTo),
+                            diff >= 0 ? R.drawable.ic_p_caret_double_right : R.drawable.ic_p_caret_double_left);
                         return true;
                     }
                     if (Math.abs(dy) > dp(20)) {
@@ -250,6 +248,8 @@ public class PlayerActivity extends Activity {
             @Override public void onStopTrackingTouch(SeekBar s) { }
         });
 
+        wireTimers();
+        armHide();
         play(url, startMs);
     }
 
@@ -263,7 +263,7 @@ public class PlayerActivity extends Activity {
         player.play();
         if (at > 0) player.setTime(at);
         playing = true;
-        if (btnPlay != null) btnPlay.setText("⏸");
+        if (btnPlay != null) setPlayIcon(true);
     }
 
     private void playNext() {
@@ -277,12 +277,16 @@ public class PlayerActivity extends Activity {
 
     private void toggle() {
         if (player == null) return;
-        if (player.isPlaying()) { player.pause(); playing = false; btnPlay.setText("▶"); }
-        else { player.play(); playing = true; btnPlay.setText("⏸"); }
+        if (player.isPlaying()) { player.pause(); playing = false; setPlayIcon(false); }
+        else { player.play(); playing = true; setPlayIcon(true); }
     }
 
     /** يظبط المؤقتات مرة واحدة بعد ما الأزرار تتبني */
     private void wireTimers() {
+        if (hideHandler != null) {
+            if (hintRunnable != null) hideHandler.removeCallbacks(hintRunnable);
+            if (hideRunnable != null) hideHandler.removeCallbacks(hideRunnable);
+        }
         hintRunnable = () -> {
             try { if (hint != null) hint.setVisibility(View.GONE); } catch (Throwable ignored) { }
         };
@@ -300,33 +304,99 @@ public class PlayerActivity extends Activity {
         controls.setVisibility(controlsShown ? View.VISIBLE : View.GONE);
         topBar.setVisibility(controlsShown ? View.VISIBLE : View.GONE);
         if (controlsShown) armHide();
+        else if (hideHandler != null) hideHandler.removeCallbacks(hideRunnable);
     }
 
     /** الشريط يختفي لوحده بعد ٣ ثواني من غير لمس (زي أي مشغّل) */
     private void armHide() {
         try {
+            if (hideRunnable == null) return;
             if (hideHandler == null) hideHandler = new android.os.Handler(android.os.Looper.getMainLooper());
             hideHandler.removeCallbacks(hideRunnable);
             hideHandler.postDelayed(hideRunnable, 3000);
         } catch (Throwable ignored) { }
     }
 
-    /** زر مدوّر بنفس الحجم لكل الأزرار */
-    private TextView pill(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(13f);
-        t.setGravity(Gravity.CENTER);
-        t.setBackgroundResource(R.drawable.pbtn);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(36));
+    /** زر موحّد، 36×36dp، بأيقونة Phosphor بدل الإيموجي. */
+    private ImageButton iconButton(int icon, String description, View.OnClickListener action) {
+        ImageButton button = new ImageButton(this);
+        button.setImageResource(icon);
+        button.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setBackgroundResource(R.drawable.pbtn);
+        button.setPadding(0, 0, 0, 0);
+        button.setContentDescription(description);
+        button.setLayoutParams(buttonLayoutParams());
+        button.setOnClickListener(action);
+        watchAutoHide(button);
+        return button;
+    }
+
+    private LinearLayout skipButton(int icon, String seconds, String description, long ms) {
+        LinearLayout button = new LinearLayout(this);
+        button.setOrientation(LinearLayout.VERTICAL);
+        button.setGravity(Gravity.CENTER);
+        button.setBackgroundResource(R.drawable.pbtn);
+        button.setPadding(0, 0, 0, 0);
+        button.setLayoutParams(buttonLayoutParams());
+        button.setContentDescription(description);
+        ImageView image = new ImageView(this);
+        image.setImageResource(icon);
+        image.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        image.setScaleType(ImageView.ScaleType.CENTER);
+        button.addView(image, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView label = new TextView(this);
+        label.setText(seconds);
+        label.setTextColor(Color.WHITE);
+        label.setTextSize(8f);
+        label.setIncludeFontPadding(false);
+        label.setGravity(Gravity.CENTER);
+        button.addView(label, new LinearLayout.LayoutParams(-1, dp(12)));
+        button.setOnClickListener(v -> skip(ms));
+        watchAutoHide(button);
+        return button;
+    }
+
+    private LinearLayout.LayoutParams buttonLayoutParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
         lp.setMargins(dp(3), 0, dp(3), 0);
-        t.setLayoutParams(lp);
-        return t;
+        return lp;
+    }
+
+    /** الشريطين فوق وتحت: خلفية زرقاء شفافة وخط أبيض رفيع من الحافة العليا. */
+    private FrameLayout glassBar(View content) {
+        content.setBackgroundResource(R.drawable.pbar_glass);
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        View topLine = new View(this);
+        topLine.setBackgroundColor(Color.argb(89, 255, 255, 255));
+        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP);
+        lineLp.leftMargin = dp(18);
+        lineLp.rightMargin = dp(18);
+        wrap.addView(topLine, lineLp);
+        return wrap;
+    }
+
+    /** أي لمسة على الأدوات تعيد عدّ الثلاث ثواني، من غير ما تمنع الـclick أو سحب الشريط. */
+    private void watchAutoHide(View view) {
+        view.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN || action == android.view.MotionEvent.ACTION_MOVE
+                || action == android.view.MotionEvent.ACTION_UP) armHide();
+            return false;
+        });
+    }
+
+    private void setPlayIcon(boolean isPlaying) {
+        if (btnPlay == null) return;
+        btnPlay.setImageResource(isPlaying ? R.drawable.ic_p_pause : R.drawable.ic_p_play);
+        btnPlay.setContentDescription(isPlaying ? "إيقاف مؤقت" : "تشغيل");
     }
 
     /** مؤشر السحب: بيبان نص ثانية ويقول إنت فين */
-    private void flash(String text) {
+    private void flash(String text) { flash(text, 0); }
+
+    private void flash(String text, int icon) {
         try {
             if (hint == null) {
                 hint = new TextView(this);
@@ -334,14 +404,17 @@ public class PlayerActivity extends Activity {
                 hint.setTextSize(16f);
                 hint.setGravity(Gravity.CENTER);
                 hint.setBackgroundResource(R.drawable.pchip);
-                hint.setPadding(dp(16), dp(8), dp(16), dp(8));
+                hint.setPadding(dp(18), dp(10), dp(18), dp(10));
+                hint.setElevation(dp(8));
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
                 root.addView(hint, lp);
             }
             hint.setText(text);
+            hint.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+            hint.setCompoundDrawablePadding(dp(8));
             hint.setVisibility(View.VISIBLE);
             if (hideHandler == null) hideHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-            hideHandler.removeCallbacks(hintRunnable);
+            if (hintRunnable != null) hideHandler.removeCallbacks(hintRunnable);
             hideHandler.postDelayed(hintRunnable, 700);
         } catch (Throwable ignored) { }
     }
@@ -391,7 +464,7 @@ public class PlayerActivity extends Activity {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = b;
         getWindow().setAttributes(lp);
-        flash("سطوع " + Math.round(b * 100) + "٪");
+        flash("سطوع " + Math.round(b * 100) + "٪", R.drawable.ic_p_sun);
     }
     private void volumeBy(float delta) {
         android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
@@ -400,7 +473,7 @@ public class PlayerActivity extends Activity {
         int now = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
         int target = Math.max(0, Math.min(max, now + Math.round(delta * max)));
         am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0);
-        flash("صوت " + (max <= 0 ? 0 : Math.round(target * 100f / max)) + "٪");
+        flash("صوت " + (max <= 0 ? 0 : Math.round(target * 100f / max)) + "٪", R.drawable.ic_p_speaker_high);
     }
 
     // ---------- الموقع: كل ملف بيكمّل من مكانه ----------
@@ -414,12 +487,16 @@ public class PlayerActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        if (player != null && player.isPlaying()) { player.pause(); playing = false; }
+        if (player != null && player.isPlaying()) { player.pause(); playing = false; setPlayIcon(false); }
         if (player != null) savePos(player.getTime());
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        if (hideHandler != null) {
+            if (hintRunnable != null) hideHandler.removeCallbacks(hintRunnable);
+            if (hideRunnable != null) hideHandler.removeCallbacks(hideRunnable);
+        }
         try { if (player != null) { player.stop(); player.getVLCVout().detachViews(); player.release(); } } catch (Throwable ignored) { }
         try { if (libvlc != null) libvlc.release(); } catch (Throwable ignored) { }
         super.onDestroy();
