@@ -16,6 +16,18 @@ const { srv, base } = await startServer(db.url, port, { DOCS_KEY: KEY, DOCS_DIR:
 const him = client(base), her = client(base);
 const upload = (who, buf, qs) => fetch(base + '/api/docs' + qs, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', cookie: who.cookie() }, body: buf });
 
+// ٠) الحاوية لازم تكون عملت /data/docs ملك المستخدم اللي بتشتغل بيه، وإلا أول volume بيطلع
+// ملك root والرفع بيرجع 500 (ده اللي كان بيخلي «ورق البيت» مش شغال على سيرفره).
+{
+  const dockerfile = fs.readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+  assert.match(dockerfile, /RUN mkdir -p \/data\/docs && chown -R node:node \/data\/docs/,
+    'الصورة بتعمل مجلد المستندات ملك node قبل ما الـvolume يتعمل');
+  assert.match(dockerfile, /USER node/, 'والحاوية بتشتغل بـnode مش root');
+  const deploy = fs.readFileSync(new URL('../deploy/autodeploy.sh', import.meta.url), 'utf8');
+  assert.match(deploy, /chown -R node:node \/data\/docs/, 'والنشر بيصلّح ملكية volume قديم قبل ما الحاوية تقوم');
+  ok('ورق البيت: مجلد المستندات ملك المستخدم الصح في الصورة، والنشر بيصلّح القديم');
+}
+
 try {
   await him('POST', '/api/setup', { code: 'setup-secret-1', email: 'him@example.com', name: 'محمد', password: 'passpass1' });
   const inv = (await him('POST', '/api/invite')).body.code;
@@ -121,6 +133,26 @@ try {
   assert.equal(envKey.mode, 'env', 'الوضع من .env');
   assert.equal(envKey.key, null, 'ومفيش مفتاح بيتعرض (هو في .env بره الملفات)');
   ok('مع DOCS_KEY: المفتاح من .env، والشاشة مابتخزنش ولا بتعرض مفتاح');
+
+  // ١١) مجلد مش قابل للكتابة (زي volume ملك root): الشاشة بتقول السبب والأمر، مش 500
+  {
+    const RO = fs.mkdtempSync(path.join(os.tmpdir(), 'mhro-'));
+    fs.chmodSync(RO, 0o555);
+    const ro = await startServer(db.url, port + 1, { DOCS_KEY: KEY, DOCS_DIR: RO, PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0' });
+    try {
+      const cookie = him.cookie();
+      const r = await fetch(ro.base + '/api/docs', { headers: { cookie } });
+      const body = await r.json();
+      assert.equal(r.status, 200, 'الشاشة بتفتح، مش 500 · ' + JSON.stringify(body).slice(0, 200));
+      assert.equal(body.configured, false, 'وبتقول إنها مش متظبطة');
+      assert.ok(body.blocked && /مش قابل للكتابة/.test(body.blocked.why), 'والسبب: المجلد مش قابل للكتابة');
+      assert.match(body.blocked.cmd, /chown -R node:node \/data\/docs/, 'ومعاه الأمر اللي بيصلّحه');
+      const up2 = await fetch(ro.base + '/api/docs?title=x&type=' + encodeURIComponent('أخرى') + '&mime=image/png',
+        { method: 'POST', headers: { cookie, 'Content-Type': 'application/octet-stream' }, body: Buffer.from('x') });
+      assert.ok(up2.status >= 400, 'والرفع بيرفض بدل ما يعدي');
+      ok('مجلد مقفول: الشاشة بتقول السبب والأمر بدل 500');
+    } finally { ro.srv.kill(); fs.rmSync(RO, { recursive: true, force: true }); }
+  }
 } finally {
   srv.kill(); await db.drop();
   fs.rmSync(DIR, { recursive: true, force: true });

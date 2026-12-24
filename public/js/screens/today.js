@@ -96,28 +96,22 @@ export function liveNow(d) {
     : goldState === 'stale' ? `مش محدّث${updHM ? ` · آخر تحديث ${updHM}` : ''}`
     : `آخر تحديث ${updHM || '—'} القاهرة`;
   const bank = f && f.ok ? Math.round(f.value * 100) / 100 : null;
-  nowCell('now-gold', computed ? 'الدهب · عيار 21 · محسوب' : 'الدهب · عيار 21 · صاغة',
-    g21 != null ? `${nf.format(g21)} <small>ج</small>` : '<span class="muted13">مش متاح</span>', sub);
+  // كارت واحد للدهب: سعر الصاغة فوق، وتحته الجنيه الذهب ودولار البنك ودولار الصاغة — كل واحد
+  // معلّم بوحدته. (كانوا كارت لوحدهم، وده اللي طلبه: يبقوا جوّه كارت الدهب نفسه.)
   const goldEl = document.getElementById('now-gold');
   if (goldEl) {
-    goldEl.classList.add('wide');
-    // أسعار الدولار بقت في كارت لوحدها (تحت)، فمفيش تكرار هنا: الكارت ده سعر الصاغة وحالته بس.
-    goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — دولار الصاغة محسوب من جرام ٢٤ ÷ الجرام العالمي';
-    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
-  }
-  // كارت الدولار: تلات أسعار مستقلة. الجنيه الذهب بالجنيه المصري، والاتنين التانيين
-  // «جنيه لكل دولار» — فكل واحد معلّم بوحدته عشان مايتقريش ٤٤٨٤٠ على إنه سعر دولار.
-  const usdEl = document.getElementById('now-usd');
-  if (usdEl) {
     const rows = [];
     const pound = x.pound_sell != null ? x.pound_sell : x.pound_buy;
     if (pound != null) rows.push(`<span class="urow"><i>الجنيه الذهب <small>(٨ جم)</small></i><b>${nf.format(pound)} <small>ج.م</small></b></span>`);
     if (bank != null) rows.push(`<span class="urow"><i>دولار البنك</i><b>${nf.format(bank)} <small>ج/دولار</small></b></span>`);
     if (x.sagha_usd != null) rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${esc(String(x.sagha_usd))} <small>ج/دولار</small></b></span>`);
-    usdEl.innerHTML = `<span class="nl">الدولار والجنيه الذهب</span>`
-      + (rows.length ? `<span class="urows">${rows.join('')}</span>` : '<b class="nv"><span class="muted13">مش متاح</span></b>')
-      + `<span class="ns">${updHM ? `آخر تحديث ${updHM}` : 'مفيش تحديث'}</span>`;
-    usdEl.classList.toggle('wide', true);
+    goldEl.className = 'ncard gold wide';
+    goldEl.innerHTML = `<span class="nl">${computed ? 'الدهب · عيار 21 · محسوب' : 'الدهب · عيار 21 · صاغة'}</span>`
+      + `<b class="nv">${g21 != null ? `${nf.format(g21)} <small>ج</small>` : '<span class="muted13">مش متاح</span>'}</b>`
+      + `<span class="ns">${sub}</span>`
+      + (rows.length ? `<span class="urows">${rows.join('')}</span>` : '');
+    goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — والجنيه الذهب ٨ جرام عيار ٢١';
+    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
   }
 }
 
@@ -316,8 +310,7 @@ export async function todayView() {
   <div class="nowgrid">
     <div class="ncard" id="now-weather"><span class="nl">الحرارة · إسكندرية</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
     <div class="ncard" id="now-wash"><span class="nl">الغسيل</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
-    <div class="ncard gold" id="now-gold"><span class="nl">الدهب · عيار 21</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
-    <div class="ncard wide" id="now-usd"><span class="nl">الدولار والجنيه الذهب</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
+    <div class="ncard gold wide" id="now-gold"><span class="nl">الدهب · عيار 21</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
   </div>
 
   ${coffeeCard(hb.coffee)}

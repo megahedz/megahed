@@ -53,6 +53,16 @@ export function docCard(d) {
 
 export async function docsView() {
   const d = await api('GET', '/api/docs');
+  if (d.blocked) {
+    shell('docs', `
+  <div class="mnav"><b>ورق البيت</b><span></span></div>
+  <div class="warnbox">${esc(d.blocked.why)}</div>
+  <section class="card"><h2>الإصلاح مرة واحدة</h2>
+    <pre class="cmd" dir="ltr">${esc(d.blocked.cmd)}</pre>
+    <div class="blocksteps">${d.blocked.steps.map((x, i) => `<div class="srvrow"><span class="step">${nf.format(i + 1)}</span><span class="n">${esc(x)}</span></div>`).join('')}</div>
+  </section>`);
+    return;
+  }
   if (!d.configured) {
     shell('docs', `<div class="mnav"><b>ورق البيت</b><span></span></div>
       <div class="warnbox">الخزنة مش متظبطة: مفتاح التشفير مش موجود.</div>

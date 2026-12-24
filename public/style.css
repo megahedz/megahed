@@ -605,6 +605,9 @@ html.pfull{overflow:hidden}
 .srvrow .s{font-size:12px;color:var(--ink2);flex:0 1 auto;text-align:end;max-width:52%}
 .srvrow.off .n{color:var(--red)}
 .srvrow .dot{width:8px;height:8px;box-shadow:none}
+/* خطوات الإصلاح في ورق البيت: النص طويل، فبيلتف بدل ما يتقصّر بنقط */
+.blocksteps .srvrow{align-items:flex-start}
+.blocksteps .srvrow .n{white-space:normal;overflow:visible;text-overflow:clip;max-width:none;line-height:1.65}
 .bar.warn>i{background:linear-gradient(90deg,var(--gold),#e0b877)}
 .bar.bad>i{background:var(--red)}
 .cmd{background:var(--field);border:1px solid var(--line);border-radius:var(--r-sm);padding:11px 13px;margin:10px 0 0;font-size:12.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -1070,11 +1073,12 @@ nav.tabs a span{ line-height:1.35; padding-bottom:1px; }
 
 /* ===== دفعة ٢٣ ديسمبر: كارت الدولار (تلات أسعار) وكارت السيرفر في الرئيسية ===== */
 /* كل صف مستقل: لو سعر واحد مش متاح، التانيين بيفضلوا زي ما هما */
-#now-usd .urows{display:flex;flex-direction:column;gap:3px;margin-top:5px;width:100%}
-#now-usd .urow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px}
-#now-usd .urow i{color:var(--ink2);font-style:normal;font-weight:600}
-#now-usd .urow b{font-size:13.5px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-#now-usd .urow b small{font-size:12px;font-weight:600;color:var(--ink2)}
+/* أسعار الجنيه الذهب والدولارين جوّه كارت الدهب نفسه، مفصولة بخط خفيف */
+#now-gold .urows{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);width:100%}
+#now-gold .urow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px}
+#now-gold .urow i{color:var(--ink2);font-style:normal;font-weight:600}
+#now-gold .urow b{font-size:13.5px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+#now-gold .urow b small{font-size:12px;font-weight:600;color:var(--ink2)}
 /* كارت السيرفر: قراءة بس، وحدّ بلون لما الديسك يقرب يخلص أو فيه خدمة واقفة */
 .card.srvmini{display:flex;align-items:center;justify-content:space-between;gap:10px;text-decoration:none;color:var(--ink)}
 .card.srvmini .ninfo b{display:block;font-size:15px;font-weight:800}

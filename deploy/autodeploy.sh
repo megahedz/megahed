@@ -172,6 +172,15 @@ fi
 if [ "$remote" = "$head" ]; then
   log "الكود على $(short "$head") بس ${deployed:+آخر نشر مسجل كان $(git rev-parse --short "$deployed")}${deployed:-مفيش نشر مسجل}${running:+، والحاوية شغالة على $running}: بنعيد البناء عشان يطابق"
 fi
+# ورق البيت: الـvolume اللي دوكر عمله قبل كده ملك root، والحاوية بتشتغل بـnode، فالمجلد مقفول
+# والرفع بيرجع 500. بنصلّح الملكية هنا (مرة واحدة فعليًا؛ الباقي no-op) قبل ما الحاوية تقوم.
+# لو الصورة لسه ماتبنتش، الأمر بيفشل وبنكمل — مش هنوقف النشر عشانه.
+if docker compose run --rm --no-deps -u 0 --entrypoint sh app -c 'chown -R node:node /data/docs' >/dev/null 2>&1; then
+  :
+else
+  log "تنبيه: ماتقدرتش أصلّح ملكية مجلد ورق البيت (الصورة لسه ماتبنتش؟) — هحاول في النشر الجاي"
+fi
+
 # رقم الكوميت بيتحط في الحاوية وقت إنشائها، فبعد كده /healthz بيقول الحاوية دي مبنية من إيه
 export MH_BUILD_SHA=$(git rev-parse --short HEAD)
 if out=$(docker compose up -d --build 2>&1); then

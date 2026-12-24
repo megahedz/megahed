@@ -2488,6 +2488,13 @@ route('GET', '/api/docs', {}, async ({ user }) => {
       links: await all('SELECT kind, ref_id FROM doc_links WHERE document_id=$1', d.id),
     });
   }
+  // المجلد مش قابل للكتابة (صلاحيات الـvolume): بنقول السبب والأمر بدل ما الشاشة تقع بـ500
+  if (!(await docs.writable())) {
+    return {
+      configured: false, blocked: docs.NOT_WRITABLE, types: docTypes(), setup: docs.SETUP,
+      max_bytes: docs.MAX_BYTES, space: await docs.space(), documents: [], key_mode: null, key_warning: null,
+    };
+  }
   return {
     configured: docs.configured(), key_mode: await docs.keyMode(), types: docTypes(), setup: docs.SETUP,
     max_bytes: docs.MAX_BYTES, space: await docs.space(), documents: out,

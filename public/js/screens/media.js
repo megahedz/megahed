@@ -12,6 +12,18 @@ export const sizeAr = (b) => (!b ? '' : b >= 1e9 ? `${(b / 1e9).toFixed(1)} جي
 
 export const durAr = (s) => { const m = String(s || '').match(/(\d+):(\d{2}):(\d{2})/); return m ? `${Number(m[1]) ? Number(m[1]) + ':' : ''}${m[2]}:${m[3]}` : ''; };
 
+// زر الرجوع في أندرويد: كل فولدر بيفتح بيحط خطوة في تاريخ المتصفح، فالرجوع بيرجع فولدر
+// بدل ما يخرج من البرنامج. (قبل كده المكدّس كان في الذاكرة بس، فالهاتف كان بيلاقي تاريخ
+// فاضي ويقفل التطبيق.)
+function popMediaFolder() {
+  const st = state.mediaStack;
+  if (!st || st.length <= 1) return false;
+  state.mediaStack = st.slice(0, -1);
+  render();
+  return true;
+}
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { if (location.hash.startsWith('#/media')) popMediaFolder(); });
+
 export async function mediaView() {
   const stack = state.mediaStack || [{ id: '0', title: 'الميديا' }];
   const cur = stack[stack.length - 1];
@@ -34,7 +46,11 @@ export async function mediaView() {
   </div>`).join('')}</section>` : ''}
   ${d.ok ? `<div class="sub note3">الملفات بتمر من السيرفر، فبتشتغل وإنت في البيت أو بره على تيلسكيل أو على الفانل العام. الفيديوهات الكبيرة على بيانات الموبايل بتحتاج وقت تحميل، والسياق بيتحمّل أول شوية ويفضل شغال.</div>` : ''}`);
   const up = document.getElementById('up');
-  if (up) up.onclick = () => { state.mediaStack = stack.slice(0, -1); render(); };
+  // «رجوع» بيمشي مع تاريخ المتصفح (فنفس الخطوة بترجع بزر الموبايل)، ولو مفيش خطوة محفوظة بينقص المكدّس
+  if (up) up.onclick = () => {
+    if (history.state && history.state.media) { history.back(); return; }   // الرجوع بيمشي مع تاريخ المتصفح
+    state.mediaStack = stack.slice(0, -1); render();
+  };
   const rep = document.getElementById('mreport');
   if (rep) rep.onclick = () => act(async () => {
     const r = await api('GET', '/api/media/report');
@@ -43,7 +59,13 @@ export async function mediaView() {
       <div class="scroll52">${r.rows.map((x) => `<div class="row"><div><div class="t">${esc(x.path)}</div><div class="m">${x.error ? 'خطأ: ' + esc(x.error) : `${nf.format(x.files)} ملف · ${sizeAr(x.bytes) || '—'}${x.newest ? ' · أحدث ' + esc(x.newest) : ''}`}</div></div></div>`).join('')}</div>
       <button class="btn ghost mt12" id="cancelsheet" type="button">اقفل</button></div>`).querySelector('#cancelsheet').onclick = closeSheet;
   });
-  $app.querySelectorAll('[data-open]').forEach((r) => { r.onclick = () => { state.mediaStack = [...stack, { id: r.dataset.open, title: r.dataset.title }]; render(); }; });
+  $app.querySelectorAll('[data-open]').forEach((r) => {
+    r.onclick = () => {
+      state.mediaStack = [...stack, { id: r.dataset.open, title: r.dataset.title }];
+      try { history.pushState({ media: state.mediaStack.length }, '', location.hash || '#/media'); } catch { /* متصفح قديم */ }
+      render();
+    };
+  });
   $app.querySelectorAll('[data-cant]').forEach((r) => { r.onclick = () => toast(r.dataset.cant); });
   $app.querySelectorAll('[data-play]').forEach((r) => {
     r.onclick = () => {

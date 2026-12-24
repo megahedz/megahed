@@ -65,22 +65,24 @@ try {
   assert.ok(mini2.includes('مش متقروة') || mini2.includes('مش متاح'), 'الكارت بيقول إن الداتا مش متاحة · ' + mini2);
   ok('كارت السيرفر: تحذير لما الديسك يقرب يخلص، ومختصر لما الداتا مش متاحة');
 
-  // ٤) كارت الدولار: تلات أسعار، كل واحد بوحدته
+  // ٤) كارت الدهب الواحد: سعر الصاغة، وتحته الجنيه الذهب والدولارين — كل واحد بوحدته
   await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, pound_sell: 44840, pound_buy: 45000, sagha_usd: 55.26, checked_at: new Date().toISOString() });
   await seed('fx', { value: 53.83, unit: 'ج' });
   t = await home();
-  const usd = await p.evaluate(() => document.getElementById('now-usd').innerText.replace(/\s+/g, ' '));
+  const usd = await p.evaluate(() => document.getElementById('now-gold').innerText.replace(/\s+/g, ' '));
+  assert.equal(await p.evaluate(() => document.getElementById('now-usd')), null, 'مفيش كارت دولار لوحده — بقوا جوّه كارت الدهب');
+  assert.ok(usd.includes('5,605'), 'وسعر الصاغة فوق في نفس الكارت · ' + usd);
   assert.ok(usd.includes('الجنيه الذهب') && usd.includes('44,840'), 'الجنيه الذهب · ' + usd);
   assert.ok(usd.includes('ج.م'), 'ومعلّم إنه بالجنيه المصري');
   assert.ok(usd.includes('دولار البنك') && usd.includes('53.83'), 'دولار البنك · ' + usd);
   assert.ok(usd.includes('دولار الصاغة') && usd.includes('55.26'), 'دولار الصاغة · ' + usd);
   assert.ok((usd.match(/ج\/دولار/g) || []).length === 2, 'والاتنين دولار معلّمين «ج/دولار» · ' + usd);
-  ok('كارت الدولار: الجنيه الذهب بالجنيه، ودولار البنك ودولار الصاغة بالدولار — كل واحد معلّم بوحدته');
+  ok('كارت الدهب: الجنيه الذهب بالجنيه، ودولار البنك ودولار الصاغة بالدولار — جوّه نفس الكارت وكل واحد معلّم بوحدته');
 
   // ٥) سعر ناقص مايخربش التانيين
   await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, checked_at: new Date().toISOString() });
   t = await home();
-  const usd2 = await p.evaluate(() => document.getElementById('now-usd').innerText.replace(/\s+/g, ' '));
+  const usd2 = await p.evaluate(() => document.getElementById('now-gold').innerText.replace(/\s+/g, ' '));
   assert.ok(usd2.includes('دولار البنك') && usd2.includes('53.83'), 'دولار البنك فضل · ' + usd2);
   assert.ok(!usd2.includes('دولار الصاغة'), 'والصاغة الناقصة مابانتش · ' + usd2);
   ok('سعر ناقص: بيبان ناقص لوحده، والتانيين زي ما هما');

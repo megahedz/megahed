@@ -55,11 +55,11 @@ try {
   await seed('fx', { value: 53.83, unit: 'ج' });
   t = await cardText();
   assert.ok(t.includes('5,605'), 'الرقم بيظهر · ' + t);
-  // أسعار الدولار انتقلت لكارت الدولار (مش مكررة في كارت الدهب)
-  const usd = await p.evaluate(() => { const e = document.getElementById('now-usd'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
-  assert.ok(usd.includes('دولار الصاغة') && usd.includes('55.26'), 'ودولار الصاغة في كارت الدولار · ' + usd);
-  assert.ok(!t.includes('دولار الصاغة'), 'ومش مكرر في كارت الدهب · ' + t);
-  ok('جسم سليم: السعر وصف الدولارين زي ما هما');
+  // أسعار الدولار والجنيه بقت جوّه كارت الدهب نفسه (طلبه)، ومفيش كارت تاني
+  assert.equal(await p.evaluate(() => document.getElementById('now-usd')), null, 'مفيش كارت دولار منفصل');
+  assert.ok(t.includes('دولار الصاغة') && t.includes('55.26'), 'ودولار الصاغة جوّه كارت الدهب · ' + t);
+  assert.ok(t.includes('دولار البنك') && t.includes('53.83'), 'ودولار البنك معاه · ' + t);
+  ok('جسم سليم: السعر وصف الدولارين في كارت واحد');
   // ٤) الرقم محسوب من الأونصة (الصاغة نفسها ماجاتش): الكارت بيقول «محسوب» ومش «صاغة»
   await seed('gold', { value: 4378, unit: 'ج', text: 'محسوب من الأونصة العالمية × الدولار', computed: true,
     gram21_sell: 4378, sagha_usd: 55.3, checked_at: new Date().toISOString() });
