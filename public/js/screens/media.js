@@ -79,13 +79,16 @@ export async function mediaView() {
       const it = files.find((x) => String(x.id) === r.dataset.play); if (!it) return;
       // في التطبيق: VLC الأصلي هو اللي بيشغّل (mkv وكل حاجة)، والرابط الموقّع هو اللي بياخده.
       // في المتصفح: <video> زي ما هو.
+      // mp4/webm/mp3… المتصفح بيعرفهم: بيتشغّلوا جوه التطبيق في المشغّل اللي في الشاشة.
+      // VLC بس للصيغ اللي الـWebView مايعرفهاش (mkv/avi/…). قبل كده كان كل حاجة بتروح لـVLC،
+      // فلو VLC مافتحش، الضغطة كانت بتضيع.
       const shellPlayer = typeof window !== 'undefined' ? window.MHPlayer : null;
-      if (shellPlayer && it.stream && (it.kind === 'video' || it.kind === 'audio')) {
+      if (shellPlayer && it.stream && !it.playable && (it.kind === 'video' || it.kind === 'audio')) {
         const i = files.indexOf(it);
         const nxt = files.slice(i + 1).find((x) => x.stream && (x.kind === 'video' || x.kind === 'audio'));
         try {
           if (typeof shellPlayer.queue === 'function') shellPlayer.queue(nxt ? nxt.stream : '');
-          if (shellPlayer.play(it.stream, it.title, 0)) return;   // الشل فتحه: مفيش شيت ولا <video>
+          if (shellPlayer.play(it.stream, it.title, 0)) { toast('بيفتح في VLC'); return; }   // الشل فتحه: مفيش شيت ولا <video>
         } catch { /* الشل القديم: بنكمل بالويب */ }
       }
       const tag = it.kind === 'audio' ? 'audio' : it.kind === 'image' ? 'img' : 'video';
