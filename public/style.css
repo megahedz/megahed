@@ -1328,3 +1328,15 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 .card.sec .planrow .t,.card.sec .planrow .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card.sec .reprow{flex:0 0 auto;margin:0;order:-1}
 .card.sec .boxes{flex:1 1 100%}
+/* أدوات المشغّل: تظهر بلمسة وتختفي بلمسة، والحركة على opacity مش على layout */
+#sheetwrap.pfull .player h2,#sheetwrap.pfull .player .f,#sheetwrap.pfull .pctl{transition:opacity .2s var(--ease)}
+.tools-off .pctl,.tools-off .f,.tools-off h2{opacity:0;pointer-events:none}
+/* ملء الشاشة لازم يتجاوز عرض الشيت (560px) — في اللاندسكيب كان الفيديو بياخد نص الشاشة بس */
+#sheetwrap.pfull .sheet{max-width:none;width:100vw}
+/* شريط التحكّم فوق الفيديو: خلفية متدرّجة عشان يبان على أي صورة */
+#sheetwrap.pfull .pctl{position:absolute;inset-inline:0;bottom:0;background:linear-gradient(to top,rgba(0,0,0,.86),rgba(0,0,0,0));padding:14px 14px 16px;z-index:3}
+#sheetwrap.pfull .pctl .pbtn{background:rgba(255,255,255,.16);color:#fff}
+#sheetwrap.pfull .pctl .sub{color:rgba(255,255,255,.9)}
+#sheetwrap.pfull .pctl .pseek{background:rgba(255,255,255,.28)}
+#sheetwrap.pfull .pctl .pseek::-webkit-slider-thumb{background:#fff}
+#sheetwrap.pfull .pstage{position:relative}

@@ -113,6 +113,9 @@ export async function mediaView() {
       // الشريط اللي تحت: بيشتغل على <video>/<audio>، وفي التطبيق VLC هو اللي بيشغّل فمش بيظهر أصلاً
       const media = stage.querySelector('video, audio');
       if (media) {
+        // شيلنا أدوات المتصفح: عندنا شريط تحكّم خاص، ولمسة على الصورة بتبقى بتخفّي/تطلّع
+        // الأدوات (الأدوات الأصلية كانت بتبلع اللمسة).
+        media.removeAttribute('controls');
         const btn = s.querySelector('#pplay'); const seek = s.querySelector('#pseek'); const tl = s.querySelector('#ptime');
         const fsBtn = s.querySelector('#pfs');
         const clock = (t) => { const x = Math.max(0, Math.floor(Number(t) || 0)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
@@ -129,6 +132,11 @@ export async function mediaView() {
         media.addEventListener('timeupdate', paint); media.addEventListener('play', paint); media.addEventListener('pause', paint);
         media.addEventListener('loadedmetadata', paint);
         paint();
+      }
+      if (it.kind === 'video' || it.kind === 'audio') {
+        // الفيديو بيفتح ملء الشاشة على طول زي الصور، ولمسة على الصورة بتطلّع/تخفّي الأدوات
+        setFull(true);
+        stage.onclick = () => s.classList.toggle('tools-off');
       }
       if (it.kind === 'image') {
         setFull(true);
