@@ -6,6 +6,11 @@ import { render } from '../router.js';
 
 const DAY_NAME = ['السبت', 'الأحد', 'الاتنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
 const mealDate = (iso) => `${Number(String(iso).slice(8, 10))}/${Number(String(iso).slice(5, 7))}`;
+// «السبت 19/12» بدل 2026-12-19 — التاريخ الخام مكانش بيتقرا
+const dayLabel = (iso) => {
+  const when = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(when.getTime()) ? String(iso) : `${DAY_NAME[(when.getDay() + 1) % 7]} ${mealDate(iso)}`;
+};
 
 export function mealSlot(day, slot, meal, slots) {
   return `<button class="mslot ${meal ? 'filled' : ''}" data-day="${day}" data-slot="${slot}">
@@ -109,7 +114,7 @@ const shiftDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 8640
 // لو مش عاجبه، بيقترح من النت — واللي يختاره بيتحفظ في مربع اليوم.
 function slotSheet(day, slot, d, fr) {
   const meal = (d.days.find((x) => x.day === day) || { meals: {} }).meals[slot];
-  const head = `<h2>${esc(d.slots[slot])} · ${esc(day)}</h2>`;
+  const head = `<h2>${esc(d.slots[slot])} · ${esc(dayLabel(day))}</h2>`;
   if (meal) return mealSheet(day, slot, d, meal, head);
 
   // الاختيارات: كل واحدة باسمها وقسمها والكمية اللي هيعملها. الأول قسم، وتحت القسم قايمته.
@@ -120,7 +125,12 @@ function slotSheet(day, slot, d, fr) {
   const defaultUnit = (name) => (inFridge(name) || {}).unit || 'كيلو';
 
   const s = sheet(`<div class="f">${head}
-    <button class="btn" id="binstant">اقترح على طول</button>
+    <div class="twoway">
+      <button class="btn" id="bstock" type="button">من الاستوك</button>
+      <button class="btn alt" id="bready" type="button">أرديحي</button>
+    </div>
+    <div id="bquick"></div>
+    <button class="btn ghost sm mt8" id="binstant" type="button">اقترح على طول</button>
     <div class="sub mt8">أو اختار بنفسك من اللي عندك، وحدد هتعمل قد إيه.</div>
     <div id="bpick"></div>
     <div id="bcats"></div>
@@ -131,6 +141,8 @@ function slotSheet(day, slot, d, fr) {
   const pickBox = s.querySelector('#bpick');
   const catsBox = s.querySelector('#bcats');
   const res = s.querySelector('#bres');
+  // قايمة الاستوك وأرديحي بتظهر فوق خالص تحت الزرارين مباشرة — مكانها تحت كان بيخليها بره الشاشة
+  const quick = s.querySelector('#bquick');
 
   const drawPicks = () => {
     if (!picks.length && !ready) { pickBox.innerHTML = ''; return; }
@@ -139,11 +151,17 @@ function slotSheet(day, slot, d, fr) {
       <input class="pq" data-q="${i}" inputmode="decimal" value="${p.qty}">
       <span class="pu">${esc(p.unit)}</span>
       <button class="link red13" data-del="${i}">شيل</button></div>`).join('')}
-      ${ready ? `<div class="pickrow"><span class="pn">${esc(ready)}</span><span class="pu">أرديحي</span><button class="link red13" data-delr="1">شيل</button></div>` : ''}`;
+      ${ready ? `<div class="pickrow"><span class="pn">${esc(ready)}</span><span class="pu">أرديحي</span><button class="link" data-saveready="1">حطها</button><button class="link red13" data-delr="1">شيل</button></div>` : ''}`;
     pickBox.querySelectorAll('[data-q]').forEach((el) => { el.oninput = () => { picks[Number(el.dataset.q)].qty = Number(el.value) || 0; }; });
     pickBox.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { picks.splice(Number(b.dataset.del), 1); drawPicks(); drawCats(); }; });
     const dr = pickBox.querySelector('[data-delr]');
     if (dr) dr.onclick = () => { ready = ''; drawPicks(); drawCats(); };
+    const sr = pickBox.querySelector('[data-saveready]');
+    if (sr) sr.onclick = () => act(async () => {
+      const used = picks.filter((p) => p.qty > 0 && inFridge(p.name)).map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
+      const r = await api('POST', '/api/meals', { day, slot, title: ready, used });
+      closeSheet(); sayUsed(r); render();
+    });
   };
 
   const drawCats = () => {
@@ -167,10 +185,72 @@ function slotSheet(day, slot, d, fr) {
       // الكمية الافتراضية ١ من وحدته (فرخة، كيلو) — هو بيعدّلها لللي هيعمله فعلًا
       else picks.push({ name, cat: k, qty: 1, unit: defaultUnit(name) });
       drawPicks(); drawCats();
+
     }; });
     catsBox.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => fridgeForm(null, { ...fr, kind: b.dataset.add }); });
   };
   drawPicks(); drawCats();
+
+  // «من الاستوك»: أصناف التلاجة نفسها، وكل صنف بكمية تزيد/تقل، وبضغطة واحدة يدخل في الوجبة
+  const stockItems = () => (fr.items || []);
+  const pickOf = (name) => picks.find((z) => z.name === name);
+  const stockSheet = () => {
+    const items = stockItems();
+    if (!items.length) { toast('التلاجة فاضية — ضيف اللي عندك الأول'); return; }
+    quick.innerHTML = `<div class="sub mt8">اختار الصنف وحدد الكمية</div>
+      <div class="mrlist">${items.map((x) => {
+        const p = pickOf(x.name);
+        return `<div class="mrrow">
+          <button type="button" class="tickbtn${p ? ' on' : ''}" data-sadd="${x.id}" aria-label="اختار">${p ? '✓' : ''}</button>
+          <span class="mrname">${esc(x.name)}<span class="mrun">${esc(x.unit || '')}</span></span>
+          <span class="mrctl"><button type="button" class="mrbtn" data-sdec="${x.id}">−</button><input class="mrq" data-sq="${x.id}" inputmode="decimal" value="${p ? p.qty : 1}"><button type="button" class="mrbtn" data-sinc="${x.id}">+</button></span>
+        </div>`;
+      }).join('')}</div>
+      <button class="btn mt12" id="sdone" type="button">خلصت</button>`;
+    const qOf = (id) => quick.querySelector(`[data-sq="${id}"]`);
+    quick.querySelectorAll('[data-sinc]').forEach((b) => { b.onclick = () => { const i = qOf(b.dataset.sinc); i.value = String((Number(i.value) || 0) + 1); }; });
+    quick.querySelectorAll('[data-sdec]').forEach((b) => { b.onclick = () => { const i = qOf(b.dataset.sdec); i.value = String(Math.max(0, (Number(i.value) || 0) - 1)); }; });
+    quick.querySelectorAll('[data-sadd]').forEach((b) => { b.onclick = () => {
+      const item = items.find((z) => String(z.id) === String(b.dataset.sadd));
+      if (!item) return;
+      const qty = Number(qOf(b.dataset.sadd).value);
+      if (!Number.isFinite(qty) || qty <= 0) { toast('الكمية لازم تكون أكبر من صفر'); return; }
+      const cat = item.kind === 'carb' ? 'carb' : (item.kind === 'vegetable' ? 'vegetable' : 'protein');
+      const at = picks.findIndex((z) => z.name === item.name);
+      if (at >= 0) picks[at].qty = qty; else picks.push({ name: item.name, cat, qty, unit: item.unit || 'كيلو' });
+      toast(`اتضاف: ${item.name} ${nf.format(qty)} ${item.unit || ''}`.trim());
+      drawPicks(); drawCats();
+      b.classList.add('on'); b.textContent = '✓';
+    }; });
+    quick.querySelector('#sdone').onclick = () => { quick.innerHTML = ''; };
+  };
+
+  // «أرديحي»: أطباق جاهزة من غير بروتين، اختيار واحد بس
+  const readyList = () => {
+    const cat = (fr.categories || []).find((z) => z.key === 'ready');
+    return (cat && cat.options) || [];
+  };
+  const readySheet = () => {
+    const list = readyList();
+    if (!list.length) { toast('مفيش أطباق أرديحي في المكتبة'); return; }
+    quick.innerHTML = `<div class="sub mt8">أكل من غير بروتين — اختار واحد</div>
+      <div class="catlist open">${list.map((o) => `<button class="chipx${ready === o ? ' on' : ''}" data-rdy="${esc(o)}">${esc(o)}</button>`).join('')}</div>
+      <button class="btn ghost mt8" id="rdone" type="button">خلصت</button>`;
+    quick.querySelectorAll('[data-rdy]').forEach((b) => { b.onclick = () => {
+      ready = b.dataset.rdy;
+      quick.querySelectorAll('[data-rdy]').forEach((z) => z.classList.toggle('on', z.dataset.rdy === ready));
+      drawPicks(); drawCats();
+    }; });
+    quick.querySelector('#rdone').onclick = () => { quick.innerHTML = ''; };
+  };
+
+  // الزرارين اللي فوق: أي فشل يبان في توست، مش ضغطة صامتة
+  s.querySelector('#bstock').onclick = () => {
+    try { stockSheet(); } catch (err) { toast('مش قادر أفتح الاستوك: ' + ((err && err.message) || err)); }
+  };
+  s.querySelector('#bready').onclick = () => {
+    try { readySheet(); } catch (err) { toast('مش قادر أفتح أرديحي: ' + ((err && err.message) || err)); }
+  };
 
   const saveLib = async (x) => {
     const used = picks.filter((p) => p.qty > 0 && inFridge(p.name)).map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
