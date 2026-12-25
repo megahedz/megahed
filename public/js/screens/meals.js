@@ -1,5 +1,5 @@
-// نطبخ إيه: خطة أسبوع (فطار/غدا/عشا) من مكتبة أطباق البيت، واقتراح من اللي مش متخطّط،
-// وزرار واحد بيحوّل مكونات الأسبوع لمشتريات الشهر.
+// الغدا إيه: الغدا النهاردة فوق (وجبة واحدة، من الاستوك أو أرديحي أو هطبخ أنا)،
+// وتحتيه خطة الأسبوع وزرار واحد بيحوّل مكونات الأسبوع لمشتريات الشهر.
 
 import { act, api, closeSheet, esc, formSheet, ICON, monthName, nf, sheet, shell, swipePeriod, toast } from '../core.js';
 import { render } from '../router.js';
@@ -25,11 +25,18 @@ export async function mealsView() {
   // التاريخين معزولين، وإلا الترتيب بيتقلب في واجهة من اليمين
   const weekLabel = `من <span class="iso" dir="ltr">${mealDate(d.days[0].day)}</span> لـ <span class="iso" dir="ltr">${mealDate(d.days[6].day)}</span>`;
   shell('meals', `
-  <div class="mnav"><b>نطبخ إيه</b><span class="sub">${weekLabel}</span></div>
-  <div class="mweek">
-    <a class="link fs14" href="#/meals" id="wprev">${ICON.chevron} الأسبوع اللي فات</a>
-    <a class="link fs14" id="wnext" href="#/meals">الأسبوع الجاي <span class="flip">${ICON.chevron}</span></a>
-  </div>
+  <div class="mnav"><b>الغدا إيه</b><span class="sub">${weekLabel}</span></div>
+  ${(() => {
+    const at = d.days.findIndex((x) => x.day === d.today);
+    const lunch = at >= 0 ? (d.days[at].meals || {}).lunch : null;
+    return `<section class="card ghadacard">
+      <div class="chead"><h2>الغدا النهاردة</h2><span class="sub">${at >= 0 ? `${DAY_NAME[at]} ${mealDate(d.today)}` : ''}</span></div>
+      <button class="ghadabig${lunch ? ' filled' : ''}" id="gtoday" type="button">
+        <b>${lunch ? esc(lunch.title) : 'لسه مفيش غدا'}</b>
+        <span>${lunch ? 'دوس تغيّره' : 'اختار من الاستوك'}</span>
+      </button>
+    </section>`;
+  })()}
   <section class="card"><h2>عندي إيه في التلاجة</h2>
     ${fr.restock && fr.restock.due ? `<div class="restock"><span>${fr.restock.from ? `استوك ${monthName(fr.restock.month)} — نفس حاجات الشهر اللي فات، عدّل الكميات بس` : `استوك ${monthName(fr.restock.month)} — ابدأ من اللي عندك دلوقتي`}</span>
       <button class="btn sm" id="restock">ابدأ الاستوك</button></div>` : ''}
@@ -40,6 +47,10 @@ export async function mealsView() {
     <button class="btn alt sm mt10" id="addfridge">+ ضيف حاجة للتلاجة</button>
   </section>
   <button class="btn alt" id="shop">ضيف مكونات الأسبوع للمشتريات</button>
+  <div class="mweek">
+    <a class="link fs14" href="#/meals" id="wprev">${ICON.chevron} الأسبوع اللي فات</a>
+    <a class="link fs14" id="wnext" href="#/meals">الأسبوع الجاي <span class="flip">${ICON.chevron}</span></a>
+  </div>
   <section class="card"><h2>الأسبوع</h2>
     ${d.days.map((x, i) => `<div class="mday ${x.day === d.today ? 'today' : ''}">
       <div class="mdh">${DAY_NAME[i]} <span class="sub">${mealDate(x.day)}</span></div>
@@ -62,6 +73,9 @@ export async function mealsView() {
   const ad = document.getElementById('adddish'); if (ad) ad.onclick = () => dishForm(null, d);
   document.querySelectorAll('[data-editd]').forEach((b) => { b.onclick = () => dishForm(d.dishes.find((x) => String(x.id) === b.dataset.editd), d); });
   document.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => slotSheet(b.dataset.day, b.dataset.slot, d, fr); });
+  // «الغدا النهاردة»: نفس شيت الغدا، على يوم النهاردة
+  const gt = document.getElementById('gtoday');
+  if (gt) gt.onclick = () => slotSheet(d.today, 'lunch', d, fr);
   const addFridge = () => fridgeForm(null, fr);
   const addf = document.getElementById('addfridge'); if (addf) addf.onclick = addFridge;
   const rs = document.getElementById('restock');

@@ -78,7 +78,7 @@ export async function recipesView() {
   const d = have.length ? await api('GET', '/api/recipes?ingredients=' + encodeURIComponent(have.join(','))) : null;
 
   shell('recipes', `
-  <div class="mnav"><b>نطبخ إيه؟</b><span class="sub">${have.length ? 'بمكوناتك' : 'اختار فئة'}</span></div>
+  <div class="mnav"><b>الغدا إيه؟</b><span class="sub">${have.length ? 'بمكوناتك' : 'اختار فئة'}</span></div>
   ${haveCard(have, 'اكتب اللي عندك واضغط Enter. مش لازم التهجئة تكون مضبوطة.')}
   <section class="card">
     <h2>فئات</h2>
@@ -112,7 +112,7 @@ export async function categoryView(id) {
       </section>` : '';
   const hintCard = shown && !shown.dishes.length ? `<section class="card">
         <div class="sub">مكتبتك انت لسه مفيش فيها طبق بالمكونات دي. تحب تضيف أطباقك؟
-          تاب «نطبخ إيه» تحت → كارت «مكتبة الأطباق» → «+ طبق جديد».</div>
+          تاب «الغدا إيه» تحت → كارت «مكتبة الأطباق» → «+ طبق جديد».</div>
         <a class="btn alt sm btnlink mt10" href="#/meals">افتح مكتبة الأطباق</a>
       </section>` : '';
 
@@ -131,7 +131,7 @@ export async function categoryView(id) {
       </section>` : (d.unavailable ? '' : '<section class="card"><div class="empty">مفيش وصفات في الفئة دي دلوقتي.</div></section>')}`;
 
   shell('recipes', `
-  <div class="mnav"><a class="link" href="#/recipes">${ICON.chevron} نطبخ إيه</a><b>${esc(cat.label)}</b></div>
+  <div class="mnav"><a class="link" href="#/recipes">${ICON.chevron} الغدا إيه</a><b>${esc(cat.label)}</b></div>
   ${haveCard(have, 'اكتب اللي عندك في البيت واضغط Enter، وبعدها دوس «اقترح عليا».')}
   <div class="btnbar"><button class="btn" id="suggestbtn" type="button">اقترح عليا</button></div>
   ${results}`);
