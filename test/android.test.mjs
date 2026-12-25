@@ -124,12 +124,31 @@ assert.ok(splash.includes('@drawable/ic_splash'), 'السبلاش بيرسم أ�
 assert.ok(!/android:drawable="@mipmap\//.test(splash), 'ومش الـmipmap اللي بيتكبّر');
 const v31 = read('android/app/src/main/res/values-v31/styles.xml');
 assert.ok(v31.includes('@drawable/ic_splash'), 'وأندرويد ١٢+ بيستخدم نفس المتجه');
-for (const f of ['ic_launcher_foreground', 'ic_launcher_monochrome', 'ic_stat_reminder']) {
-  const v = read('android/app/src/main/res/drawable-anydpi-v26/' + f + '.xml');
-  assert.ok(v.includes('<vector'), f + ' متجه');
+// الأيقونة بقت صور مرسومة (مفتاح + حرف M في النور) مش متجهات، وكل كثافة ليها ملفها
+const DENS = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
+const SIZE = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+const pngSize = (p) => {
+  const b = fs.readFileSync(new URL('../' + p, import.meta.url));
+  assert.equal(b.subarray(1, 4).toString(), 'PNG', p + ' مش PNG');
+  return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+};
+for (const d of DENS) {
+  for (const f of ['ic_launcher', 'ic_launcher_round']) {
+    const s = pngSize(`android/app/src/main/res/mipmap-${d}/${f}.png`);
+    assert.equal(s.w, SIZE[d], `${f} ${d} عرضه ${SIZE[d]}`);
+    assert.equal(s.h, SIZE[d], `${f} ${d} طوله ${SIZE[d]}`);
+  }
+  for (const f of ['ic_launcher_background', 'ic_launcher_foreground', 'ic_launcher_monochrome']) {
+    const s = pngSize(`android/app/src/main/res/drawable-${d}/${f}.png`);
+    assert.equal(s.w, Math.round(SIZE[d] * 108 / 48), `${f} ${d} كانفس ١٠٨dp`);
+  }
+  pngSize(`android/app/src/main/res/drawable-${d}/ic_stat_reminder.png`);
 }
-const statIcon = read('android/app/src/main/res/drawable-anydpi-v26/ic_stat_reminder.xml');
-assert.ok(!statIcon.includes('<gradient'), 'أيقونة الإشعار بيت بس من غير شمس');
+const adaptive = read('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml');
+for (const f of ['ic_launcher_background', 'ic_launcher_foreground', 'ic_launcher_monochrome']) {
+  assert.ok(adaptive.includes('@drawable/' + f), 'الأيقونة المتكيّفة بتشاور على ' + f);
+  assert.ok(fs.existsSync(new URL('../android/app/src/main/res/drawable-xxxhdpi/' + f + '.png', import.meta.url)), f + ' موجود كصورة');
+}
 assert.ok(svc.includes('setColor(ACCENT)'), 'وبتتلوّن بلون البرنامج');
 const lock = read('android/app/src/main/res/layout/lock.xml');
 assert.ok(lock.includes('@string/lock_title') && lock.includes('lock_pw'), 'وشاشة القفل فيها العنوان وزرار الباسورد');
