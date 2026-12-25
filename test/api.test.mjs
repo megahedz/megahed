@@ -12,7 +12,7 @@ const db = await scratchDb();
 const port = 3100 + Math.floor(Math.random() * 500);
 const PUBLIC = 'https://megahed.tail6c6fc1.ts.net:8443';
 const dlna = await fakeMinidlna();
-const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, MINIDLNA_URL: dlna.url, LIVE_INTERVAL_MINUTES: '0' });
+const { srv, base } = await startServer(db.url, port, { PUBLIC_ORIGIN: PUBLIC, MINIDLNA_URL: dlna.url, LIVE_INTERVAL_MINUTES: '0', MINIDLNA_CACHE_MS: '0' });
 const him = client(base), her = client(base), anon = client(base);
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
 const hash = (pw) => { const s = crypto.randomBytes(16); return `${s.toString('hex')}:${crypto.scryptSync(pw, s, 64).toString('hex')}`; };

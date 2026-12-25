@@ -9,6 +9,8 @@ const NAMES = [
   'moon-stars', 'circle-half', 'moon', 'sun', 'check', 'x', 'star', 'caret-left', 'caret-right',
   'chart-bar', 'folder', 'music-notes', 'image', 'file', 'film-slate', 'magnifying-glass',
   'coffee', 'tea-bag', 'clock', 'plus',
+  // المشغّل: تشغيل/وقفة، ملء الشاشة، ومؤشرات الصوت والسطوع
+  'play', 'pause', 'arrows-out', 'arrows-in', 'speaker-high', 'speaker-low',
   // كل مشروب في كارت القهوة له أيقونته: حبة بن للاسبريسو، وكوباية واسعة للماكياتو، وبرطمان للنسكافيه
   'coffee-bean', 'bowl-steam', 'jar',
 ];

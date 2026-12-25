@@ -3272,7 +3272,7 @@ const thumbUrl = (id) => `/api/media/thumb/${encodeURIComponent(id)}`;
 // كوفر لكل فولدر: صورة واحدة من جوّه، مش كل حاجة. النداء الواحد بيدوّر على أول ٨ عناصر بس،
 // والنتيجة بتتحفظ ١٠ دقايق، ففتح الصفحة تاني ما بيرجعش يزنّ على MiniDLNA ولا على اللابتوب.
 const coverCache = new Map();
-const COVER_TTL = 10 * 60e3;
+const COVER_TTL = 60 * 60e3;   // ساعة: الكوفر مش بيتغير، واللي بيتغير بيتحدّث في الخلفية
 const COVER_MAX = 500;
 // الكوفر بيدوّر جوه الفولدر لحد ما يلاقي حاجة تتفرج: صورة، وإلا فيديو ليه صورة مصغّرة،
 // وإلا ينزل فولدر جوّه (مستويين بالكتير). المكتبة الحقيقية فولدرات جوه فولدرات، والنداء
@@ -3301,16 +3301,31 @@ async function coverIn(id, depth, deadline) {
 async function coverOf(id) {
   const hit = coverCache.get(id);
   if (hit && Date.now() - hit.at < COVER_TTL) return hit.cover;
+  // كوفر قديم موجود؟ بنرجّعه فورًا وبنجدّده في الخلفية — الشاشة ما تستناش الشجرة تاني
+  if (hit) {
+    refreshCover(id);
+    return hit.cover;
+  }
   let cover = null;
-  try { cover = await coverIn(id, 0, Date.now() + 8000); } catch { cover = null; }
+  try { cover = await coverIn(id, 0, Date.now() + 4000); } catch { cover = null; }
   if (coverCache.size > COVER_MAX) coverCache.clear();
   coverCache.set(id, { cover, at: Date.now() });
   return cover;
 }
-// بهدوء: ٣ فولدرات في نفس الوقت بالكتير
+const coverBusy = new Set();
+function refreshCover(id) {
+  if (coverBusy.has(id)) return;
+  coverBusy.add(id);
+  coverIn(id, 0, Date.now() + 4000)
+    .then((cover) => { if (coverCache.size > COVER_MAX) coverCache.clear(); coverCache.set(id, { cover, at: Date.now() }); })
+    .catch(() => {})
+    .finally(() => coverBusy.delete(id));
+}
+// ٦ فولدرات في نفس الوقت: النداء الواحد لـMiniDLNA سريع، والحدّ القديم (٣) كان بيخلي ستة
+// فولدرات يستنّوا بعض على التتابع
 async function coversFor(ids) {
   const out = new Map(); let i = 0;
-  await Promise.all(Array.from({ length: Math.min(3, ids.length) }, async () => {
+  await Promise.all(Array.from({ length: Math.min(6, ids.length) }, async () => {
     while (i < ids.length) { const k = i++; out.set(ids[k], await coverOf(ids[k])); }
   }));
   return out;
@@ -3370,9 +3385,37 @@ route('GET', '/api/media/report', {}, async () => {
   return { ok: true, rows, files: rows.reduce((n, r) => n + (r.files || 0), 0), truncated: budget <= 0 };
 });
 
+// مصغّرات الشاشة: الصورة الواحدة بتتقرا من MiniDLNA مرة واحدة وبعدين تتحفظ في ذاكرة السيرفر.
+// فولدر فيه ٣٠٠ صورة كان بيعمل ٦٠٠ رحلة (سؤال عن الملف + تنزيل الصورة) في كل مرة تفتحه؛
+// دلوقتي أول مرة بس، وبعدها الصور بترجع من الذاكرة على طول.
+const thumbCache = new Map();          // id → { buf, type, at }
+const THUMB_TTL = 30 * 60e3, THUMB_MAX = 400, THUMB_BYTES_MAX = 96 * 1024 * 1024;
+let thumbBytes = 0;
+function thumbGet(id) {
+  const hit = thumbCache.get(id);
+  if (!hit) return null;
+  if (Date.now() - hit.at > THUMB_TTL) { thumbBytes -= hit.buf.length; thumbCache.delete(id); return null; }
+  return hit;
+}
+function thumbPut(id, buf, type) {
+  if (!buf || !buf.length || buf.length > 6 * 1024 * 1024) return;
+  while (thumbCache.size >= THUMB_MAX || thumbBytes + buf.length > THUMB_BYTES_MAX) {
+    const [k, v] = thumbCache.entries().next().value || [];
+    if (!k) break;
+    thumbBytes -= v.buf.length; thumbCache.delete(k);
+  }
+  thumbBytes += buf.length;
+  thumbCache.set(id, { buf, type, at: Date.now() });
+}
+
 // كوفر الفولدر: نفس مسار الملف بس بيطلب النسخة الصغيرة لو موجودة، وبيتخزن في الموبايل ساعة
 route('GET', '/api/media/thumb/:id', {}, async ({ params, req, res }) => {
   const id = decodeURIComponent(params.id);
+  const memo = thumbGet(id);
+  if (memo) {
+    res.writeHead(200, { 'Content-Type': memo.type, 'Content-Length': memo.buf.length, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(memo.buf);
+  }
   let got;
   try { got = await dlnaStream(id, { thumb: true, timeout: 15000 }); }
   catch (e) {
@@ -3386,7 +3429,18 @@ route('GET', '/api/media/thumb/:id', {}, async ({ params, req, res }) => {
     'Cache-Control': 'private, max-age=3600',
     'X-Content-Type-Options': 'nosniff',
   };
-  const len = up.headers.get('content-length'); if (len) headers['Content-Length'] = len;
+  const len = up.headers.get('content-length');
+  // المصغّرات صغيرة: بنقراها مرة واحدة، بنحفظها، وبنبعتها كاملة — فإعادة فتح الفولدر مش بتنزّل حاجة
+  if (!len || Number(len) <= 6 * 1024 * 1024) {
+    try {
+      const buf = Buffer.from(await up.arrayBuffer());
+      thumbPut(id, buf, headers['Content-Type']);
+      headers['Content-Length'] = buf.length;
+      res.writeHead(200, headers);
+      return res.end(buf);
+    } catch { /* كمل بالبث العادي */ }
+  }
+  if (len) headers['Content-Length'] = len;
   res.writeHead(200, headers);
   if (!up.body) return res.end();
   Readable.fromWeb(up.body).pipe(res);

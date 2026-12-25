@@ -80,97 +80,186 @@ export async function mediaView() {
     r.onclick = () => {
       const it = files.find((x) => String(x.id) === r.dataset.play); if (!it) return;
       // في التطبيق: VLC الأصلي هو اللي بيشغّل (mkv وكل حاجة)، والرابط الموقّع هو اللي بياخده.
-      // في المتصفح: <video> زي ما هو.
       // mp4/webm/mp3… المتصفح بيعرفهم: بيتشغّلوا جوه التطبيق في المشغّل اللي في الشاشة.
-      // VLC بس للصيغ اللي الـWebView مايعرفهاش (mkv/avi/…). قبل كده كان كل حاجة بتروح لـVLC،
-      // فلو VLC مافتحش، الضغطة كانت بتضيع.
       const shellPlayer = typeof window !== 'undefined' ? window.MHPlayer : null;
       if (shellPlayer && it.stream && !it.playable && (it.kind === 'video' || it.kind === 'audio')) {
         const i = files.indexOf(it);
         const nxt = files.slice(i + 1).find((x) => x.stream && (x.kind === 'video' || x.kind === 'audio'));
         try {
           if (typeof shellPlayer.queue === 'function') shellPlayer.queue(nxt ? nxt.stream : '');
-          if (shellPlayer.play(it.stream, it.title, 0)) { toast('بيفتح في VLC'); return; }   // الشل فتحه: مفيش شيت ولا <video>
+          if (shellPlayer.play(it.stream, it.title, 0)) { toast('بيفتح في VLC'); return; }
         } catch { /* الشل القديم: بنكمل بالويب */ }
       }
-      const tag = it.kind === 'audio' ? 'audio' : it.kind === 'image' ? 'img' : 'video';
-      // الصور بتفتح على طول ملء الشاشة (ده اللي بيتوقعه): اللمسة على الصورة بتقفل/تفتح الأدوات.
-      const imgs = files.filter((x) => x.kind === 'image' && x.url);
-      const at = it.kind === 'image' ? Math.max(0, imgs.findIndex((x) => String(x.id) === String(it.id))) : -1;
-      const s = sheet(`<div class="player"><h2>${esc(it.title)}</h2>
-        <div class="pstage"><${tag} src="${esc(it.url)}" controls autoplay playsinline ${tag === 'img' ? 'alt=""' : ''}></${tag}></div>
-        ${tag !== 'img' ? `<div class="pctl" id="pctl"><button class="pbtn" id="pplay" type="button" aria-label="تشغيل">⏸</button><input class="pseek" id="pseek" type="range" min="0" max="1000" value="0" aria-label="التقدّم"><span class="sub fs12" id="ptime">0:00</span><button class="pbtn" id="pfs" type="button" aria-label="ملء الشاشة">⛶</button></div>` : ''}
-        ${it.kind === 'image' && imgs.length > 1 ? `<div class="sub center mt6" id="pcount">${nf.format(at + 1)} / ${nf.format(imgs.length)} · اسحب يمين أو شمال</div>` : ''}
-        <div class="f two mt12"><button class="btn alt" id="pfull" type="button">ملء الشاشة</button><button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div></div>`);
-      s.querySelector('#cancelsheet').onclick = closeSheet;
-      const stage = s.querySelector('.pstage');
-      const setFull = (on) => {
-        stage.classList.toggle('full', on);
-        document.documentElement.classList.toggle('pfull', on);
-        const wrap = document.getElementById('sheetwrap'); if (wrap) wrap.classList.toggle('pfull', on);
-        try { if (window.MHPlayer) { on ? window.MHPlayer.enter() : window.MHPlayer.exit(); } } catch { /* a browser has no shell */ }
-        const b = s.querySelector('#pfull'); if (b) b.textContent = on ? 'اقفل ملء الشاشة' : 'ملء الشاشة';
-      };
-      s.querySelector('#pfull').onclick = () => setFull(!stage.classList.contains('full'));
-      // الشريط اللي تحت: بيشتغل على <video>/<audio>، وفي التطبيق VLC هو اللي بيشغّل فمش بيظهر أصلاً
-      const media = stage.querySelector('video, audio');
-      if (media) {
-        // شيلنا أدوات المتصفح: عندنا شريط تحكّم خاص، ولمسة على الصورة بتبقى بتخفّي/تطلّع
-        // الأدوات (الأدوات الأصلية كانت بتبلع اللمسة).
-        media.removeAttribute('controls');
-        const btn = s.querySelector('#pplay'); const seek = s.querySelector('#pseek'); const tl = s.querySelector('#ptime');
-        const fsBtn = s.querySelector('#pfs');
-        const clock = (t) => { const x = Math.max(0, Math.floor(Number(t) || 0)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
-        const paint = () => {
-          if (btn) btn.textContent = media.paused ? '▶' : '⏸';
-          if (seek && media.duration) seek.value = String(Math.round((media.currentTime / media.duration) * 1000));
-          if (tl) tl.textContent = `${clock(media.currentTime)} / ${clock(media.duration)}`;
-        };
-        const toggle = () => { if (media.paused) media.play().catch(() => {}); else media.pause(); };
-        if (btn) btn.onclick = toggle;
-        stage.onclick = toggle;
-        if (seek) seek.oninput = () => { if (media.duration) media.currentTime = (Number(seek.value) / 1000) * media.duration; };
-        if (fsBtn) fsBtn.onclick = () => setFull(!stage.classList.contains('full'));
-        media.addEventListener('timeupdate', paint); media.addEventListener('play', paint); media.addEventListener('pause', paint);
-        media.addEventListener('loadedmetadata', paint);
-        paint();
-      }
-      if (it.kind === 'video' || it.kind === 'audio') {
-        // الفيديو بيفتح ملء الشاشة على طول زي الصور، ولمسة على الصورة بتطلّع/تخفّي الأدوات
-        setFull(true);
-        stage.onclick = () => s.classList.toggle('tools-off');
-      }
-      if (it.kind === 'image') {
-        setFull(true);
-        stage.onclick = () => setFull(!stage.classList.contains('full'));
-        // سحب يمين/شمال بين صور الفولدر في العرض الكامل
-        let idx = at;
-        const show = (n) => {
-          idx = (n + imgs.length) % imgs.length;
-          const img = s.querySelector('.pstage img');
-          if (img) img.src = imgs[idx].url;
-          const c = s.querySelector('#pcount'); if (c) c.textContent = `${nf.format(idx + 1)} / ${nf.format(imgs.length)} · اسحب يمين أو شمال`;
-        };
-        swipePeriod(stage, { prev: () => show(idx - 1), next: () => show(idx + 1) });
-      }
-      // the usual player gesture: swipe up/down on the right half for brightness, on the left for volume
-      let y0 = null, side = 0, done = 0;
-      stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; y0 = t.clientY; side = t.clientX > stage.clientWidth / 2 ? 1 : -1; done = 0; }, { passive: true });
-      stage.addEventListener('touchmove', (e) => {
-        if (y0 == null) return;
-        const dy = y0 - e.touches[0].clientY;
-        if (Math.abs(dy) < 24) return;
-        if (Math.abs(dy) - done < 24) return;
-        done = Math.abs(dy);
-        try {
-          if (!window.MHPlayer) return;
-          if (side > 0) window.MHPlayer.brightness(dy > 0 ? 0.06 : -0.06);
-          else window.MHPlayer.volume(dy > 0 ? 1 : -1);
-        } catch { /* nothing to do outside the app */ }
-      }, { passive: true });
-      stage.addEventListener('touchend', () => { y0 = null; }, { passive: true });
+      openPlayer(files, it);
     };
   });
+}
+
+// ---------- المشغّل ----------
+// شاشة واحدة بتملأ الشاشة: الفيديو/الصورة في النص، شريط فوق (اقفل + الاسم + ملء الشاشة)، وشريط تحت
+// (تشغيل/وقفة + الوقت + شريط التقديم). اللمسة على الصورة بتوقف وتشغّل، والسحب الأفقي بيقدّم،
+// والسحب الرأسي على اليمين سطوع وعلى الشمال صوت. كل إيماءة بتقرر نفسها من أول ١٤ بكسل، فمفيش
+// اتنين بيتخانقوا على نفس الحركة.
+const CLOCK = (t) => { const x = Math.max(0, Math.floor(Number(t) || 0)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
+
+export function openPlayer(files, it) {
+  const isImg = it.kind === 'image';
+  const tag = it.kind === 'audio' ? 'audio' : isImg ? 'img' : 'video';
+  const imgs = files.filter((x) => x.kind === 'image' && x.url);
+  const at = isImg ? Math.max(0, imgs.findIndex((x) => String(x.id) === String(it.id))) : -1;
+  const s = sheet(`<div class="pl">
+    <div class="plstage" id="plstage">
+      <${tag} class="plmedia" id="plmedia" src="${esc(it.url)}" playsinline preload="metadata" ${isImg ? 'alt=""' : 'autoplay'}></${tag}>
+      <div class="pltop">
+        <button class="plbtn" id="plclose" type="button" aria-label="اقفل">${pi('x')}</button>
+        <span class="pltitle">${esc(it.title)}</span>
+        <button class="plbtn" id="plfs" type="button" aria-label="ملء الشاشة">${pi('arrows-out')}</button>
+      </div>
+      <div class="plhint" id="plhint" hidden></div>
+      ${isImg ? '' : `<div class="plbar" id="plbar">
+        <button class="plbtn" id="plplay" type="button" aria-label="تشغيل">${pi('play')}</button>
+        <span class="pltime" id="plnow">0:00</span>
+        <input class="plseek" id="plseek" type="range" min="0" max="1000" value="0" step="1" aria-label="التقدّم">
+        <span class="pltime" id="plend">0:00</span>
+      </div>`}
+      ${isImg && imgs.length > 1 ? `<div class="plcount" id="plcount">${nf.format(at + 1)} / ${nf.format(imgs.length)}</div>` : ''}
+    </div>
+  </div>`);
+  const stage = s.querySelector('#plstage');
+  const media = s.querySelector('#plmedia');
+  const wrap = document.getElementById('sheetwrap');
+  const playBtn = s.querySelector('#plplay');
+  const seek = s.querySelector('#plseek');
+  const nowEl = s.querySelector('#plnow');
+  const endEl = s.querySelector('#plend');
+  const hint = s.querySelector('#plhint');
+  const fsBtn = s.querySelector('#plfs');
+
+  // ملء الشاشة الحقيقي: الشل بيخفي أشرطة النظام ويخلي الشاشة تدور مع الموبايل، والمتصفح بياخد
+  // Fullscreen API. الاتنين بيتنادوا من نفس المكان، فالشكل واحد في التطبيق وفي المتصفح.
+  let full = false;
+  const setFull = (on) => {
+    full = !!on;
+    stage.classList.toggle('pl-full', full);
+    document.documentElement.classList.toggle('pfull', full);
+    if (wrap) wrap.classList.toggle('pfull', full);
+    if (fsBtn) fsBtn.innerHTML = pi(full ? 'arrows-in' : 'arrows-out');
+    try { if (window.MHPlayer) { full ? window.MHPlayer.enter() : window.MHPlayer.exit(); } } catch { /* متصفح */ }
+    if (!window.MHPlayer) {
+      try {
+        if (full && stage.requestFullscreen && !document.fullscreenElement) stage.requestFullscreen().catch(() => {});
+        if (!full && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      } catch { /* متصفح قديم */ }
+    }
+  };
+
+  let hintTimer = 0;
+  const flash = (text) => {
+    if (!hint) return;
+    hint.textContent = text; hint.hidden = false;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { hint.hidden = true; }, 900);
+  };
+
+  if (media && !isImg) {
+    const paint = () => {
+      const playing = !media.paused && !media.ended;
+      if (playBtn) playBtn.innerHTML = pi(playing ? 'pause' : 'play');
+      if (nowEl) nowEl.textContent = CLOCK(media.currentTime);
+      if (endEl) endEl.textContent = CLOCK(media.duration);
+      if (seek && media.duration) seek.value = String(Math.round((media.currentTime / media.duration) * 1000));
+    };
+    // التشغيل/الوقفة: دالة واحدة بس هي اللي بتغيّر الحالة، والزرار بيمنع الحدث إنه يوصل للصورة —
+    // ده اللي كان بيخلي الضغطة تتلغى في نفسها (الزرار والصورة الاتنين بيقلبوا الحالة).
+    const toggle = () => {
+      if (media.paused || media.ended) { const p = media.play(); if (p && p.catch) p.catch(() => {}); }
+      else media.pause();
+    };
+    if (playBtn) playBtn.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
+    if (seek) {
+      seek.addEventListener('pointerdown', (e) => e.stopPropagation());
+      seek.addEventListener('input', () => { if (media.duration) media.currentTime = (Number(seek.value) / 1000) * media.duration; });
+    }
+    ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata', 'seeked', 'durationchange'].forEach((ev) => media.addEventListener(ev, paint));
+    media.addEventListener('error', () => { if (hint) { hint.textContent = 'مش قادر أشغّل الملف ده'; hint.hidden = false; } });
+    paint();
+  }
+
+  if (s.querySelector('#plclose')) s.querySelector('#plclose').onclick = (e) => { e.stopPropagation(); setFull(false); closeSheet(); };
+  if (fsBtn) fsBtn.onclick = (e) => { e.stopPropagation(); setFull(!full); };
+
+  // ---- الإيماءات ----
+  let g = null;
+  const W = () => stage.clientWidth || 1;
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.plbar') || e.target.closest('.pltop')) return;
+    g = { x: e.clientX, y: e.clientY, mode: '', side: e.clientX > W() / 2 ? 1 : -1,
+      t0: media && !isImg ? Number(media.currentTime) || 0 : 0,
+      dur: media && !isImg ? Number(media.duration) || 0 : 0, step: 0, target: 0, moved: false };
+    try { stage.setPointerCapture(e.pointerId); } catch { /* مش لازم */ }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!g) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.mode) {
+      if (Math.abs(dx) < 14 && Math.abs(dy) < 14) return;
+      g.mode = isImg ? 'swipe' : (Math.abs(dx) > Math.abs(dy) * 1.15 ? 'seek' : 'edge');
+      g.moved = true;
+      if (g.mode === 'edge') g.step = 0;
+    }
+    if (g.mode === 'seek' && g.dur > 0) {
+      // السحب على كل عرض الشاشة = لحد ٣ دقايق: مسافة معقولة تتحكم في التقديم بدقة
+      const span = Math.min(g.dur, 180);
+      const delta = (dx / W()) * span;
+      g.target = Math.min(g.dur, Math.max(0, g.t0 + delta));
+      if (hint) { hint.textContent = `${CLOCK(g.target)} / ${CLOCK(g.dur)}`; hint.hidden = false; clearTimeout(hintTimer); }
+    } else if (g.mode === 'edge') {
+      const want = Math.trunc(dy / 26);
+      while (g.step < want) {
+        g.step++;
+        try { if (!window.MHPlayer) break; g.side > 0 ? window.MHPlayer.brightness(0.06) : window.MHPlayer.volume(1); } catch { /* متصفح */ }
+      }
+      while (g.step > want) {
+        g.step--;
+        try { if (!window.MHPlayer) break; g.side > 0 ? window.MHPlayer.brightness(-0.06) : window.MHPlayer.volume(-1); } catch { /* متصفح */ }
+      }
+    }
+  });
+  const finish = (e) => {
+    if (!g) return;
+    const was = g; g = null;
+    if (was.mode === 'seek' && was.dur > 0 && media) {
+      media.currentTime = was.target;
+      flash(`${CLOCK(was.target)} / ${CLOCK(was.dur)}`);
+      if (hint) { clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint.hidden = true; }, 700); }
+    } else if (was.mode === 'swipe' && isImg && imgs.length > 1) {
+      const dx = e && e.clientX != null ? e.clientX - was.x : 0;
+      if (Math.abs(dx) > 40) showImg(dx < 0 ? 1 : -1);
+    } else if (!was.moved && !isImg) {
+      // لمسة من غير سحب: تشغيل/وقفة
+      if (media) { if (media.paused || media.ended) { const p = media.play(); if (p && p.catch) p.catch(() => {}); } else media.pause(); }
+    } else if (!was.moved && isImg) {
+      setFull(!full);
+    }
+  };
+  stage.addEventListener('pointerup', finish);
+  stage.addEventListener('pointercancel', () => { g = null; });
+
+  // صور: سحب بين صور الفولدر
+  let idx = at;
+  function showImg(dir) {
+    if (!imgs.length) return;
+    idx = (idx + dir + imgs.length) % imgs.length;
+    if (media) media.src = imgs[idx].url;
+    const c = s.querySelector('#plcount'); if (c) c.textContent = `${nf.format(idx + 1)} / ${nf.format(imgs.length)}`;
+  }
+  if (isImg) {
+    swipePeriod(stage, { prev: () => showImg(-1), next: () => showImg(1) });
+    setFull(true);
+  } else if (it.kind === 'video') {
+    setFull(true);
+  }
+  return s;
 }
 
 // ---------- المواعيد: appointments only, a note on each one goes to the other phone ----------
