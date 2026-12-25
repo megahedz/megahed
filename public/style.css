@@ -1442,3 +1442,5 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .ghadabig b{font-size:18px}
 .ghadabig span{font-size:12px;color:var(--ink2)}
 .ghadabig.filled{border-style:solid;background:var(--card);color:var(--ink)}
+
+.ghadabig b.sweet,.mealbig b.sweet{font-size:14px;color:var(--gold);font-weight:700}

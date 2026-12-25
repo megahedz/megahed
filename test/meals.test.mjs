@@ -49,20 +49,7 @@ try {
   assert.ok(picks.size >= 1, 'وفيه اقتراحات تانية');
   ok('الاقتراح: بيختار من اللي مش متخطّط في آخر ٧ أيام');
 
-  // 4. مكونات الأسبوع → مشتريات الشهر، من غير تكرار
-  const shop = (await him('POST', '/api/meals/shopping', { week: d.start })).body;
-  assert.ok(shop.added >= 3, `اتضاف ${shop.added} مكون`);
-  const needs = (await him('GET', '/api/needs')).body;
-  const titles = needs.needs.filter((x) => x.month === d.today.slice(0, 7)).map((x) => x.title);
-  for (const t of ['لحمة', 'بصل', 'بقدونس']) assert.ok(titles.includes(t), `${t} دخل المشتريات`);
-  const again = (await him('POST', '/api/meals/shopping', { week: d.start })).body;
-  assert.equal(again.added, 0, 'تاني مرة مابيضيفش حاجة');
-  assert.equal(again.skipped, shop.total, 'وبيقول إن كله موجود');
-  const small = needs.needs.find((x) => x.title === 'لحمة');
-  assert.equal(small.small, true, 'ومتسجل كحاجة صغيرة');
-  assert.equal(small.est, 0, 'ومن غير تمن');
-  ok('المشتريات: مكونات الأسبوع بتدخل مرة واحدة، مدمجة، كحاجات صغيرة من غير تمن');
-
+  // 4. زرار «ضيف مكونات الأسبوع» اتشال بقرار محمد (٢٥ ديسمبر): المشتريات بتتضاف من شاشتها.
   // 5. «النهارده» فيها أكل اليوم
   const t = (await him('GET', '/api/today')).body;
   assert.equal(t.meals.lunch, 'كفتة', 'الرئيسية بتعرف أكل النهارده');

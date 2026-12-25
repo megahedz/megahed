@@ -3,6 +3,7 @@
 import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, SCREEN_HUE, TAB_KEYS, act, api, bindTicks, cairoNow, closeSheet, dayChips, egp, esc, nf, pickedDays, sheet, shell, state, time12, toast, waitLine, wireDays } from '../core.js';
 import { pi } from '/icons.js';
 import { freshNews } from './news.js';
+import { splitMeal } from './meals.js';
 import { maybeFirstRunGuide } from '../push.js';
 import { render } from '../router.js';
 
@@ -315,7 +316,7 @@ export async function todayView() {
 
   ${(t.meals && (t.meals.lunch || t.meals.dinner)) ? `<a class="card mealcard" href="#/meals">
     <div class="mchead"><b>النهارده هنطبخ</b><span class="chev">${ICON.chevron}</span></div>
-    <div class="mcline">${t.meals.lunch ? `<span>غدا · ${esc(t.meals.lunch)}</span>` : ''}${t.meals.dinner ? `<span>عشا · ${esc(t.meals.dinner)}</span>` : ''}</div>
+    <div class="mcline">${t.meals.lunch ? `<span>غدا · ${esc(splitMeal(t.meals.lunch).main)}</span>` : ''}${t.meals.lunch && splitMeal(t.meals.lunch).sweet ? `<span>حلو · ${esc(splitMeal(t.meals.lunch).sweet)}</span>` : ''}${t.meals.dinner ? `<span>عشا · ${esc(splitMeal(t.meals.dinner).main)}</span>` : ''}</div>
   </a>` : ''}
 
   <section class="card qscard"><h2>روح على طول</h2>

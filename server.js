@@ -1988,28 +1988,6 @@ route('DELETE', '/api/dishes/:id', {}, async ({ user, params }) => { const d = a
 
 // «ضيف المكونات للمشتريات»: مكونات أطباق الأسبوع كلها على احتياجات الشهر الحالي،
 // مدمجة بالاسم، ومش بتتكرر لو موجودة، وبتتسجل كحاجة صغيرة من غير تمن.
-route('POST', '/api/meals/shopping', {}, async ({ user, body }) => {
-  const start = weekStart(mealDay(body.week));
-  const month = thisMonth();
-  await ensureMonth(user.household_id, month, user.id);
-  const rows = await all(`SELECT d.ingredients FROM meal_plan m JOIN dishes d ON d.id = m.dish_id
-    WHERE m.household_id=$1 AND m.day BETWEEN $2::date AND $3::date`, user.household_id, start, shiftDate(start, 6));
-  const wanted = [];
-  for (const r of rows) for (const ing of (r.ingredients || [])) {
-    const name = String(ing).trim();
-    if (name && !wanted.some((w) => w.toLowerCase() === name.toLowerCase())) wanted.push(name);
-  }
-  const existing = await all('SELECT title FROM needs WHERE household_id=$1 AND month=$2', user.household_id, month);
-  const have = new Set(existing.map((n) => String(n.title).trim().toLowerCase()));
-  let added = 0, skipped = 0;
-  for (const name of wanted) {
-    if (have.has(name.toLowerCase())) { skipped += 1; continue; }
-    await q(`INSERT INTO needs (household_id,month,title,est,added_by,small) VALUES ($1,$2,$3,0,$4,true)`, user.household_id, month, name, user.id);
-    have.add(name.toLowerCase());
-    added += 1;
-  }
-  return { added, skipped, month, total: wanted.length };
-});
 
 // تنبيه يومي اختياري: «النهارده هنطبخ …» في الساعة اللي هو يحددها
 async function mealToday(user) {
