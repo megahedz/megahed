@@ -72,6 +72,13 @@ final class AlarmScheduler {
         Prefs.of(c).edit().putString(CACHE, upcoming.toString()).apply();
     }
 
+    /** The server is the authority for the saved prayer toggle and lead; cache both for offline scheduling. */
+    static void rememberPrayer(Context c, JSONObject prayer) {
+        if (prayer == null || !prayer.has("remind")) return;
+        Prefs.of(c).edit().putBoolean("prayer_remind", prayer.optBoolean("remind", false))
+            .putInt("prayer_lead", Math.max(0, Math.min(30, prayer.optInt("lead", 0)))).apply();
+    }
+
     /** إعادة حجز كل حاجة من القايمة المتخزّنة (بعد إقلاع، تحديث، أو فتح البرنامج) */
     static void reschedule(Context c) {
         try { schedule(c, new JSONArray(cached(c))); } catch (Exception ignored) { }
@@ -86,8 +93,20 @@ final class AlarmScheduler {
         Set<String> now = new HashSet<>();
         long earliest = 0;
         boolean exact = exactAllowed(c);
+        JSONArray combined = new JSONArray();
+        Set<String> keys = new HashSet<>();
         for (int i = 0; i < upcoming.length(); i++) {
             JSONObject it = upcoming.optJSONObject(i);
+            if (it != null) { combined.put(it); keys.add(it.optString("key", "")); }
+        }
+        JSONArray local = LocalPrayerTimes.upcoming(System.currentTimeMillis(),
+            p.getBoolean("prayer_remind", false), p.getInt("prayer_lead", 0));
+        for (int i = 0; i < local.length(); i++) {
+            JSONObject it = local.optJSONObject(i);
+            if (it != null && keys.add(it.optString("key", ""))) combined.put(it);
+        }
+        for (int i = 0; i < combined.length(); i++) {
+            JSONObject it = combined.optJSONObject(i);
             if (it == null) continue;
             long at = it.optLong("at_ms", 0);
             String key = it.optString("key", "");

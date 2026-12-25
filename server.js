@@ -3880,7 +3880,8 @@ route('GET', '/api/reminders/due', {}, async ({ user, req }) => {
   q(`DELETE FROM poll_log WHERE user_id=$1 AND id NOT IN (SELECT id FROM poll_log WHERE user_id=$1 ORDER BY id DESC LIMIT 300)`, user.id).catch(() => {});
   // missed: التذكيرات اللي وقتها عدّى النهارده (الأذكار دلوقتي) — عشان اللي بيقرا يعرف الفرق بين
   // «مفيش حاجة مستنية» و«كان فيه حاجة ووقتها فات»
-  return { now: hhmm(), items, missed: items.missed || [], upcoming: await upcomingFor(user) };
+  const prayer = await prayerPrefs(user.id);
+  return { now: hhmm(), items, missed: items.missed || [], upcoming: await upcomingFor(user), prayer: { remind: prayer.remind, lead: prayer.lead } };
 });
 // سجل الأسئلة للمالك: «الموبايل سأل امتى، وكان فيه إيه» — تشخيص الإشعارات اللي مش بتوصل.
 // summary بيجاوب على طول: آخر سؤال إمتى، وكام سؤال في آخر ساعة، ومن كام عنوان — من غير ما تعدّ بنفسك.

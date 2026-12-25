@@ -32,7 +32,9 @@ public class AlarmReceiver extends BroadcastReceiver {
         ReminderService.post(c, title, body == null ? "" : body, url == null ? "/" : url);
         // نفس العلامة اللي الخدمة بتكتبها (key@day)، فالتذكير مابيتكررش في نفس اليوم
         try {
-            String day = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(i.getLongExtra("at", System.currentTimeMillis())));
+            String day = key != null && key.matches(".*:\\d{4}-\\d{2}-\\d{2}$")
+                ? key.substring(key.length() - 10)
+                : new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(i.getLongExtra("at", System.currentTimeMillis())));
             String base = key == null ? "" : key.replaceAll(":\\d{4}-\\d{2}-\\d{2}$", "");
             if (!base.isEmpty()) ReminderService.markShown(c, base + "@" + day);
         } catch (Throwable ignored) { }
