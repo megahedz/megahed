@@ -2,6 +2,16 @@
 
 import { ICON, act, api, closeSheet, esc, nf, sheet, shell, state, toast } from '../core.js';
 
+// كل خطأ بيوصل للشاشة بيتقال بالعربي وبس: مفيش رسالة سيرفر خام، ولا إنجليزي، ولا JSON.
+// اللي بيحصل: إما مفيش نت، أو السيرفر مش رادّ، أو الشاشة مش لحسابك. خلاص.
+export const calmError = (e) => {
+  const m = String((e && e.message) || '');
+  if (/مفيش نت/.test(m)) return 'مفيش نت دلوقتي — جرّب تاني لما الشبكة ترجع.';
+  if (/مش متاح لحسابك/.test(m)) return 'الشاشة دي للمالك بس.';
+  if (/الباسورد/.test(m)) return m;
+  return 'السيرفر مش بيرد دلوقتي — جرّب تاني بعد شوية.';
+};
+
 export const srvGB = (n) => nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10);
 // العد بالعربي: يوم/يومين/٣ أيام، مش «2 يوم»
 
@@ -40,6 +50,22 @@ export const srvSpan = (txt) => {
   if (/^About an? minute$/.test(s)) return 'دقيقة تقريبًا';
   if (/^Less than a second$/.test(s)) return 'أقل من ثانية';
   return s;
+};
+
+// حالة الحاوية من دوكر بتيجي إنجليزي («Up 3 hours (healthy)»، «Exited (1) 2 hours ago»).
+// بنقولها بالعربي: شغال/واقف/بيعيد التشغيل + المدة، والسليم/المشكلة جنبها.
+export const srvStatus = (c) => {
+  const raw = String((c && c.status) || '');
+  const state = String((c && c.state) || '');
+  const span = (raw.match(/\d+ (?:second|minute|hour|day|week|month)s?/) || [])[0] || '';
+  const ar = span ? srvSpan(span) : '';
+  const withSpan = ar ? ` من ${ar}` : '';
+  if (/^Up /i.test(raw)) return `شغال${withSpan}${/\(healthy\)/i.test(raw) ? ' · سليم' : /\(unhealthy\)/i.test(raw) ? ' · فيه مشكلة' : ''}`;
+  if (/^Exited/i.test(raw)) return `واقف${withSpan}`;
+  if (/^Restarting/i.test(raw)) return `بيعيد التشغيل${withSpan}`;
+  if (/^Paused/i.test(raw)) return 'موقوف مؤقتًا';
+  if (/^Created/i.test(raw)) return 'لسه ما اشتغلش';
+  return SRV_STATE[state] || 'حالته مش معروفة';
 };
 
 export const ALERT_KIND = {
@@ -86,8 +112,8 @@ export function alertsHtml(a) {
       <input type="time" data-a="quiet_to" value="${esc(s.quiet_to || '07:00')}" aria-label="الهدوء لحد"></label>
     <div class="assave"><button class="btn alt sm" id="asave">احفظ</button><button class="link fs13" id="acheck">افحص دلوقتي</button></div>
     <div class="sub mt8" id="acheckout"></div>
-    ${a.backup_reported === false ? `<div class="sub mt8 goldmt4">عمر الباكاب مش واصل من n8n: النود اللي هناك لسه القديم. استورد <span class="iso" dir="ltr">deploy/n8n/mh-server-status.nodes.json</span> تاني، وتنبيه الباكاب يشتغل لوحده.</div>` : ''}
-    <div class="sub mt8">لو السيرفر نفسه فاصل، مفيش حاجة عليه تقدر تنبّه. ده حد حقيقي. الحل الاختياري إنك تحط خدمة مراقبة من بره تضرب <span class="iso" dir="ltr">/healthz</span> على الفانل (الطريقة في README).</div>
+    ${a.backup_reported === false ? `<div class="sub mt8 goldmt4">تنبيه الباكاب لسه مش شغال: الجزء اللي على السيرفر لسه بيبعت الشكل القديم. محتاج يتحدّث عشان الشاشة تعرف عمر آخر باكاب.</div>` : ''}
+    <div class="sub mt8">لو السيرفر نفسه فاصل، مفيش حاجة عليه تقدر تنبّه — ده حد حقيقي مش عيب في البرنامج.</div>
   </section>`;
 }
 
@@ -115,6 +141,13 @@ export function alertsSettingsFrom(root) {
 // والحاويات من محرك دوكر مباشرة — مفيش توكن ولا ويب هوك ولا n8n في الطريق.
 
 export async function serverView() {
+  // الشاشة دي للمالك. أي حد تاني بيشوف كارت واحد مفهوم بدل شاشة فاضية أو رسالة خطأ.
+  if (!state.me || state.me.role !== 'owner') {
+    shell('server', `<section class="card"><h2>السيرفر</h2>
+      <div class="sub">شاشة السيرفر للمالك بس — فيها أرقام الجهاز والتحكم في الحاويات.</div>
+      <a class="btn alt sm mt10" href="#/today">رجوع للرئيسية</a></section>`);
+    return;
+  }
   shell('server', `<div class="mnav"><a class="link fs14" href="#/today">${ICON.chevron} الرئيسية</a><b>السيرفر</b><button class="link fs13" id="srvrefresh">حدّث</button></div>
   <div id="srvstat"></div>
   <div id="srvctl"></div>
@@ -147,7 +180,7 @@ export async function serverView() {
     ? (down.length
       ? `<b class="red">${arCount(down.length, 'حاوية واقفة', 'حاويتين واقفين', 'حاويات واقفة', 'حاوية واقفة')}:</b> ${down.slice(0, 4).map((c) => esc(c.name)).join('، ')}`
       : `كل الحاويات شغالة${list.length ? ` (${nf.format(list.length)})` : ''}.`)
-    : 'محرك دوكر مش متاح من جوه البرنامج، فالحاويات مش بتتقري.'}</div>
+    : 'الحاويات مش بتتقري دلوقتي.'}</div>
       <div class="sub">${esc(srvUptime(h.uptime || 0))}${d.portfolio && d.portfolio.ok != null ? ` · البورتفوليو ${d.portfolio.ok ? 'شغال' : 'مش رادّ'}` : ''}</div>
     </section>`;
   };
@@ -155,7 +188,7 @@ export async function serverView() {
   const boxRow = (c) => `<div class="srvrow ${c.up ? '' : 'off'}"><i class="dot ${c.up ? '' : 'bad'}"></i>
       <div class="nwrap">
         <div class="n">${esc(c.name)}${c.protected ? ' <span class="pill">محمية</span>' : ''}</div>
-        <div class="s">${esc(srvSpan(c.status) || SRV_STATE[c.state] || c.status || c.state)}</div>
+        <div class="s">${esc(srvStatus(c))}</div>
       </div>
       <div class="cbtns">
         <button class="btn alt sm" data-logs="${esc(c.name)}">لوجز</button>
@@ -168,14 +201,16 @@ export async function serverView() {
   // التحكم: نفس أزرار البوت، على الشاشة. لو السوكيت مش متاح بنقول ليه بالعربي، مش أصفار.
   const drawControl = (d) => {
     if (!d.available) {
+      // مفيش تحكم = مفيش أزرار. اللي مش شغال مايتعرضش، والشاشة بتقول الحقيقة بهدوء وبتدي «جرّب تاني».
       ctlBox.innerHTML = `<section class="card"><h2>التحكم</h2>
-        <div class="warnbox">مش قادر أوصل لمحرك دوكر من جوه البرنامج، فمفيش حاويات ولا لوجز ولا ريستارت هنا.
-          <div class="mt8">${esc(d.reason || 'بروكسي دوكر مش رادّ.').replace(/(\/[\w./-]+)/g, '<bdi dir="ltr">$1</bdi>')}</div>
-          <div class="mt8">${d.reason_kind === 'denied'
-    ? 'ده مش سطر ناقص: الوصول موجود والصلاحية هي المقفولة جوه البروكسي.'
-    : 'البرنامج بيقرا دوكر من بروكسي مقفول (dockerproxy) على شبكة داخلية، مش من سوكيت الهوست. لو ده أول نشر بعد التحديث، البروكسي لسه بيتبني.'}</div></div>
-        <div class="sub">الأرقام اللي فوق حقيقية وبتتقرا من الجهاز نفسه؛ اللي مش متاح بيقول «مش متاح» ومش بيتحسب صفر.</div>
+        <div class="sub">التحكم في الحاويات مش متاح دلوقتي — البرنامج مش شايف محرك دوكر على السيرفر.
+          الأرقام اللي فوق حقيقية وبتتقرا من الجهاز نفسه، واللي مش متاح بيقول «مش متاح».</div>
+        <button class="btn alt sm mt10" id="sretry">جرّب تاني</button>
       </section>`;
+      ctlBox.querySelector('#sretry').onclick = () => act(async () => {
+        ctlBox.innerHTML = `<section class="card"><h2>التحكم</h2><div class="sub">بجرّب أوصل تاني…</div></section>`;
+        await load();
+      });
       return;
     }
     const rest = d.rest;
@@ -191,7 +226,6 @@ export async function serverView() {
     : '<div class="sub mt8">«ريّح ساعة» بيوقف الخدمات التقيلة ساعة ويرجّعها لوحده. البرنامج وقاعدته والمحاويات المحمية مابيتلمسوش.</div>'}
       <div id="scheckout" class="sub mt8"></div>
       <div class="mt10">${(d.containers || []).map(boxRow).join('') || '<div class="sub">مفيش حاويات.</div>'}</div>
-      ${(d.errors || []).length ? `<div class="sub mt10"><b>آخر أخطاء:</b>${d.errors.slice(0, 4).map((e) => `<div dir="ltr">${esc(e.container)}: ${esc(e.line)}</div>`).join('')}</div>` : ''}
     </section>`;
 
     // الباسورد بيتطلب مرة واحدة وبيتصرف له تصريح ٥ دقايق؛ كل أمر تحكم بيمشي بالتصريح ده.
@@ -205,7 +239,7 @@ export async function serverView() {
     });
     const guarded = async (fn) => {
       try { return await fn(); } catch (e) {
-        if (!/الباسورد/.test(e.message || '')) throw e;
+        if (!/الباسورد/.test(e.message || '')) throw new Error(calmError(e));
         const pw = await askPassword();
         if (!pw) return null;
         const g = await api('POST', '/api/control/unlock', { password: pw });
@@ -231,7 +265,7 @@ export async function serverView() {
       const r = await api('POST', '/api/server/check', {});
       const out = ctlBox.querySelector('#scheckout');
       if (!out) return;
-      if (r.reason) { out.textContent = r.reason; return; }
+      if (r.reason) { out.textContent = 'الفحص مش متاح دلوقتي — التحكم في الحاويات مش شغال.'; return; }
       out.innerHTML = r.ok
         ? 'كل حاجة تمام.'
         : `فيه مشكلة: ${esc((r.down || []).join('، ') || 'مفيش حاويات واقفة')}${r.disk_pct != null ? ` · الديسك ${nf.format(r.disk_pct)}%` : ''}${r.portfolio && r.portfolio.ok === false ? ' · البورتفوليو مش رادّ' : ''}`;
@@ -276,8 +310,8 @@ export async function serverView() {
       <div class="row flat"><div><div class="t">مساحة دوكر</div><div class="m">${dk
     ? `${srvGB(dk.total)} جيجا كلها · منها ${srvGB(d.reclaimable || 0)} جيجا ممكن تتشال`
     : 'مش متاحة'}</div></div></div>
-      <div class="row flat"><div><div class="t">القراءة منين</div><div class="m">${d.available ? 'من بروكسي دوكر مقفول على شبكة داخلية — البرنامج نفسه ماعندهوش سوكيت' : 'الحاويات مقفولة — البروكسي مش رادّ'}</div></div></div>
-      <div class="sub mt8">مفيش توكن ولا ويب هوك ولا n8n في الطريق، ومفيش سوكيت دوكر في حاوية البرنامج: البروكسي بيسيب له قراءة الحاويات وريستارت/إيقاف بس.</div>
+      <div class="row flat"><div><div class="t">القراءة منين</div><div class="m">${d.available ? 'من السيرفر نفسه' : 'مش متاح دلوقتي'}</div></div></div>
+      <div class="sub mt8">التحكم بيمشي على السيرفر نفسه: قراءة الحاويات، وريستارت وتشغيل. مفيش توكنات ولا وسيط في الطريق.</div>
     </section>`;
   };
 
@@ -294,13 +328,21 @@ export async function serverView() {
   const loadAlerts = async () => {
     if (!abox) return;
     try { const a = await api('GET', '/api/alerts'); abox.innerHTML = alertsHtml(a); wireAlerts(abox); }
-    catch (e) { abox.innerHTML = `<section class="card"><h2>تنبيهات السيرفر</h2><div class="sub">${esc(e.message)}</div></section>`; }
+    catch (e) { abox.innerHTML = `<section class="card"><h2>تنبيهات السيرفر</h2><div class="sub">${esc(calmError(e))}</div><button class="btn alt sm mt10" id="aretry">جرّب تاني</button></section>`; const rb = abox.querySelector('#aretry'); if (rb) rb.onclick = () => act(loadAlerts); }
   };
 
   const load = async () => {
     let d;
     try { d = await api('GET', '/api/server/direct'); }
-    catch (e) { statBox.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
+    catch (e) {
+      const msg = calmError(e);
+      statBox.innerHTML = `<section class="card"><h2>الحالة</h2><div class="sub">${esc(msg)}</div>
+        <button class="btn alt sm mt10" id="slretry">جرّب تاني</button></section>`;
+      ctlBox.innerHTML = ''; monBox.innerHTML = '';
+      const rb = statBox.querySelector('#slretry');
+      if (rb) rb.onclick = () => act(load);
+      return;
+    }
     drawStatus(d);
     drawControl(d);
     drawMonitor(d);

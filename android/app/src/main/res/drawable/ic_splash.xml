@@ -1,9 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- شاشة البداية: المفتاح على البلاطة الزرقا، نفس أيقونة البرنامج — رسم متجه فمابيبكسلش على أي شاشة.
+     (قبل كده كانت @mipmap/ic_launcher: صورة صغيرة بتتكبّر وتتبكسل، وبعدها كان البيت القديم) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="512dp" android:height="512dp"
     android:viewportWidth="512" android:viewportHeight="512">
-  <path android:pathData="M 96 258.6 L 260 129 L 414 259.6" android:strokeColor="#FFFFFF" android:strokeWidth="31.6"
-      android:strokeLineCap="round" android:strokeLineJoin="round" />
-  <path android:pathData="M 138 225.41 L 260 129 L 374 225.68 V 386 A 16 16 0 0 1 358 402 L 154 402 A 16 16 0 0 1 138 386 Z M 235 296 H 279 A 9 9 0 0 1 288 305 V 393 A 9 9 0 0 1 279 402 H 235 A 9 9 0 0 1 226 393 V 305 A 9 9 0 0 1 235 296 Z" android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+  <!-- البلاطة -->
+  <path android:pathData="M148 24 H364 A124 124 0 0 1 488 148 V364 A124 124 0 0 1 364 488 H148 A124 124 0 0 1 24 364 V148 A124 124 0 0 1 148 24 Z"
+      android:fillColor="#1B5591" />
+  <!-- المفتاح: الحلقة (بدون الحشو) والساق والسنّتين -->
+  <path android:pathData="M256 78 A80 80 0 1 1 256 238 A80 80 0 1 1 256 78 Z M256 130 A34 34 0 1 0 256 198 A34 34 0 1 0 256 130 Z"
+      android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+  <path android:pathData="M246 220 H266 A14 14 0 0 1 280 234 V418 A14 14 0 0 1 266 432 H246 A14 14 0 0 1 232 418 V234 A14 14 0 0 1 246 220 Z"
+      android:fillColor="#FFFFFF" />
+  <path android:pathData="M292 322 H330 A12 12 0 0 1 342 334 V344 A12 12 0 0 1 330 356 H292 A12 12 0 0 1 280 344 V334 A12 12 0 0 1 292 322 Z"
+      android:fillColor="#FFFFFF" />
+  <path android:pathData="M292 378 H314 A12 12 0 0 1 326 390 V400 A12 12 0 0 1 314 412 H292 A12 12 0 0 1 280 400 V390 A12 12 0 0 1 292 378 Z"
+      android:fillColor="#FFFFFF" />
+  <!-- الكورة الدهبية -->
+  <path android:pathData="M256 128 A30 30 0 1 1 256 188 A30 30 0 1 1 256 128 Z" android:fillColor="#FFC247" />
 </vector>

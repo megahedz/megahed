@@ -7,7 +7,7 @@ export async function authView(mode) {
   const setup = st.needs_setup;
   const m = setup ? 'setup' : mode === 'register' ? 'register' : 'login';
   const title = { setup: 'إعداد أول مرة', register: 'حساب جديد', login: 'دخول' }[m];
-  $app.innerHTML = `<form class="auth" id="af" autocomplete="on"><img class="logo" src="/icon.svg" alt=""><h1>Megahed's Home</h1><div class="sub">${title}</div>
+  $app.innerHTML = `<form class="auth" id="af" autocomplete="on"><img class="logo" src="/icon.svg" alt=""><div class="dots" id="adots" hidden><i></i><i></i><i></i></div><h1>Megahed's Home</h1><div class="sub">${title}</div>
     ${m === 'setup' ? '<input name="code" placeholder="كود الإعداد" autocomplete="off" required>' : ''}
     ${m === 'register' ? '<input name="invite" placeholder="كود الدعوة" autocomplete="off" required>' : ''}
     ${m !== 'login' ? '<input name="name" placeholder="اسمك" autocomplete="name" required>' : ''}
@@ -32,14 +32,18 @@ export async function authView(mode) {
     authTitle.addEventListener('mouseup', stop);
     authTitle.addEventListener('contextmenu', (e) => { e.preventDefault(); tell(); });
   }
+  const adots = document.getElementById('adots');
+  const dotsOn = (on) => { if (adots) adots.hidden = !on; };
   document.getElementById('af').onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    document.getElementById('err').textContent = '';
+    dotsOn(true);
     try {
       const r = await api('POST', m === 'setup' ? '/api/setup' : m === 'register' ? '/api/register' : '/api/login', d);
       // التحقق بخطوتين: الباسورد عدّى، والباقي كود من أبليكيشن المصادقة
       if (r && r.need_totp) { totpStep(r.ticket); return; }
       state.me = await api('GET', '/api/me'); state.freshLogin = true; go('#/today');
-    } catch (er) { document.getElementById('err').textContent = er.message; }
+    } catch (er) { document.getElementById('err').textContent = er.message; dotsOn(false); }
   };
 }
 
@@ -51,7 +55,7 @@ export async function authView(mode) {
 // خطوة الكود: بتظهر بعد الباسورد بس، ومفيش جلسة قبلها. كود الاسترجاع في نفس الخانة لو
 // الموبايل ضاع أو الأبليكيشن اتمسح — بيتكتب زي ما هو بالسطر.
 function totpStep(ticket) {
-  $app.innerHTML = `<form class="auth" id="tf"><img class="logo" src="/icon.svg" alt=""><h1>Megahed's Home</h1>
+  $app.innerHTML = `<form class="auth" id="tf"><img class="logo" src="/icon.svg" alt=""><div class="dots" id="tdots" hidden><i></i><i></i><i></i></div><h1>Megahed's Home</h1>
     <div class="sub">كود التحقق</div>
     <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="٦ أرقام من أبليكيشن المصادقة" dir="ltr" required autofocus>
     <div class="sub mt6">مش معاك الموبايل؟ اكتب كود استرجاع بدل الأرقام (زي ABCDE-12345).</div>
@@ -59,12 +63,15 @@ function totpStep(ticket) {
     <button class="btn" type="submit">دخول</button>
     <button class="btn ghost" type="button" id="back">رجوع</button></form>`;
   document.getElementById('back').onclick = () => authView('login');
+  const tdots = document.getElementById('tdots');
   document.getElementById('tf').onsubmit = async (e) => {
     e.preventDefault();
     const code = String(new FormData(e.target).get('code') || '');
+    document.getElementById('err').textContent = '';
+    if (tdots) tdots.hidden = false;
     try {
       await api('POST', '/api/login/totp', { ticket, code });
       state.me = await api('GET', '/api/me'); state.freshLogin = true; go('#/today');
-    } catch (er) { document.getElementById('err').textContent = er.message; }
+    } catch (er) { document.getElementById('err').textContent = er.message; if (tdots) tdots.hidden = true; }
   };
 }
