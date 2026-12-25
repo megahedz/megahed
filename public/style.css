@@ -1397,7 +1397,8 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .fridgegrid .fridge{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 7px 6px;border:1px solid var(--glass-line);border-radius:12px;background:var(--field);border-bottom:1px solid var(--glass-line);min-width:0}
 .fridgegrid .fridge .fn{font-size:12px;font-weight:700;line-height:1.2;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .fridgegrid .fridge .fq{font-size:11px;color:var(--ink2)}
-.fridgegrid .fridge .fpen{position:absolute;top:2px;inset-inline-end:2px;width:22px;height:22px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--ink2);font-size:12px;line-height:1}
+.fridgegrid .fridge .fpen{position:absolute;top:2px;inset-inline-end:2px;height:20px;padding:0 4px;border:0;border-radius:8px;background:transparent;color:var(--ink2);font-size:10px;line-height:1}
+.tickbtn .pi,.tickbtn svg{width:14px;height:14px}
 /* شيت الاستوك: سطر لكل حاجة، وكمية تزيد/تقل */
 .rlist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .rrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--glass-line);border-radius:12px;background:var(--field)}

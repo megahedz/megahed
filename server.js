@@ -1572,6 +1572,15 @@ route('GET', '/api/server/container/:name/logs', { owner: true }, async ({ req, 
   controlGate(req, user);
   return { name: params.name, text: await serverctl.logs(decodeURIComponent(params.name), 120) };
 });
+
+// فشل التحكم: الحاوية المحمية أو الاسم الغلط = غلطة المستخدم (٤٠٠)،
+// والبروكسي/دوكر = ٥٠٣ برسالة السبب. قبل كده كله كان بيطلع ٥٠٠ «حصلت مشكلة عندنا».
+const ctlFail = (e, fallback) => {
+  const msg = String((e && e.message) || fallback || 'الطلب فشل');
+  const client = /محمية|اسم الحاوية فاضي/.test(msg);
+  return new HttpError(client ? 400 : 503, msg);
+};
+
 route('POST', '/api/server/container/:name/restart', { owner: true }, async ({ req, user, params, ip }) => {
   controlGate(req, user);
   if (!(await serverctl.available())) throw new HttpError(503, 'البرنامج مش شايف دوكر — بروكسي دوكر مش متاح');
@@ -1583,7 +1592,7 @@ route('POST', '/api/server/container/:name/restart', { owner: true }, async ({ r
   } catch (e) {
     // أي فشل لازم يوصل للشاشة بسبب مفهوم، مش «حصلت مشكلة عندنا»
     await audit(user, 'server_restart', name, `فشل: ${e.message}`, ip);
-    throw new HttpError(503, e.message || 'الريستارت فشل');
+    throw ctlFail(e, 'الريستارت فشل');
   }
 });
 // تشغيل حاوية واقفة
@@ -1597,7 +1606,7 @@ route('POST', '/api/server/container/:name/start', { owner: true }, async ({ req
     return r;
   } catch (e) {
     await audit(user, 'server_start', name, `فشل: ${e.message}`, ip);
-    throw new HttpError(503, e.message || 'التشغيل فشل');
+    throw ctlFail(e, 'التشغيل فشل');
   }
 });
 route('POST', '/api/server/rest', { owner: true }, async ({ req, user, body, ip }) => {

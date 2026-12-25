@@ -43,7 +43,7 @@ export async function mealsView() {
     ${fr.items.length ? `<div class="fridgegrid">${fr.items.map((x) => `<div class="fridge" data-frow="${x.id}">
       <span class="fn">${esc(x.name)}</span>
       <span class="fq">${x.qty > 0 ? `${nf.format(x.qty)} ${esc(x.unit)}` : 'خلص'}</span>
-      <button class="fpen" data-fedit="${x.id}" aria-label="تعديل">✎</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيف اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
+      <button class="fpen" data-fedit="${x.id}">تعديل</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيف اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
     <button class="btn alt sm mt10" id="addfridge">+ ضيف حاجة للتلاجة</button>
   </section>
   <section class="card"><h2>مكتبة الأطباق (${nf.format(d.dishes.length)})</h2>
@@ -154,7 +154,7 @@ function slotSheet(day, slot, d, fr) {
       <div class="mrlist">${items.map((x) => {
         const chosen = picks.find((z) => z.name === x.name);
         return `<div class="mrrow">
-          <button type="button" class="tickbtn${chosen ? ' on' : ''}" data-sadd="${x.id}" aria-label="اختار">${chosen ? '✓' : ''}</button>
+          <button type="button" class="tickbtn${chosen ? ' on' : ''}" data-sadd="${x.id}" aria-label="اختار">${chosen ? ICON.check : ''}</button>
           <span class="mrname">${esc(x.name)}<span class="mrun">${esc(x.unit || '')}</span></span>
           <span class="mrctl"><button type="button" class="mrbtn" data-sdec="${x.id}">−</button><input class="mrq" data-sq="${x.id}" inputmode="decimal" value="${chosen ? chosen.qty : 1}"><button type="button" class="mrbtn" data-sinc="${x.id}">+</button></span>
         </div>`;
