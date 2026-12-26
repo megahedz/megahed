@@ -103,6 +103,11 @@ assert.ok(local.includes('offset <= 7'), 'الأفق أسبوع كامل مش ي
 assert.ok(rx.includes('AlarmScheduler.reschedule'), 'كل منبّه بيضرب بيعيد حجز اللي بعده');
 assert.ok(pollJob.includes('ReminderService.poll'), 'الجوب بيسأل السيرفر بنفسه لو الخدمة واقفة');
 assert.ok(main.includes('askPermissionsOnce'), 'الأذونات بتتطلب مرة واحدة في أول فتحة');
+// الحجز المحلي مش معلّق على نجاح الشبكة: كان جوه مسار النجاح بس، فأي فشل في النداء كان
+// معناه إن مفيش ولا منبّه محجوز — ولا حتى مواقيت الصلاة اللي بتتحسب على الجهاز
+assert.ok(svc.includes('bookLocally'), 'الحجز المحلي دالة لوحدها');
+assert.ok(svc.indexOf('bookLocally(ctx)') < svc.indexOf('answer = fetch(ctx'), 'وبتتنفّذ قبل أي نداء للسيرفر');
+assert.ok(svc.includes('bookLocally(this)'), 'والخدمة بتحجز أول ما تقوم');
 assert.ok(main.includes('AlarmScheduler.reschedule(this)'), 'وفتح البرنامج بيعيد الحجز');
 assert.ok(main.includes('ACTION_REQUEST_SCHEDULE_EXACT_ALARM'), 'وفيه زرار بيطلب الإذن');
 assert.ok(main.includes('ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'), 'وزرار للبطارية');

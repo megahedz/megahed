@@ -96,6 +96,7 @@ public class ReminderService extends Service {
         }
         RUNNING = true;
         STARTED_AT = System.currentTimeMillis();
+        bookLocally(this);   // الخدمة قامت: احجز اللي عندنا محليًا على طول، مش بعد أول رد
         handler = new Handler(Looper.getMainLooper());
         handler.post(tick);                                   // ask straight away, not a minute after launch
     }
@@ -127,13 +128,31 @@ public class ReminderService extends Service {
      * قايمة السيرفر (المواعيد والورد والفواتير) كانت بتقدم يوم واحد بس وبعدها مفيش حاجة تتجدد.
      * @return false لو لازم نوقف اللف (رفض من السيرفر)
      */
+    /**
+     * يحجز اللي عندنا محليًا من غير أي شبكة: مواقيت الصلاة والأذكار (بتتحسب على الجهاز) وآخر
+     * قايمة ناجحة من السيرفر. ده اللي بيخلي المنبّهات تعيش لو النداء فشل — قبل كده الحجز كان
+     * جوه مسار النجاح بس، فأي فشل (توكن، نت، رفض) كان معناه إن مفيش ولا منبّه محجوز خالص.
+     */
+    static void bookLocally(Context ctx) {
+        try { AlarmScheduler.schedule(ctx, new JSONArray(AlarmScheduler.cached(ctx))); }
+        catch (Throwable t) { note(ctx, "مش عارفة أحجز المنبّهات"); }
+    }
+
     static boolean poll(Context ctx) {
         LAST_AT = System.currentTimeMillis();
         LAST_CODE = 0; LAST_ERR = "";
+        // الحجز المحلي الأول: مش مستني رد السيرفر. لو النداء فشل بعد كده، المنبّهات محجوزة برضه.
+        bookLocally(ctx);
         try {
             SharedPreferences p = Prefs.of(ctx);
             String token = p.getString("token", "");
-            if (token.isEmpty()) { note(ctx, "مفيش توكن على الجهاز"); save(ctx); return true; }   // the app has not signed in here yet
+            if (token.isEmpty()) {
+                // مفيش توكن = مفيش قايمة من السيرفر = مفيش مواعيد ولا شات. قبل كده كنا بنقول
+                // «مفيش توكن» ونسكت؛ دلوقتي بنحاول نصكّه من كوكي الجلسة اللي الويب ڤيو شايله،
+                // ولو فشل بنقول السبب على الكارت بدل ما الشاشة تفضل ساكتة.
+                for (String b : Shell.ORDER) { if (mint(ctx, b)) { token = Prefs.of(ctx).getString("token", ""); break; } }
+            }
+            if (token.isEmpty()) { note(ctx, LAST_MINT.isEmpty() ? "مفيش توكن على الجهاز" : LAST_MINT); save(ctx); return true; }
             // نفس ترتيب العناوين اللي الشل بيستخدمه: تيلسكيل، وبعده شبكة البيت، وبعدهم فانل —
             // مش العنوان اللي اتخزن وبعده الفانل بس، لأن العنوان اللي اتخزن ممكن يبقى شبكة البيت وهو بره
             String remembered = p.getString("base", "");
