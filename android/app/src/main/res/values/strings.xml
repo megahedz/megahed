@@ -9,6 +9,8 @@
   <string name="rem_title">الخدمة شغالة في الخلفية</string>
   <string name="rem_text">دي مش تذكير — دي اللي بتوصّل التذكيرات</string>
   <string name="widget_name">البيت</string>
+  <string name="widget_desc_1x5">المواقيت والصلاة الجاية — سطر واحد بعرض ٥ خانات</string>
+  <string name="widget_desc_2x5">المواقيت والصلاة الجاية — ٥ خانات × خانتين</string>
   <string name="widget_desc">الخمس مواقيت والصلاة الجاية، بمقاس ١×٤ أو ١×٥ أو ٢×٥</string>
   <string name="widget_prayer">الصلاة الجاية</string>
   <string name="widget_dash">—</string>

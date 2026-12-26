@@ -88,6 +88,16 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
     </receiver>
+    <!-- مقاس ١×٥ و٢×٥ كمدخلين منفصلين: الأندرويد بيعرض في القايمة مدخل لكل receiver،
+         فمقاس واحد متكيّر مش بيبان بالاسم -->
+    <receiver android:name=".Widget1x5" android:exported="true">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_1x5" />
+    </receiver>
+    <receiver android:name=".Widget2x5" android:exported="true">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_2x5" />
+    </receiver>
     <receiver android:name=".UnlockReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.USER_PRESENT" />
