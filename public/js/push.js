@@ -40,13 +40,9 @@ export function openGuide() {
   });
 }
 
-/** أول تشغيل بعد التركيب، أو لما فحص في السلسلة يبقى عطلان (مرة في الفتحة). */
-export function maybeFirstRunGuide() {
-  if (guideOpen || !shellNotify()) return;
-  const d = shellDiagRaw();
-  if (!d) return;
-  if (d.guide === true || (guideNeeds(d) && !guideShown)) { guideShown = true; openGuide(); }
-}
+// الدليل ما بيفتحش لوحده خلاص: محمد قال إن شاشة أول الدخول مش عايزها، ومفيش حاجة تقف بين
+// تسجيل الدخول والرئيسية. الدليل موجود في كارت التنبيهات (زرار «تشغيل الإشعارات») وفي شاشة
+// السيرفر، وبيتفتح بالقصد بس.
 
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 // inside the phone app there is no Notification API at all: the shell raises them natively, so the page

@@ -233,9 +233,8 @@ public class MainActivity extends Activity {
             new Thread(() -> { try { Updater.check(this); } catch (Throwable t) { say("update check: " + t); } }).start();
         }
 
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
-        }
+        // أذونات التنبيهات بقت بتتطلب مرة واحدة في أول فتحة (askPermissionsOnce تحت) —
+        // إشعارات، واستثناء البطارية، والمنبّهات الدقيقة لو الجهاز لسه محتاجها.
 
         // a notification was tapped: open the screen it is about, not the last one
         String tapped = getIntent() == null ? null : getIntent().getStringExtra("url");
@@ -613,8 +612,61 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        // أول فتحة بعد التركيب: النظام نفسه يسأل عن الأذونات، مرة واحدة وخلاص
+        if (!permPassRan) { permPassRan = true; askPermissionsOnce(); }
         // رجع للبرنامج بعد ما سابه: يتقفل تاني، ولو القفل مفعّل بيسأل البصمة
         if (BiometricGate.enabled(this)) { unlocked = false; showLock(); }
+    }
+
+    // ---------- الأذونات: مرة واحدة، من النظام، وبعد كده ما بنزنّش ----------
+    // محمد طلب إن التطبيق يطلب الصلاحيات بنفسه مرة واحدة بدل ما يدخل الإعدادات. الترتيب:
+    // الإشعارات (ديالوج النظام) → استثناء البطارية (شاشة النظام) → المنبّهات الدقيقة لو الجهاز
+    // لسه محتاجها (مع USE_EXACT_ALARM غالبًا مش محتاجة). لو رفض أي واحدة، بنكمّل الباقي وبنكتب
+    // إنه اتسأل — الكارت في التنبيهات بيفضل يقول إنها ناقصة، بس التطبيق ما بيسألش تاني.
+    private boolean permPassRan = false;
+    private int permStage = 0;
+    private static final int REQ_NOTIF = 10, REQ_BATT = 12;
+
+    private void askPermissionsOnce() {
+        try { if (Prefs.of(this).getInt("perm_asked", 0) >= 1) return; } catch (Throwable ignored) { }
+        permNext();
+    }
+
+    private void permNext() {
+        if (isFinishing() || isDestroyed()) return;
+        if (permStage < 1) {
+            permStage = 1;
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                try { requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF); return; }
+                catch (Throwable t) { say("askNotif: " + t); }
+            }
+        }
+        if (permStage < 2) {
+            permStage = 2;
+            if (!ReminderService.batteryOk(this)) {
+                try {
+                    startActivityForResult(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:" + getPackageName())), REQ_BATT);
+                    return;
+                } catch (Throwable t) { say("askBattery: " + t); }
+            }
+        }
+        if (permStage < 3) {
+            permStage = 3;
+            if (Build.VERSION.SDK_INT >= 31 && !AlarmScheduler.exactAllowed(this)) {
+                try {
+                    startActivityForResult(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        android.net.Uri.parse("package:" + getPackageName())), REQ_BATT);
+                    return;
+                } catch (Throwable t) { say("askExact: " + t); }
+            }
+        }
+        try { Prefs.of(this).edit().putInt("perm_asked", 1).apply(); } catch (Throwable ignored) { }
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_NOTIF) permNext();   // كمّل للخطوة اللي بعدها، سواء وافق أو رفض
     }
 
     @Override protected void onPause() {
@@ -661,6 +713,7 @@ public class MainActivity extends Activity {
 
     /** رجع من الكاميرا أو من منتقي الملفات: بنسلّم الصفحة الملفات اللي اختارها. */
     @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req == REQ_BATT) { permNext(); return; }   // رجع من شاشة البطارية/المنبّهات: كمّل
         if (req != REQ_PICK && req != REQ_CAM) { super.onActivityResult(req, res, data); return; }
         ValueCallback<Uri[]> cb = filePick;
         filePick = null;

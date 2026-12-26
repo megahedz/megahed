@@ -61,7 +61,7 @@ public class ReminderService extends Service {
     static volatile String LAST_MINT = "";
 
     private Handler handler;
-    private final Runnable tick = new Runnable() { @Override public void run() { poll(); handler.postDelayed(this, EVERY_MS); } };
+    private final Runnable tick = new Runnable() { @Override public void run() { poll(ReminderService.this); handler.postDelayed(this, EVERY_MS); } };
 
     @Override public void onCreate() {
         super.onCreate();
@@ -90,9 +90,9 @@ public class ReminderService extends Service {
             if (Build.VERSION.SDK_INT >= 29) startForeground(FOREGROUND_ID, quiet(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             else startForeground(FOREGROUND_ID, quiet());
         } catch (Throwable t) {
-            note("مش عارفة تفضل شغالة في الخلفية");
+            note(this, "مش عارفة تفضل شغالة في الخلفية");
             try { startForeground(FOREGROUND_ID, quiet()); }
-            catch (Throwable t2) { note("مش عارفة تفضل شغالة في الخلفية"); }
+            catch (Throwable t2) { note(this, "مش عارفة تفضل شغالة في الخلفية"); }
         }
         RUNNING = true;
         STARTED_AT = System.currentTimeMillis();
@@ -116,18 +116,24 @@ public class ReminderService extends Service {
     }
 
     /** keep the last thing that went wrong where the screen can show it, and in prefs across restarts */
-    private void note(String why) {
+    static void note(Context ctx, String why) {
         LAST_ERR = why == null ? "" : why;
-        try { Prefs.of(this).edit().putString("poll_err", LAST_ERR).apply(); } catch (Throwable ignored) { }
+        try { Prefs.of(ctx).edit().putString("poll_err", LAST_ERR).apply(); } catch (Throwable ignored) { }
     }
 
-    private void poll() {
+    /**
+     * اللفة نفسها. static عشان الجوب (PollJob) يعملها لوحده من غير ما الخدمة تكون صاحية:
+     * أندرويد ١٤ بيحدّ خدمة dataSync بـ٦ ساعات في اليوم، وبعدها بيوقفها — ومن غير اللفة دي
+     * قايمة السيرفر (المواعيد والورد والفواتير) كانت بتقدم يوم واحد بس وبعدها مفيش حاجة تتجدد.
+     * @return false لو لازم نوقف اللف (رفض من السيرفر)
+     */
+    static boolean poll(Context ctx) {
         LAST_AT = System.currentTimeMillis();
         LAST_CODE = 0; LAST_ERR = "";
         try {
-            SharedPreferences p = Prefs.of(this);
+            SharedPreferences p = Prefs.of(ctx);
             String token = p.getString("token", "");
-            if (token.isEmpty()) { note("مفيش توكن على الجهاز"); save(); return; }   // the app has not signed in here yet
+            if (token.isEmpty()) { note(ctx, "مفيش توكن على الجهاز"); save(ctx); return true; }   // the app has not signed in here yet
             // نفس ترتيب العناوين اللي الشل بيستخدمه: تيلسكيل، وبعده شبكة البيت، وبعدهم فانل —
             // مش العنوان اللي اتخزن وبعده الفانل بس، لأن العنوان اللي اتخزن ممكن يبقى شبكة البيت وهو بره
             String remembered = p.getString("base", "");
@@ -136,23 +142,22 @@ public class ReminderService extends Service {
             for (String a : Shell.ORDER) if (!order.contains(a)) order.add(a);
             JSONObject answer = null;
             LAST_BASE = "";
-            for (String base : order) { answer = fetch(base, token); if (answer != null) { LAST_BASE = base; break; } }
+            for (String base : order) { answer = fetch(ctx, base, token); if (answer != null) { LAST_BASE = base; break; } }
             if (answer == null) {
                 LAST_FAILS++;
                 // 401: السبب بيقرر. «الباسورد اتغيّر» → محاولة واحدة نصك توكن جديد بكوكي
                 // الجلسة ونكمّل. أي سبب تاني → وقفة، ومفيش لف كل دقيقة على رفض.
                 if (LAST_CODE == 401) {
-                    if (Auth.renew(LAST_REASON) && mint(order.get(0))) {
-                        LAST_FAILS = 0; LAST_REASON = ""; save();
-                        return;      // اللفة الجاية بعد دقيقة بالتوكن الجديد
+                    if (Auth.renew(LAST_REASON) && mint(ctx, order.get(0))) {
+                        LAST_FAILS = 0; LAST_REASON = ""; save(ctx);
+                        return true;      // اللفة الجاية بعد دقيقة بالتوكن الجديد
                     }
                     STOPPED = Auth.message(LAST_CODE, LAST_REASON);
-                    stopPolling();
-                    save();
-                    return;
+                    save(ctx);
+                    return false;
                 }
-                save();
-                return;
+                save(ctx);
+                return true;
             }
             STOPPED = "";
             LAST_FAILS = 0;
@@ -161,9 +166,9 @@ public class ReminderService extends Service {
             // الجاي في الـ٢٤ ساعة بيتحوّل منبّهات دقيقة في أندرويد نفسه: الخدمة ممكن تتقتل،
             // والمنبّه بيصحّي الجهاز في وقته بالظبط
             JSONArray upcoming = answer.optJSONArray("upcoming");
-            AlarmScheduler.remember(this, upcoming);
-            AlarmScheduler.rememberPrayer(this, answer.optJSONObject("prayer"));
-            AlarmScheduler.schedule(this, upcoming);
+            AlarmScheduler.remember(ctx, upcoming);
+            AlarmScheduler.rememberPrayer(ctx, answer.optJSONObject("prayer"));
+            AlarmScheduler.schedule(ctx, upcoming);
             LAST_CODE = 200;
             LAST_N = items.length();
             LAST_OK = LAST_AT;
@@ -177,23 +182,24 @@ public class ReminderService extends Service {
                 if (!d.equals(day)) { shown.clear(); day = d; changed = true; }   // a new day starts clean
                 String mark = key + "@" + d;
                 if (shown.contains(mark)) continue;                                // already shown today
-                show(it.optString("title"), it.optString("body"), it.optString("url", "/"));
+                post(ctx, it.optString("title"), it.optString("body"), it.optString("url", "/"));
                 shown.add(mark); changed = true;
             }
             if (changed) p.edit().putStringSet("shown", shown).putString("day", day).apply();
-            save();
+            save(ctx);
         } catch (Exception e) {
-            note("مفيش رد من السيرفر");
-            save();
+            note(ctx, "مفيش رد من السيرفر");
+            save(ctx);
             // offline, or the server is not up: the next minute tries again
         }
+        return true;
     }
 
     /**
      * توكن جديد بكوكي الجلسة اللي الويب ڤيو شايله (نفس التطبيق، نفس الـCookieManager).
      * محاولة واحدة بس: لو فشلت، الخدمة تقف وتقول السبب بدل ما تلف على رفض كل دقيقة.
      */
-    private boolean mint(String base) {
+    static boolean mint(Context ctx, String base) {
         HttpURLConnection c = null;
         try {
             String cookie = android.webkit.CookieManager.getInstance().getCookie(base);
@@ -213,7 +219,7 @@ public class ReminderService extends Service {
             JSONObject j = new JSONObject(new String(out.toByteArray(), "UTF-8"));
             String tok = j.optString("token", "");
             if (tok.isEmpty()) { LAST_MINT = "رد من غير توكن"; return false; }
-            Prefs.of(this).edit().putString("token", tok).apply();
+            Prefs.of(ctx).edit().putString("token", tok).apply();
             LAST_MINT = "";
             return true;
         } catch (Exception e) {
@@ -228,9 +234,9 @@ public class ReminderService extends Service {
     }
 
     /** the last round, kept so the card still tells the truth after the app is closed and reopened */
-    private void save() {
+    static void save(Context ctx) {
         try {
-            Prefs.of(this).edit().putLong("poll_at", LAST_AT).putLong("poll_ok", LAST_OK)
+            Prefs.of(ctx).edit().putLong("poll_at", LAST_AT).putLong("poll_ok", LAST_OK)
                 .putInt("poll_code", LAST_CODE).putInt("poll_n", LAST_N).putString("poll_err", LAST_ERR)
                 .putString("poll_base", LAST_BASE).putInt("poll_fails", LAST_FAILS)
                 .putString("poll_reason", LAST_REASON).putString("poll_stopped", STOPPED)
@@ -238,7 +244,7 @@ public class ReminderService extends Service {
         } catch (Throwable ignored) { }
     }
 
-    private JSONObject fetch(String base, String token) {
+    static JSONObject fetch(Context ctx, String base, String token) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(base + "/api/reminders/due").openConnection();
@@ -266,7 +272,7 @@ public class ReminderService extends Service {
                         }
                     }
                 } catch (Throwable ignored) { }
-                note("السيرفر رد " + code + (LAST_REASON.isEmpty() ? "" : " (" + LAST_REASON + ")"));
+                note(ctx, "السيرفر رد " + code + (LAST_REASON.isEmpty() ? "" : " (" + LAST_REASON + ")"));
                 return null;
             }
             InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -275,7 +281,7 @@ public class ReminderService extends Service {
             in.close();
             return new JSONObject(new String(out.toByteArray(), "UTF-8"));
         } catch (Exception e) {
-            note("مفيش رد من " + base);
+            note(ctx, "مفيش رد من " + base);
             return null;
         } finally {
             if (c != null) c.disconnect();
@@ -315,7 +321,6 @@ public class ReminderService extends Service {
         } catch (Throwable t) { return false; }
     }
 
-    private void show(String title, String body, String url) { post(this, title, body, url); }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }

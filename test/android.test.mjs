@@ -11,6 +11,9 @@ const man = read('android/app/src/main/AndroidManifest.xml');
 const main = read('android/app/src/main/java/eg/megahed/home/MainActivity.java');
 const boot = read('android/app/src/main/java/eg/megahed/home/BootReceiver.java');
 const svc = read('android/app/src/main/java/eg/megahed/home/ReminderService.java');
+const rx = read('android/app/src/main/java/eg/megahed/home/AlarmReceiver.java');
+const local = read('android/app/src/main/java/eg/megahed/home/LocalPrayerTimes.java');
+const pollJob = read('android/app/src/main/java/eg/megahed/home/PollJob.java');
 const build = read('android/build.sh');
 // الشاشات بقت موديولات تحت public/js، فالفحص بيقرا اللي بيتحمّل فعلًا كله
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(new URL(e.name + '/', dir)) : [fs.readFileSync(new URL(e.name, dir), 'utf8')]));
@@ -93,7 +96,13 @@ for (const [inMan, inJava] of [['BOOT_COMPLETED', 'ACTION_BOOT_COMPLETED'], ['MY
   assert.ok(man.includes(inMan), `المانيفست بيسمع ${inMan}`);
   assert.ok(bootRx.includes(inJava), `وبعد ${inMan} المنبّهات بتتحجز تاني`);
 }
-assert.ok(svc.includes('AlarmScheduler.schedule(this, upcoming)'), 'والخدمة بتحجز مع كل سؤال للسيرفر');
+assert.ok(svc.includes('AlarmScheduler.schedule(ctx, upcoming)'), 'والخدمة بتحجز مع كل سؤال للسيرفر');
+// الإصلاح الجديد: منبّهات دقيقة بإذن تلقائي، أفق أسبوع، وإعادة حجز بعد كل منبّه، والجوب بيسأل لوحده
+assert.ok(man.includes('USE_EXACT_ALARM'), 'USE_EXACT_ALARM في المانيفست: الإذن بيتدي تلقائي عند التركيب');
+assert.ok(local.includes('offset <= 7'), 'الأفق أسبوع كامل مش يومين');
+assert.ok(rx.includes('AlarmScheduler.reschedule'), 'كل منبّه بيضرب بيعيد حجز اللي بعده');
+assert.ok(pollJob.includes('ReminderService.poll'), 'الجوب بيسأل السيرفر بنفسه لو الخدمة واقفة');
+assert.ok(main.includes('askPermissionsOnce'), 'الأذونات بتتطلب مرة واحدة في أول فتحة');
 assert.ok(main.includes('AlarmScheduler.reschedule(this)'), 'وفتح البرنامج بيعيد الحجز');
 assert.ok(main.includes('ACTION_REQUEST_SCHEDULE_EXACT_ALARM'), 'وفيه زرار بيطلب الإذن');
 assert.ok(main.includes('ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'), 'وزرار للبطارية');

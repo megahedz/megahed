@@ -4,7 +4,6 @@ import { $app, ICON, KIND_AR, MENU_SCREENS, OWNER_ONLY, SCREEN_HUE, TAB_KEYS, ac
 import { pi } from '/icons.js';
 import { freshNews } from './news.js';
 import { splitMeal } from './meals.js';
-import { maybeFirstRunGuide } from '../push.js';
 import { render } from '../router.js';
 
 export const KIND_SUB = (r) => (r.kind === 'wird' ? 'ورد' : r.kind === 'quran' ? 'حفظ'
@@ -344,7 +343,6 @@ export async function todayView() {
   bindTicks($app);
   loadLive();
   loadNewsRot();
-  maybeFirstRunGuide();
   const mini = document.getElementById('srvmini');
   if (mini) loadServerMini(mini);
   // المواعيد بتتعلّم زيّ الورد: علامة لكل يوم

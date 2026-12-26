@@ -35,9 +35,16 @@ public class PollJob extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters params) {
-        startService(getApplicationContext());
-        jobFinished(params, false);
-        return false;
+        // اللفة نفسها هنا كمان، مش بس تشغيل الخدمة: أندرويد ١٤ بيوقف خدمة dataSync بعد ٦ ساعات
+        // في اليوم، والجوب بيفضل محجوز. من غير السطر ده، المواعيد والورد والفواتير (اللي بتيجي من
+        // قايمة السيرفر بأفق ٢٤ ساعة) كانت بتقف تتجدد لوحدها لما الخدمة تموت.
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            try { ReminderService.poll(app); } catch (Throwable t) { Crash.note(app, "poll job: " + t); }
+            finally { jobFinished(params, false); }
+        }).start();
+        startService(app);
+        return true;
     }
 
     @Override public boolean onStopJob(JobParameters params) { return true; }
