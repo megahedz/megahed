@@ -35,7 +35,8 @@ export async function mediaView() {
     ${d.detail ? `<div class="warnbox tstart" dir="ltr">${esc(d.detail)}</div>` : ''}
     ${d.debug ? `<details class="card"><summary>الطلب اللي اتبعت والرد</summary>
       <pre class="keyline" dir="ltr">${esc(`POST ${d.debug.url}\nSOAPACTION: ${d.debug.action}\n\n${d.debug.body}`)}</pre></details>` : ''}
-    <div class="sub empty10">لو الخدمة واقفة على السيرفر: <span dir="ltr">sudo systemctl restart minidlna</span> (أو الكونتينر بتاعها لو هي في دوكر).</div>` : ''}
+    <button class="btn alt sm mt10" id="mretry" type="button">جرّب تاني</button>
+    <div class="sub empty10">لو الخدمة واقفة، شيلها وشغّلها من شاشة السيرفر — مفيش حاجة محتاجة أمر على الكمبيوتر.</div>` : ''}
   ${d.ok && !d.items.length ? '<div class="empty">الفولدر فاضي</div>' : ''}
   ${dirs.length ? `<section class="card"><h2>فولدرات (${nf.format(dirs.length)})</h2><div class="mgrid">${dirs.map((i) => `<button class="mcard" data-open="${esc(i.id)}" data-title="${esc(i.title)}" type="button">
     <div class="mcover-wrap">${MI.dir}${i.cover ? `<img class="mcover" src="${esc(i.cover.url)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
@@ -60,6 +61,8 @@ export async function mediaView() {
     if (history.state && history.state.media) { history.back(); return; }   // الرجوع بيمشي مع تاريخ المتصفح
     state.mediaStack = stack.slice(0, -1); render();
   };
+  const mretry = document.getElementById('mretry');
+  if (mretry) mretry.onclick = () => act(async () => { await mediaView(); });
   const rep = document.getElementById('mreport');
   if (rep) rep.onclick = () => act(async () => {
     const r = await api('GET', '/api/media/report');

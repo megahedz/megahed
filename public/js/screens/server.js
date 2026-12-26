@@ -193,7 +193,7 @@ export async function serverView() {
       <div class="cbtns">
         <button class="btn alt sm" data-logs="${esc(c.name)}">لوجز</button>
         ${c.protected ? '' : (c.up
-          ? `<button class="btn sm" data-restart="${esc(c.name)}">ريستارت</button>`
+          ? `<button class="btn sm" data-restart="${esc(c.name)}">ريستارت</button><button class="btn ghost sm" data-stop="${esc(c.name)}">وقّف</button>`
           : `<button class="btn sm" data-start="${esc(c.name)}">شغّلها</button>`)}
       </div>
     </div>`;
@@ -278,6 +278,24 @@ export async function serverView() {
         if (!r) return;
         toast(`اشتغلت ${b.dataset.start}`);
         await load();
+      });
+    });
+    // وقّف: بيقوله بالظبط الحاوية اللي هتقف قبل ما ينفّذ — مش أمر على العميان
+    ctlBox.querySelectorAll('[data-stop]').forEach((b) => {
+      b.onclick = () => act(async () => {
+        const name = b.dataset.stop;
+        const s2 = sheet(`<div class="f"><h2>توقيف ${esc(name)}</h2>
+          <div class="sub">الحاوية «${esc(name)}» هتقف، وأي حاجة شغالة عليها هتقطع لحد ما ترجّعها. الحاويات المحمية مابتتقفلش من هنا.</div>
+          <div class="f two mt12"><button class="btn danger" id="dyes" type="button">أيوه، وقّفها</button><button class="btn ghost" id="dno" type="button">لأ، رجوع</button></div></div>`);
+        s2.querySelector('#dno').onclick = closeSheet;
+        s2.querySelector('#dyes').onclick = () => act(async () => {
+          closeSheet();
+          toast(`بوقّف ${name}…`);
+          const r = await guarded(() => api('POST', `/api/server/container/${encodeURIComponent(name)}/stop`, {}, hdr()));
+          if (!r) return;
+          toast(`وقفت ${name}`);
+          await load();
+        });
       });
     });
     ctlBox.querySelectorAll('[data-restart]').forEach((b) => {

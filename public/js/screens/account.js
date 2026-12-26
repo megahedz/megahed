@@ -39,7 +39,7 @@ export async function accountView() {
     <button class="btn alt sm mt10" id="pwgo">غيّره</button>
   </section>
   ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح ٣ أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm mt10" id="inv">اعمل كود دعوة</button></section>` : ''}
-  ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm btnlink" href="/api/export" download>نزّل نسخة</a><div class="sub mt8">الرجوع منه بيتم من السيرفر بالأمر المكتوب في README.</div></section>` : ''}
+  ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm btnlink" href="/api/export" download>نزّل نسخة</a><div class="sub mt8">الرجوع من النسخة بيستبدل قاعدة البيانات كلها، فمش معمول بزرار في البرنامج. لو احتجته، قوللي وأنا أعمله — مش محتاج تكتب أي أمر.</div></section>` : ''}
   ${me.role === 'owner' ? '<section class="card"><h2>التحقق بخطوتين</h2><div class="sub" id="totpbox">بيجيب…</div><div id="totpacts" class="mt10"></div></section>' : ''}
   <section class="card"><h2>التطبيق</h2><div class="sub" id="appup">بيجيب…</div>
     <div class="sub mt8" id="shellorigin"></div></section>

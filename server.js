@@ -1595,6 +1595,21 @@ route('POST', '/api/server/container/:name/restart', { owner: true }, async ({ r
     throw ctlFail(e, 'الريستارت فشل');
   }
 });
+// إيقاف حاوية: نفس بوابة التحكم ونفس الحمايات، والفرق إن دي بتسيبها واقفة
+route('POST', '/api/server/container/:name/stop', { owner: true }, async ({ req, user, params, ip }) => {
+  controlGate(req, user);
+  if (!(await serverctl.available())) throw new HttpError(503, 'البرنامج مش شايف دوكر — بروكسي دوكر مش متاح');
+  const name = decodeURIComponent(params.name);
+  try {
+    const r = await serverctl.stop(name);
+    await audit(user, 'server_stop', name, 'اتوقفت', ip);
+    return r;
+  } catch (e) {
+    await audit(user, 'server_stop', name, `فشل: ${e.message}`, ip);
+    throw ctlFail(e, 'التوقيف فشل');
+  }
+});
+
 // تشغيل حاوية واقفة
 route('POST', '/api/server/container/:name/start', { owner: true }, async ({ req, user, params, ip }) => {
   controlGate(req, user);
