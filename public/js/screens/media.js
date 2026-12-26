@@ -54,7 +54,7 @@ export async function mediaView() {
     <div class="mthumbsub">${can ? label : 'مش بيتشغل'}${i.duration ? ' · ' + durAr(i.duration) : ''}</div>
   </div>`;
   }).join('')}</div></section>` : ''}
-  ${d.ok ? `<div class="sub note3">الملفات بتمر من السيرفر، فبتشتغل وإنت في البيت أو بره على تيلسكيل أو على الفانل العام. الفيديوهات الكبيرة على بيانات الموبايل بتحتاج وقت تحميل، والسياق بيتحمّل أول شوية ويفضل شغال.</div>` : ''}`);
+`);
   const up = document.getElementById('up');
   // «رجوع» بيمشي مع تاريخ المتصفح (فنفس الخطوة بترجع بزر الموبايل)، ولو مفيش خطوة محفوظة بينقص المكدّس
   if (up) up.onclick = () => {

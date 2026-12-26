@@ -223,7 +223,7 @@ export async function serverView() {
       </div>
       ${rest
     ? `<div class="sub mt8">الخدمات واقفة لحد ${esc(until)}${(rest.stopped || []).length ? ` — اللي وقف: ${rest.stopped.map(esc).join('، ')}` : ''}.</div>`
-    : '<div class="sub mt8">«ريّح ساعة» بيوقف الخدمات التقيلة ساعة ويرجّعها لوحده. البرنامج وقاعدته والمحاويات المحمية مابيتلمسوش.</div>'}
+    : ''}
       <div id="scheckout" class="sub mt8"></div>
       <div class="mt10">${(d.containers || []).map(boxRow).join('') || '<div class="sub">مفيش حاويات.</div>'}</div>
     </section>`;
@@ -329,7 +329,6 @@ export async function serverView() {
     ? `${srvGB(dk.total)} جيجا كلها · منها ${srvGB(d.reclaimable || 0)} جيجا ممكن تتشال`
     : 'مش متاحة'}</div></div></div>
       <div class="row flat"><div><div class="t">القراءة منين</div><div class="m">${d.available ? 'من السيرفر نفسه' : 'مش متاح دلوقتي'}</div></div></div>
-      <div class="sub mt8">التحكم بيمشي على السيرفر نفسه: قراءة الحاويات، وريستارت وتشغيل. مفيش توكنات ولا وسيط في الطريق.</div>
     </section>`;
   };
 

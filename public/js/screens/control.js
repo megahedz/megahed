@@ -91,7 +91,6 @@ export async function controlPanel() {
     ${(st.steps || []).map((x, i) => `<div class="row"><div><div class="t">${i + 1}. ${esc(x.text)}</div>${x.cmd ? `<pre class="cmd" dir="ltr">${esc(x.cmd)}</pre>` : ''}</div></div>`).join('')}</section>` : ''}
   <section class="card"><h2>الحاويات <button class="link fs13" id="ctlsetup2">تعديل</button></h2>
     ${rows || `<div class="sub">${st.ok === false ? 'مفيش قايمة لحد ما التحكم يتظبط.' : 'مفيش حاويات في القايمة المسموح بها.'}</div>`}
-    <div class="sub mt8">الأوامر دي بتمشي على n8n على السيرفر. أسماء الحاويات بتتظبط من هنا (زرار «تعديل»)، وأي اسم مش في القايمة بيترفض قبل ما يوصل لـ n8n.</div>
   </section>
   <section class="card"><h2>السيرفر</h2>
     <div class="f two"><button class="btn alt sm" id="disk">المساحة</button><button class="btn alt sm" id="dls">التحميلات</button></div>
