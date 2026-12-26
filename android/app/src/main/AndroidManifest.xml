@@ -17,6 +17,10 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <!-- منبّهات دقيقة لكل تذكير: من غير الإذن ده أندرويد بيأخّر المنبّه دقايق، والبرنامج بيقول كده -->
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <!-- USE_EXACT_ALARM: أندرويد ١٣+ بيدّي الإذن ده تلقائي عند التركيب، ومن غير ما المستخدم
+       يدخل الإعدادات. من غيره، منبهات الصلاة والأذكار كانت بتتحوّل لمنبّه «عادي» — وفي وضع
+       توفير البطارية أندرويد بيأخّره ساعات، فالنتيجة إن التذكير ما بيوصلش خالص. -->
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
   <!-- البطارية: لو أندرويد بيمنع البرنامج يشتغل في الخلفية، بنطلب منه يستثنيه (مرة واحدة) -->
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <!-- التحديث من جوّه التطبيق: أندرويد بيسأله إذن مرة واحدة، وبعد كده بينزّل ويسلّم للمسطّب -->

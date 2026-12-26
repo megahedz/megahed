@@ -27,7 +27,10 @@ final class LocalPrayerTimes {
         JSONArray out = new JSONArray();
         Calendar day = Calendar.getInstance(CAIRO, Locale.US);
         day.setTimeInMillis(now);
-        for (int offset = 0; offset <= 1; offset++) {
+        // أسبوع كامل مش يومين: قبل كده الأفق كان النهارده وبكرة بس، فلو البرنامج ما اتفتحش
+        // يومين (أو أندرويد وقّف خدمة التذكيرات) مبقى فيه أي منبّه محجوز — والتذكيرات بتختفي
+        // للابد من غير أي رسالة. أسبوع بيغطي أي غياب، وكل منبّه بيرجع يحجز اللي بعده.
+        for (int offset = 0; offset <= 7; offset++) {
             String date = date(day.getTime());
             String[] t = times(date);
             if (t == null) continue;

@@ -38,9 +38,9 @@
 </defs>
 <g clip-path="url(#clip)">
   <rect width="1080" height="1080" fill="url(#base)"/>
-  <circle cx="540" cy="500" r="452" fill="none" stroke="#ffffff" stroke-opacity="0.15" stroke-width="3.6"/>
-  <circle cx="540" cy="500" r="344" fill="none" stroke="#ffffff" stroke-opacity="0.19" stroke-width="3.6"/>
-  <circle cx="540" cy="500" r="392" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="3.6"/>
+  <circle cx="540" cy="500" r="452" fill="none" stroke="#ffffff" stroke-opacity="0.34" stroke-width="10"/>
+  <circle cx="540" cy="500" r="344" fill="none" stroke="#ffffff" stroke-opacity="0.38" stroke-width="10"/>
+  <circle cx="540" cy="500" r="392" fill="none" stroke="#ffffff" stroke-opacity="0.26" stroke-width="10"/>
   
   <linearGradient id="s1b" gradientUnits="userSpaceOnUse" x1="477.1" y1="52.4" x2="959.1" y2="669.3">
     <stop offset="0" stop-color="#f4faff" stop-opacity="0"/><stop offset="0.35" stop-color="#f4faff" stop-opacity="0.34"/><stop offset="0.62" stop-color="#f4faff" stop-opacity="0.238"/><stop offset="1" stop-color="#f4faff" stop-opacity="0"/>

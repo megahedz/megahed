@@ -30,6 +30,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         String key = i.getStringExtra("key");
         if (title == null || title.isEmpty()) return;
         ReminderService.post(c, title, body == null ? "" : body, url == null ? "/" : url);
+        // بعد كل منبّه بنعيد حجز القايمة (المحلية + آخر قايمة من السيرفر): الأفق بيتقدّم لوحده
+        // حتى لو البرنامج ما اتفتحش ولا مرة والخدمة واقفة — ده اللي بيمنع إن التذكيرات تخلص
+        // بعد يومين وتسكت للأبد.
+        try { AlarmScheduler.reschedule(c); } catch (Throwable ignored) { }
         // نفس العلامة اللي الخدمة بتكتبها (key@day)، فالتذكير مابيتكررش في نفس اليوم
         try {
             String day = key != null && key.matches(".*:\\d{4}-\\d{2}-\\d{2}$")
