@@ -109,7 +109,7 @@ public class ReminderService extends Service {
         open.putExtra("url", "#/account");
         PendingIntent pi = PendingIntent.getActivity(this, 4712, open,
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
-        return b.setContentTitle(getString(R.string.rem_title)).setContentText(getString(R.string.rem_text))
+        return b.setContentTitle(getString(R.string.svc_title)).setContentText("").setShowWhen(false)
             .setSmallIcon(R.drawable.ic_stat_reminder).setColor(ACCENT).setOngoing(true)
             .setContentIntent(pi)
             .setPriority(Notification.PRIORITY_MIN).build();

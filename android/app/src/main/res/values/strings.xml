@@ -11,6 +11,7 @@
   <string name="widget_name">البيت</string>
   <string name="widget_desc_1x5">المواقيت والصلاة الجاية — سطر واحد بعرض ٥ خانات</string>
   <string name="widget_desc_2x5">المواقيت والصلاة الجاية — ٥ خانات × خانتين</string>
+  <string name="svc_title">ميجاهد هوم</string>
   <string name="widget_desc">الخمس مواقيت والصلاة الجاية، بمقاس ١×٤ أو ١×٥ أو ٢×٥</string>
   <string name="widget_prayer">الصلاة الجاية</string>
   <string name="widget_dash">—</string>
