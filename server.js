@@ -3171,6 +3171,7 @@ async function planOut(user, month) {
     const rows = top.map((i) => ({
       id: i.id, label: i.label, amount: fromP(i.amount), kind: i.kind, paid: fromP(i.paid), cancelled: i.cancelled,
       once_only: !!i.once_only,
+      bought: !!i.bought,   // علامة «اتجابت» — مابتغيّرش أي مبلغ
       remaining_count: i.remaining_count, remaining_amount: fromP(i.remaining_amount),
       boxes: items.filter((k) => k.parent_id === i.id).map((k) => ({ id: k.id, label: k.label, amount: fromP(k.amount), paid: fromP(k.paid), cancelled: k.cancelled })),
     }));
@@ -3253,6 +3254,8 @@ route('PATCH', '/api/plan/items/:id', {}, async ({ user, params, body }) => {
     await q('UPDATE plan_items SET remaining_count=$1, remaining_amount=$2 WHERE id=$3', n, it.amount * n, it.id);
   }
   if ('cancelled' in body) await q('UPDATE plan_items SET cancelled=$1 WHERE id=$2', !!body.cancelled, it.id);
+  // علامة «اتجابت»: البند بيفضل بمبلغه، والعلامة بس اللي بتتغير
+  if ('bought' in body) await q('UPDATE plan_items SET bought=$1 WHERE id=$2', body.bought === true || body.bought === 1 || body.bought === '1', it.id);
   return { ok: true };
 });
 route('DELETE', '/api/plan/items/:id', {}, async ({ user, params }) => {

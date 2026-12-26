@@ -1484,3 +1484,11 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .plcount{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:#fff;font-size:12px;background:rgba(0,0,0,.55);padding:4px 10px;border-radius:999px;z-index:2}
 #sheetwrap.pfull .sheet{position:fixed;inset:0;width:100vw;height:100vh;max-height:100vh;border-radius:0;padding:0;background:#000;transform:none}
 #sheetwrap.pfull{padding:0;inset:0}
+
+/* علامة «اتجابت» في شهري: البند بيفضل زي ما هو، والعلامة بتديمه وتنزّله تحت */
+.ptick{flex:0 0 auto;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--field);color:var(--ink2);padding:0}
+.ptick svg{width:16px;height:16px}
+.ptick.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.planrow.got{opacity:.55}
+.planrow.got .t{text-decoration:line-through}
+.secline.got{opacity:.5}

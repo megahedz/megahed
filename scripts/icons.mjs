@@ -11,6 +11,8 @@ const NAMES = [
   'coffee', 'tea-bag', 'clock', 'plus',
   // المشغّل: تشغيل/وقفة، ملء الشاشة، ومؤشرات الصوت والسطوع
   'play', 'pause', 'arrows-out', 'arrows-in', 'speaker-high', 'speaker-low',
+  // علامة «اتجابت» في شهري: دايرة فاضية قبل، وصح بعد
+  'circle',
   // كل مشروب في كارت القهوة له أيقونته: حبة بن للاسبريسو، وكوباية واسعة للماكياتو، وبرطمان للنسكافيه
   'coffee-bean', 'bowl-steam', 'jar',
 ];

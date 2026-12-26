@@ -147,8 +147,14 @@ export const MENU_SCREENS = [
 export const OWNER_ONLY = new Set(['server']);
 // التاب بار في مكان واحد: الاختصارات في الرئيسية بتستبعد اللي فيه عشان ماتتكررش
 // (كانت «شهري» و«المواعيد» في البار وفي الشورت كت في نفس الشاشة).
-export const TAB_BAR = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['meals', 'الغدا إيه'], ['menu', 'القائمة']];
-export const TAB_KEYS = new Set(TAB_BAR.filter(Boolean).map(([k]) => k).filter((k) => k !== 'menu'));
+// البار مختلف لحساب المالك: محمد طلب «السيرفر» مكان «الغدا إيه» في باره هو بس.
+// حسابها هي ما بيتغيرش، وشاشة الطبخ فضلت موجودة للمالك في القائمة الجانبية.
+const TAB_MEALS = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['meals', 'الغدا إيه'], ['menu', 'القائمة']];
+const TAB_SERVER = [['today', 'الرئيسية'], ['habits', 'المواعيد'], null, ['server', 'السيرفر'], ['menu', 'القائمة']];
+export const TAB_BAR = TAB_MEALS;
+export const tabBar = () => (state.me && state.me.role === 'owner' ? TAB_SERVER : TAB_MEALS);
+const tabKeysOf = (bar) => new Set(bar.filter(Boolean).map(([k]) => k).filter((k) => k !== 'menu'));
+export const TAB_KEYS = new Set([...tabKeysOf(TAB_MEALS), ...tabKeysOf(TAB_SERVER)]);
 // التاريخ والتحية في الهيدر: من ساعة القاهرة، مش من ساعة الموبايل لو هي مضبوطة على بلد تانية
 
 export const cairoNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -192,7 +198,7 @@ export function shell(active, inner, { wide } = {}) {
   // البار (من اليمين للشمال): الرئيسية · المواعيد · [+] · الغدا إيه · القائمة.
   // «شهري» طلعت من البار وفضلت في القائمة وفي الرئيسية، فمفيش شاشة اتلاشت.
   const unread = Number(state.unread || 0);
-  const bar = TAB_BAR.map((x) => {
+  const bar = tabBar().map((x) => {
     if (!x) return `<button class="tabplus" id="quickadd" aria-label="إضافة سريعة" title="إضافة">${pi('plus', 'regular')}</button>`;
     const [k, label] = x;
     if (k === 'menu') return `<button class="tab ${active === 'menu' ? 'on' : ''}" id="menu" aria-label="القائمة" title="القائمة">${pi('list', 'regular')}<span>${label}</span></button>`;

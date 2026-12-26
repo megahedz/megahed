@@ -2,6 +2,7 @@
 
 import { $app, act, api, egp, esc, formSheet, ICON, KINDS, monthName, nf, norm, sheet, shell, shiftMonth, state, swipePeriod, toast } from '../core.js';
 import { render } from '../router.js';
+import { pi } from '/icons.js';
 
 export async function moneyView() {
   const month = state.moneyMonth || state.me.month;
@@ -19,8 +20,14 @@ export async function moneyView() {
       <div class="amt"><b>${egp(r.amount)}</b></div>
     </div></div>`;
   const HUE = { home: 'blue', mine: 'teal', credit: 'coral', charity: 'green', jam3eya: 'amber' };
-  const rowHtml = (r) => (r.auto ? autoRow(r) : `<div class="planrow ${r.cancelled ? 'off' : ''}" data-pid="${r.id}">
+  // علامة «اتجابت»: البند بيفضل بمبلغه والإجمالي ما بيتغيرش، والعلامة بتبان للاتنين
+  const tick = (r) => `<button class="ptick${r.bought ? ' on' : ''}" data-pbought="${r.id}" type="button"
+    aria-label="${r.bought ? 'اتجابت' : 'علّم إنها اتجابت'}" title="${r.bought ? 'اتجابت' : 'علّم إنها اتجابت'}">${pi(r.bought ? 'check' : 'circle', 'regular')}</button>`;
+  // اللي اتجاب بينزل تحت، فاللي لسه ناقص يفضل فوق
+  const sorted = (rows) => [...rows].sort((a, b) => (a.bought ? 1 : 0) - (b.bought ? 1 : 0));
+  const rowHtml = (r) => (r.auto ? autoRow(r) : `<div class="planrow ${r.cancelled ? 'off' : ''}${r.bought ? ' got' : ''}" data-pid="${r.id}">
       <div class="row flat6">
+        ${tick(r)}
         <div><div class="t">${esc(r.label)}</div>
           <div class="m">${r.kind === 'instalment' ? `ناقص ${nf.format(r.remaining_count ?? 0)} قسط · الباقي ${egp(r.remaining_amount)}` : r.kind === 'group' ? 'مربعات تحت' : ''}</div></div>
         <div class="amt"><b>${egp(r.amount)}</b><button class="link" data-pedit="${r.id}">تعديل</button><button class="link red" data-pcancel="${r.id}">${r.cancelled ? 'رجّع' : 'إلغاء'}</button></div>
@@ -39,7 +46,7 @@ export async function moneyView() {
   // الشيت: البنود كاملة بتعديلها وإلغائها ومربعاتها، وزرار الإضافة
   const openSec = (s) => {
     const el = sheet(`<h2>${esc(s.label)}</h2>
-      <div class="seclist">${s.rows.length ? s.rows.map(rowHtml).join('') : '<div class="empty">مفيش بنود</div>'}</div>
+      <div class="seclist">${s.rows.length ? sorted(s.rows).map(rowHtml).join('') : '<div class="empty">مفيش بنود</div>'}</div>
       ${s.key === 'jam3eya' ? '<div class="sub mt8">الأرقام دي من تاب الجمعية نفسه — نفس السجل.</div>' : ''}
       <button class="btn alt sm addbtn mt10" data-addbtn="${s.key}">${addLabel(s)}</button>
       <div class="row total"><span>إجمالي ${esc(s.label)}</span><b>${egp(s.total)}</b></div>`);
@@ -126,6 +133,13 @@ export async function moneyView() {
     b.onclick = () => {
       const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.pcancel);
       act(async () => { await api('PATCH', `/api/plan/items/${r.id}`, { cancelled: !r.cancelled }); render(); });
+    };
+  });
+  // علامة «اتجابت»: بتتحفظ على السيرفر، فبتفضل للاتنين وبعد إعادة التحميل
+  root.querySelectorAll('[data-pbought]').forEach((b) => {
+    b.onclick = () => {
+      const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.pbought);
+      act(async () => { await api('PATCH', `/api/plan/items/${r.id}`, { bought: !r.bought }); render(); });
     };
   });
   root.querySelectorAll('[data-box]').forEach((i) => {
