@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
-<defs><clipPath id="hc"><rect width="1080" height="1080" rx="250" ry="250"/></clipPath><mask id="wm"><rect width="1080" height="1080" fill="#fff"/><path d="M397.29999999999995 334.8 H477.49999999999994 A22 22 0 0 1 499.49999999999994 356.8 V437 A22 22 0 0 1 477.49999999999994 459 H397.29999999999995 A22 22 0 0 1 375.29999999999995 437 V356.8 A22 22 0 0 1 397.29999999999995 334.8 Z" fill="#000"/><path d="M602.5 334.8 H682.7 A22 22 0 0 1 704.7 356.8 V437 A22 22 0 0 1 682.7 459 H602.5 A22 22 0 0 1 580.5 437 V356.8 A22 22 0 0 1 602.5 334.8 Z" fill="#000"/></mask>
-  <linearGradient id="tb" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f6f9fd"/></linearGradient>
+<defs><clipPath id="hc"><rect width="1080" height="1080" rx="253.79999999999998" ry="253.79999999999998"/></clipPath>
+  <linearGradient id="tb" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#fbfdff"/></linearGradient>
+  <linearGradient id="sung" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#f8d07a"/><stop offset="1" stop-color="#e8a12c"/></linearGradient>
 </defs>
 <g clip-path="url(#hc)"><rect width="1080" height="1080" fill="url(#tb)"/></g>
-<g mask="url(#wm)"><path d="M168.89999999999998 243 H911.1 A42 42 0 0 1 953.1 285 V816.6 A42 42 0 0 1 911.1 858.6 H168.89999999999998 A42 42 0 0 1 126.89999999999998 816.6 V285 A42 42 0 0 1 168.89999999999998 243 Z" fill="#1E6FD9"/><path d="M118.80000000000001 255.96 L540 151.2 L961.2 255.96" fill="none" stroke="#c92a2a" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g><circle cx="740.8800000000001" cy="343.44" r="127.44" fill="url(#sung)"/><g><path d="M289.44 478.06129870129865 L540 315.35999999999996 L790.56 478.06129870129865 L790.56 789.48 A54 54 0 0 1 736.56 843.48 L343.44 843.48 A54 54 0 0 1 289.44 789.48 Z" fill="#1E6FD9"/><path d="M207.36 531.36 L540 315.35999999999996 L872.6400000000001 531.36" fill="none" stroke="#1E6FD9" stroke-width="97.2" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M477.9 843.48 L477.9 669.6 A62.1 62.1 0 0 1 540 607.5 L540 607.5 A62.1 62.1 0 0 1 602.1 669.6 L602.1 843.48 Z" fill="#ffffff"/></g>
 </svg>
