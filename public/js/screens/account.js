@@ -84,6 +84,20 @@ export async function accountView() {
     fixes.push(['app', 'افتح إعدادات التطبيق', 'لو فيه حاجة تانية مقفولة (بيانات في الخلفية، أو بدء تشغيل تلقائي).']);
     pdl.insertAdjacentHTML('beforeend', fixes.map(([k, label, why]) =>
       `<div class="mt8"><button class="btn alt sm" data-fix="${k}">${esc(label)}</button><div class="sub mt6">${esc(why)}</div></div>`).join(''));
+    // «افحص الودجت»: نفس اللي اللانشر بيعمله — بيفتح الـlayouts من غير ثيم البرنامج، وبيبني
+    // RemoteViews ويعملها apply — وبيطبع اسم أي استثناء بالكامل. النتيجة تفضل على الشاشة عشان تتصوّر.
+    pdl.insertAdjacentHTML('beforeend', '<div class="mt8"><button class="btn alt sm" id="wprobe" type="button">افحص الودجت</button><div class="sub mt6" id="wprobeout"></div></div>');
+    const wbtn = pdl.querySelector('#wprobe'), wout = pdl.querySelector('#wprobeout');
+    if (wbtn) wbtn.onclick = () => {
+      const sh = (() => { try { return window.MHWidget || null; } catch { return null; } })();
+      if (!sh || !sh.probe) { if (wout) wout.textContent = 'الفحص ده في التطبيق بس'; return; }
+      if (wout) wout.textContent = 'بيفحص…';
+      let r = null;
+      try { r = JSON.parse(String(sh.probe() || '{}')); } catch { r = null; }
+      if (!wout) return;
+      wout.innerHTML = (!r || !Array.isArray(r.lines)) ? 'الفحص مش رجع نتيجة'
+        : r.lines.map((l) => `<div class="mt6">${esc(String(l))}</div>`).join('');
+    };
     pdl.querySelectorAll('[data-fix]').forEach((b) => { b.onclick = () => act(async () => {
       const sn = shellNotify();
       if (!sn) { toast('الإعدادات دي في التطبيق بس'); return; }

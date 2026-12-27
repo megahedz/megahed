@@ -185,6 +185,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new UpdaterBridge(), "MHUpdater");
         web.addJavascriptInterface(new Download(), "MHDownload");
         web.addJavascriptInterface(new Alarms(), "MHAlarms");
+        web.addJavascriptInterface(new WidgetBridge(), "MHWidget");
 
         // الشبكة بتتغيّر وهو بره البيت أو راجع: بنعيد اختيار العنوان (تيلسكيل / البيت / فانل)
         // من غير ما نخرّجه. الجلسة بتاعة كل عنوان لوحده، فبننقل التوكن للعنوان الجديد
@@ -893,6 +894,14 @@ public class MainActivity extends Activity {
                     bookNow();
                 } catch (Throwable t) { Crash.note(app, "syncNow: " + t); }
             }).start();
+        }
+    }
+
+    /** «افحص الودجت»: الشاشة بتطلب الفحص، والشل بيرجّع النتيجة نص JSON بيتعرض على الشاشة */
+    private class WidgetBridge {
+        @JavascriptInterface public String probe() {
+            try { return WidgetProbe.run(MainActivity.this); }
+            catch (Throwable t) { return "{\"ok\":false,\"lines\":[\"الفحص وقع: " + t.getClass().getName() + "\"]}"; }
         }
     }
 

@@ -96,7 +96,7 @@ export function readZip(path) {
 
 if (process.argv[2]) {
   const apk = process.argv[2];
-  const entries = ['res/layout/widget_safe.xml', 'res/layout/widget_1x4.xml', 'res/layout/widget_1x5.xml', 'res/layout/widget_2x5.xml'];
+  const entries = ['res/layout/widget_safe.xml', 'res/layout/widget_mini.xml', 'res/layout/widget_1x4.xml', 'res/layout/widget_1x5.xml', 'res/layout/widget_2x5.xml'];
   const zip = readZip(apk);
   for (const e of entries) {
     const r = checkLayout(apk, e);

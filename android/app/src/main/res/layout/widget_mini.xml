@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  خطة ب: أبسط ودجت ممكن يتعمل في أندرويد — TextView واحد هو الجذر نفسه.
+  مفيش LinearLayout، مفيش حاوية، مفيش Chronometer، مفيش drawable: خلفية لون سادة ونص.
+  لو ده اشتغل والأول لأ، المشكلة كانت في الشكل مش في التسجيل.
+-->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_mini"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:background="@color/w_card1"
+    android:textColor="@color/w_ink"
+    android:textSize="12sp"
+    android:singleLine="true"
+    android:text="@string/widget_dash" />

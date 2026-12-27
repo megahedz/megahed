@@ -26,6 +26,43 @@ assert.match(provider, /onEnabled/, 'الويدجت بيتظبط كمان أول
 assert.match(provider, /WidgetUpdate\.fallback/, 'ولو الرسم وقع، بيتعرض شكل بسيط بدل مساحة فاضية');
 ok('الويدجت بيتضاف بشكل مضمون: layout بسيط في الأول، معاينة صورة، وكل الدوال مأمّنة');
 
+// ---------- خطة ب + الفحص اللي بيتشغّل من الشاشة ----------
+// الودجت البسيط: TextView واحد هو الجذر — مفيش حاوية ولا Chronometer ولا drawable.
+const mini = fs.readFileSync('android/app/src/main/res/layout/widget_mini.xml', 'utf8');
+assert.match(mini, /^<TextView /m, 'الودجت البسيط جذره TextView واحد');
+assert.ok(!/<LinearLayout/.test(mini), 'مفيش LinearLayout جواه');
+assert.ok(!/<Chronometer/.test(mini), 'ومفيش Chronometer');
+assert.ok(!/@drawable\//.test(mini), 'وخلفيته لون سادة مش drawable');
+const miniInfo = fs.readFileSync('android/app/src/main/res/xml/widget_info_mini.xml', 'utf8');
+assert.match(miniInfo, /android:initialLayout="@layout\/widget_mini"/, 'الإضافة بتبدأ بالشكل البسيط نفسه');
+assert.match(miniInfo, /android:previewImage="@drawable\/widget_mini_preview"/, 'ومعاينته صورة PNG حقيقية');
+assert.ok(!/android:previewLayout/.test(miniInfo), 'مفيش previewLayout');
+const miniPng = fs.readFileSync('android/app/src/main/res/drawable-nodpi/widget_mini_preview.png');
+assert.equal(miniPng.slice(0, 8).toString('hex'), '89504e470d0a1a0a', 'ملف المعاينة PNG فعلاً');
+const man2 = fs.readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+assert.match(man2, /android:name="\.WidgetMini"/, 'الودجت البسيط مسجّل كمدخل تاني');
+assert.match(man2, /@xml\/widget_info_mini/, 'ومعه إعداداته');
+const miniJava = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetMini.java', 'utf8');
+assert.match(miniJava, /R\.layout\.widget_mini/, 'بيرسم بالشكل البسيط');
+assert.match(miniJava, /catch \(Throwable t\)/, 'وأي استثناء بيتمسك');
+// الفحص: بيفتح الـlayouts بـLayoutInflater من ثيم محايد، وبيبني RemoteViews ويعملها apply،
+// وبيطبع اسم الاستثناء بالكامل — عشان «Couldn't add widget» يبقى ليه سبب مقروء من صورة.
+const probe = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetProbe.java', 'utf8');
+assert.match(probe, /LayoutInflater\.from\(/, 'الفحص بيفتح الـlayout بـLayoutInflater');
+assert.match(probe, /ContextThemeWrapper\(ctx, android\.R\.style\.Theme_DeviceDefault\)/, 'بثيم محايد مش ثيم البرنامج');
+assert.match(probe, /new RemoteViews\(ctx\.getPackageName\(\), layout\)/, 'وبيبني RemoteViews');
+assert.match(probe, /\.apply\(neutral,/, 'ويعملها apply زي اللانشر');
+assert.match(probe, /getAppWidgetIds/, 'وبيشوف الودجتات المضافة فعلًا');
+assert.match(probe, /getClass\(\)\.getName\(\)/, 'واسم الاستثناء بالكامل');
+for (const f of ['widget_safe', 'widget_mini', 'widget_1x4', 'widget_1x5', 'widget_2x5']) assert.ok(probe.includes('R.layout.' + f), `الفحص بيغطي ${f}`);
+const mainJava = fs.readFileSync('android/app/src/main/java/eg/megahed/home/MainActivity.java', 'utf8');
+assert.match(mainJava, /new WidgetBridge\(\), "MHWidget"/, 'الشل بيرجّع نتيجة الفحص للصفحة');
+const acc = fs.readFileSync('public/js/screens/account.js', 'utf8');
+assert.match(acc, /افحص الودجت/, 'وفي شاشة التشخيص زرار «افحص الودجت»');
+assert.match(acc, /window\.MHWidget/, 'والزرار بيوصل للشل');
+assert.match(acc, /sh\.probe\(\)/, 'وبينادي الفحص');
+ok('خطة ب: ودجت TextView واحد، وزرار «افحص الودجت» في الشاشة بيرجّع اسم أي استثناء');
+
 const db = await scratchDb();
 const port = 4600 + Math.floor(Math.random() * 90);
 const { srv, base } = await startServer(db.url, port, { PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0' });

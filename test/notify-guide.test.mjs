@@ -68,15 +68,15 @@ assert.ok(main.includes('public void guideDone()') && main.includes('putBoolean(
 
 const push = read('public/js/push.js');
 assert.ok(push.includes('export function openGuide()'), 'فيه openGuide() في push.js');
-assert.ok(push.includes('export function maybeFirstRunGuide()'), 'وفيه maybeFirstRunGuide() للظهور التلقائي');
-assert.ok(push.includes('d.guide === true') && push.includes('guideNeeds(d)'), 'بيظهر بعد التركيب، وبعد كده لو فحص عطلان');
+// الدليل مابقاش يفتح لوحده: محمد طلب إن مفيش حاجة تقف بين الدخول والرئيسية،
+// فهو موجود في كارت التنبيهات وبيتفتح بالقصد بس.
+assert.ok(!push.includes('maybeFirstRunGuide'), 'الدليل مابيفتحش لوحده خلاص');
 assert.ok(push.includes('sn.guideDone') && push.includes('sn.askExact'), 'والزراير بتنده على الجسر الصح');
 const today = read('public/js/screens/today.js');
-assert.ok(today.includes("import { maybeFirstRunGuide } from '../push.js'") && today.includes('maybeFirstRunGuide();'),
-  'الرئيسية بتستدعى الدليل بعد الدخول');
+assert.ok(!today.includes('maybeFirstRunGuide'), 'الرئيسية مابتفتحش الدليل لوحده');
 const acct = read('public/js/screens/account.js');
 assert.ok(acct.includes('id="notifguide"') && acct.includes('openGuide()'), 'وفي كارت التنبيهات زرار بيفتح الدليل في أي وقت');
-ok('الربط: دليل أول تشغيل بيظهر لوحده مرة، وبيفتح تاني من كارت التنبيهات، وزراره بيفتح إعدادات أندرويد');
+ok('الربط: الدليل مابيفتحش لوحده، وبيفتح من كارت التنبيهات، وزراره بيفتح إعدادات أندرويد');
 
 // ٥) قناة التذكيرات: أهمية HIGH بصوت واهتزاز ووصول لشاشة القفل
 const svc = read('android/app/src/main/java/eg/megahed/home/ReminderService.java');
