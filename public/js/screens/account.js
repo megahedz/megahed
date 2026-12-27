@@ -16,7 +16,7 @@ export async function accountView() {
   shell('account', `
   <div class="mnav"><b>حسابك</b><span></span></div>
   <section class="card"><h2>التنبيهات</h2>
-    <div class="row flat"><div><div class="t" id="pushtitle">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m" id="pushsub">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
+    <div class="row flat pushrow"><div><div class="t" id="pushtitle">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m" id="pushsub">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
     ${ps.on ? '' : '<button class="btn alt sm" id="pushon">شغّل</button>'}${shellNotify() ? '<button class="btn alt sm" id="pushtest">جرّب إشعار دلوقتي</button>' : ''}${ps.on ? '<button class="btn ghost sm" id="serverpush">جرّب من السيرفر</button><button class="link muted13" id="pushoff">اقفل</button>' : ''}
     ${shellNotify() ? '<button class="btn ghost sm" id="notifguide">دليل التشغيل</button>' : ''}</div>
     <div class="sub mt8" id="pushdiag"></div>

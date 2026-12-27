@@ -59,6 +59,13 @@ public class ReminderService extends Service {
     static volatile String LAST_REASON = "";
     static volatile String STOPPED = "";
     static volatile String LAST_MINT = "";
+    // كل عنوان اتجرب في آخر لفة ونتيجته، و«الموبايل على شبكة ولا لأ» وقتها. الاتنين بيتقالوا على
+    // الكارت: قبل كده أي فشل كان بيتكتب «مفيش نت» والموبايل أصلًا على الشبكة، وده بيضلّل.
+    static volatile String LAST_TRIES = "";
+    static volatile boolean LAST_NET = true;
+    // عناوين ماردّتش في اللفة اللي فاتت — بتتحرك لآخر الطابور في اللفة الجاية، عشان عنوان ميت
+    // (تيلسكيل مقفول، أو شبكة البيت وهو بره) ما يدفّعش مهلة كل دقيقة قبل العنوان الشغال.
+    private static StringBuilder ROUND_DEAD = new StringBuilder();
 
     private Handler handler;
     private final Runnable tick = new Runnable() { @Override public void run() { poll(ReminderService.this); handler.postDelayed(this, EVERY_MS); } };
@@ -116,6 +123,28 @@ public class ReminderService extends Service {
             .setPriority(Notification.PRIORITY_MIN).build();
     }
 
+    /** نتيجة محاولة عنوان واحد، بالسطر اللي الكارت بيعرضه: «تيلسكيل=مفيش رد» */
+    static void tried(String base, int code) { tried(base, code, ""); }
+    static void tried(String base, int code, String why) {
+        String tag = base.contains("192.168.") ? "شبكة البيت" : base.contains("100.") ? "تيلسكيل" : "الفانل";
+        // الفشل بنوعه: اسم مش بيتحل ≠ مهلة ≠ رفض. «مفيش رد» لوحدها كانت بتخبّي السبب
+        String row = tag + "=" + (code > 0 ? String.valueOf(code) : (why == null || why.isEmpty() ? "مفيش رد" : why));
+        LAST_TRIES = LAST_TRIES.isEmpty() ? row : LAST_TRIES + " · " + row;
+        if (code <= 0) ROUND_DEAD.append('|').append(base);
+    }
+
+    /** هل الموبايل على شبكة أصلًا؟ «مفيش نت» ما تتقالش غير وهي صح. */
+    static boolean online(Context ctx) {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            android.net.Network n = cm.getActiveNetwork();
+            if (n == null) return false;
+            android.net.NetworkCapabilities c = cm.getNetworkCapabilities(n);
+            return c != null && c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Throwable t) { return true; }
+    }
+
     /** keep the last thing that went wrong where the screen can show it, and in prefs across restarts */
     static void note(Context ctx, String why) {
         LAST_ERR = why == null ? "" : why;
@@ -141,6 +170,9 @@ public class ReminderService extends Service {
     static boolean poll(Context ctx) {
         LAST_AT = System.currentTimeMillis();
         LAST_CODE = 0; LAST_ERR = "";
+        LAST_TRIES = "";
+        ROUND_DEAD = new StringBuilder();
+        LAST_NET = online(ctx);
         // الحجز المحلي الأول: مش مستني رد السيرفر. لو النداء فشل بعد كده، المنبّهات محجوزة برضه.
         bookLocally(ctx);
         try {
@@ -159,9 +191,19 @@ public class ReminderService extends Service {
             java.util.List<String> order = new java.util.ArrayList<>();
             if (!remembered.isEmpty()) order.add(remembered);
             for (String a : Shell.ORDER) if (!order.contains(a)) order.add(a);
+            // اللي ماردّش في اللفة اللي فاتت يروح آخر الطابور: عنوان شغال بيتجرب الأول، والميت
+            // بيفضل في القايمة كاحتياطي (لو الشبكة اتغيّرت ورجع) من غير ما يدفّع مهلة كل مرة
+            String dead = p.getString("dead", "");
+            if (!dead.isEmpty()) {
+                java.util.List<String> warm = new java.util.ArrayList<>(), cold = new java.util.ArrayList<>();
+                for (String a : order) (dead.contains("|" + a + "|") ? cold : warm).add(a);
+                warm.addAll(cold);
+                order = warm;
+            }
             JSONObject answer = null;
             LAST_BASE = "";
             for (String base : order) { answer = fetch(ctx, base, token); if (answer != null) { LAST_BASE = base; break; } }
+            p.edit().putString("dead", ROUND_DEAD.toString() + "|").apply();
             if (answer == null) {
                 LAST_FAILS++;
                 // 401: السبب بيقرر. «الباسورد اتغيّر» → محاولة واحدة نصك توكن جديد بكوكي
@@ -259,7 +301,8 @@ public class ReminderService extends Service {
                 .putInt("poll_code", LAST_CODE).putInt("poll_n", LAST_N).putString("poll_err", LAST_ERR)
                 .putString("poll_base", LAST_BASE).putInt("poll_fails", LAST_FAILS)
                 .putString("poll_reason", LAST_REASON).putString("poll_stopped", STOPPED)
-                .putString("poll_mint", LAST_MINT).apply();
+                .putString("poll_mint", LAST_MINT).putString("poll_tries", LAST_TRIES)
+                .putBoolean("poll_net", LAST_NET).apply();
         } catch (Throwable ignored) { }
     }
 
@@ -272,6 +315,7 @@ public class ReminderService extends Service {
             int code = c.getResponseCode();
             if (code != 200) {
                 LAST_CODE = code;
+                tried(base, code);
                 // جسم الرد بيقول السبب (password_changed / revoked / locked) — من غيره كنا
                 // عارفين إن فيه رفض بس، مش ليه، فالتذكيرات كانت تقف ساكتة.
                 LAST_REASON = "";
@@ -300,6 +344,10 @@ public class ReminderService extends Service {
             in.close();
             return new JSONObject(new String(out.toByteArray(), "UTF-8"));
         } catch (Exception e) {
+            String why = e instanceof java.net.UnknownHostException ? "اسم مش بيتحل"
+                : e instanceof java.net.SocketTimeoutException ? "مهلة"
+                : e instanceof java.net.ConnectException ? "اترفض الاتصال" : "مفيش رد";
+            tried(base, 0, why);
             note(ctx, "مفيش رد من " + base);
             return null;
         } finally {

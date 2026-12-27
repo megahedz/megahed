@@ -926,6 +926,9 @@ public class MainActivity extends Activity {
                 o.put("reason", live ? ReminderService.LAST_REASON : p.getString("poll_reason", ""));
                 o.put("auth", live ? ReminderService.STOPPED : p.getString("poll_stopped", ""));
                 o.put("mint", live ? ReminderService.LAST_MINT : p.getString("poll_mint", ""));
+                // أي عنوان اتجرب ونتيجته، والموبايل على شبكة ولا لأ — عشان «مفيش نت» ما تتقالش غلط
+                o.put("tries", live ? ReminderService.LAST_TRIES : p.getString("poll_tries", ""));
+                o.put("net", live ? ReminderService.LAST_NET : p.getBoolean("poll_net", true));
                 // قناة التذكيرات نفسها: أهميتها من أندرويد، مش من عندنا
                 int imp = -1;
                 try {

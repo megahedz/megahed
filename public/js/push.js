@@ -78,7 +78,12 @@ export async function shellDiag() {
   if (d.auth) lines.push(String(d.auth) + (d.mint ? ' · محاولة الصك: ' + d.mint : ''));
   const code = Number(d.code) || 0;
   if (!okAt && tryAt && (code === 401 || code === 403)) lines.push('التوكن مرفوض — السيرفر مش قابله. سجّل خروج ودخول تاني على الجهاز ده.');
-  else if (!okAt && tryAt && code === 0) lines.push('مفيش نت — مفيش رد من السيرفر من أي عنوان.');
+  else if (!okAt && tryAt && code === 0) {
+    // «مفيش نت» كانت بتتقال والموبايل على الشبكة، وده اللي ضلّله. بنقول الحقيقة: الشبكة شغالة،
+    // والسيرفر اللي ماردّش — وأي عنوان بالاسم.
+    lines.push(d.net === false ? 'الموبايل مش على شبكة دلوقتي — مفيش نت خالص.' : 'الموبايل عليه نت، بس السيرفر ماردّش من أي عنوان.');
+    if (d.tries) lines.push(`اللي اتجرب: ${d.tries}`);
+  }
   // الإذن من مصدرين مختلفين، وبنسمّي اللي بيقول «مقفول» بدل ما نجمعهم في كلمة واحدة:
   //   perm    = checkSelfPermission(POST_NOTIFICATIONS) — إذن أندرويد للتطبيق
   //   allowed = areNotificationsEnabled() — مفتاح إشعارات التطبيق في إعدادات النظام
@@ -132,7 +137,10 @@ export function pushHeadline(d, ps) {
   if (d.auth) return { on: false, title: 'واقفة', sub: String(d.auth) };
   const code = Number(d.code) || 0;
   if (!d.ok && (code === 401 || code === 403)) return { on: false, title: 'التوكن مرفوض', sub: 'السيرفر رافض توكن الجهاز ده. سجّل خروج ودخول تاني، والتذكيرات هترجع.' };
-  if (!d.ok && code === 0 && Number(d.fails) > 0) return { on: false, title: 'مفيش نت', sub: 'الخدمة شغالة، بس مفيش رد من السيرفر من أي عنوان. اتأكد من النت.' };
+  if (!d.ok && code === 0 && Number(d.fails) > 0) {
+    if (d.net === false) return { on: false, title: 'مفيش نت', sub: 'الموبايل مش على شبكة دلوقتي. أول ما ترجع، التذكيرات ترجع لوحدها.' };
+    return { on: false, title: 'السيرفر مش رادّ', sub: 'الموبايل عليه نت، بس مفيش رد من السيرفر. بيحاول تاني كل دقيقة — والشبكة اللي اتجربت تحت.' };
+  }
   if (!d.ok) return { on: true, title: 'شغالة، بس السيرفر مش رادّ', sub: 'الخدمة شغالة وآخر سؤال للسيرفر فشل. شوف السطر اللي تحت.' };
   return { on: true, title: 'شغالة في وقتها', sub: 'بتوصل والبرنامج مقفول، والمنبّهات مسموحة.' };
 }
