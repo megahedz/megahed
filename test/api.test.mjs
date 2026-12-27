@@ -412,6 +412,13 @@ try {
   const own = (await him('POST', '/api/messages', { body: 'تمام' })).body.id;
   assert.ok(!(await dueMsgs(him)).some((i) => i.key === 'msg:' + own), 'وكلامه هو عمره ما بينبّهه');
   assert.deepEqual((await dueMsgs(him)).map((i) => i.key), ['msg:' + m2, 'msg:' + m3], 'والقديم مابيتكررش');
+  // الإشعار معناه «رسالة جديدة»، مش «فيه رسالة قديمة مفتوحة»: رسالة عمرها ٣ ساعات مابتنبّهش،
+  // وإلا أول لفة في يوم جديد كانت هتنبّه على كل اللي لسه مفتوح من غير قراءة.
+  const c2 = new pg.Client({ connectionString: db.url }); await c2.connect();
+  await c2.query(`UPDATE messages SET ts = now() - interval '3 hours' WHERE id=$1`, [m2]);
+  assert.deepEqual((await dueMsgs(him)).map((i) => i.key), ['msg:' + m3], 'الرسالة القديمة مابتنبّهش، والجديدة بتنبه');
+  await c2.query(`UPDATE messages SET ts = now() WHERE id=$1`, [m2]);
+  await c2.end();
   await him('POST', '/api/messages/read', { id: m3 });
   assert.deepEqual(await dueMsgs(him), [], 'وقريت خلاص');
   ok('chat: كل رسالة إشعارها، ولا يتكرر، ومش لكلامه، ومش وهو فاتح الشات');

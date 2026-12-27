@@ -72,6 +72,10 @@ assert.ok(push.includes('export function openGuide()'), 'فيه openGuide() في
 // فهو موجود في كارت التنبيهات وبيتفتح بالقصد بس.
 assert.ok(!push.includes('maybeFirstRunGuide'), 'الدليل مابيفتحش لوحده خلاص');
 assert.ok(push.includes('sn.guideDone') && push.includes('sn.askExact'), 'والزراير بتنده على الجسر الصح');
+// «مفيش نت» مابتتقالش غلط: الشل ساعات بيقول «مش على شبكة» والموبايل عليه نت، فبناخد رأي تاني
+// من المتصفح نفسه (navigator.onLine) وما بنقولش «مفيش نت» غير لما الاتنين يقولوا كده.
+assert.ok(push.includes('export function onlineNow()'), 'فيه رأي تاني عن الشبكة من المتصفح');
+assert.ok(push.includes('d.net === false && !onlineNow()'), 'و«مفيش نت» مابتتقالش غير لما الاتنين يقولوا مفيش شبكة');
 const today = read('public/js/screens/today.js');
 assert.ok(!today.includes('maybeFirstRunGuide'), 'الرئيسية مابتفتحش الدليل لوحده');
 const acct = read('public/js/screens/account.js');

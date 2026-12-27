@@ -3788,8 +3788,11 @@ route('POST', '/api/notify/now-test', {}, async ({ user }) => {
   const seen = Number(await pref(user.id, 'chat_seen', 0)) || 0;
   // كل رسالة ليها إشعارها: مش واحدة بس لأحدث رسالة. اللي هو كتبه عمره ما بينبّه (user_id <> $2)،
   // واللينك فيه رقم الرسالة عشان إشعارين مختلفين مايدوبوش في بعض.
+  // نافذة زمنية: الإشعار معناه «رسالة جديدة»، مش «فيه رسايل قديمة مقروءة». من غيرها أول لفة في
+  // يوم جديد كانت بتنبه على كل اللي لسه مفتوح من غير قراءة (لحد ٥ إشعارات مرة واحدة).
   const unread = await all(`SELECT m.id, m.body, u.name AS who FROM messages m JOIN users u ON u.id = m.user_id
-    WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3 ORDER BY m.id LIMIT 5`, user.household_id, user.id, seen);
+    WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3
+      AND m.ts > now() - interval '2 hours' ORDER BY m.id LIMIT 5`, user.household_id, user.id, seen);
   for (const m of unread) {
     items.push({ key: 'msg:' + m.id, day, ...messagePayload(m.who, m.body), url: '/#/chat?m=' + m.id });
   }
