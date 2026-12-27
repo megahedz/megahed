@@ -12,7 +12,7 @@ const infoFiles = ['widget_info.xml', 'widget_info_1x5.xml', 'widget_info_2x5.xm
 for (const f of infoFiles) {
   const t = fs.readFileSync(new URL(f, xmlDir), 'utf8');
   assert.match(t, /android:initialLayout="@layout\/widget_safe"/, `${f}: الإضافة بتبدأ بشكل بسيط مضمون`);
-  assert.match(t, /android:previewImage="@mipmap\/ic_launcher"/, `${f}: المعاينة صورة مش layout`);
+  assert.match(t, /android:previewImage="@drawable\/widget_preview"/, `${f}: المعاينة صورة PNG حقيقية مش layout ومش أيقونة متكيّفة`);
   assert.ok(!/android:previewLayout/.test(t), `${f}: مفيش previewLayout يتفتح جوه اللانشر`);
 }
 const safe = fs.readFileSync(new URL('../android/app/src/main/res/layout/widget_safe.xml', import.meta.url), 'utf8');
