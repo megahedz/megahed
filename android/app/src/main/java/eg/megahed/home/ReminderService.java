@@ -129,6 +129,7 @@ public class ReminderService extends Service {
         String tag = base.contains("192.168.") ? "شبكة البيت" : base.contains("100.") ? "تيلسكيل" : "الفانل";
         // الفشل بنوعه: اسم مش بيتحل ≠ مهلة ≠ رفض. «مفيش رد» لوحدها كانت بتخبّي السبب
         String row = tag + "=" + (code > 0 ? String.valueOf(code) : (why == null || why.isEmpty() ? "مفيش رد" : why));
+        if (LAST_TRIES.endsWith(row)) return;                    // نفس المحاولة اتعادت: سطر واحد يكفي
         LAST_TRIES = LAST_TRIES.isEmpty() ? row : LAST_TRIES + " · " + row;
         if (code <= 0) ROUND_DEAD.append('|').append(base);
     }
@@ -202,7 +203,14 @@ public class ReminderService extends Service {
             }
             JSONObject answer = null;
             LAST_BASE = "";
-            for (String base : order) { answer = fetch(ctx, base, token); if (answer != null) { LAST_BASE = base; break; } }
+            for (String base : order) {
+                answer = fetch(ctx, base, token);
+                // الاتصال بيتقطع من غير أي رد على العنوان الواحد نفسه (شفنا ٤ من ١٠ محاولات
+                // كده من بره)، فبنعيدها مرة واحدة على نفس العنوان قبل ما نعتبره ميت — أرخص
+                // بكتير من إن التذكير يستنى اللفة اللي بعد دقيقة.
+                if (answer == null && LAST_CODE == 0) answer = fetch(ctx, base, token);
+                if (answer != null) { LAST_BASE = base; break; }
+            }
             p.edit().putString("dead", ROUND_DEAD.toString() + "|").apply();
             if (answer == null) {
                 LAST_FAILS++;
