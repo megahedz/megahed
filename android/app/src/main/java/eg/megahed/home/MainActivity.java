@@ -30,6 +30,7 @@ import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import org.json.JSONArray;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -183,6 +184,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new ShellInfo(), "MHShell");
         web.addJavascriptInterface(new UpdaterBridge(), "MHUpdater");
         web.addJavascriptInterface(new Download(), "MHDownload");
+        web.addJavascriptInterface(new Alarms(), "MHAlarms");
 
         // الشبكة بتتغيّر وهو بره البيت أو راجع: بنعيد اختيار العنوان (تيلسكيل / البيت / فانل)
         // من غير ما نخرّجه. الجلسة بتاعة كل عنوان لوحده، فبننقل التوكن للعنوان الجديد
@@ -838,6 +840,62 @@ public class MainActivity extends Activity {
     }
 
     /** the video and photo viewer: the page asks for the screen, the shell gives it and takes it back */
+    /**
+     * المواعيد والتذكيرات من ناحية الصفحة: الحفظ بقى على الفون الأول.
+     * الصفحة بتحفظ محليًا (البرنامج شغال أو مقفول، فيه نت أو مفيش) والمنبّه بيتحجز في نفس اللحظة،
+     * وبعدين بيتبعت للسيرفر في أول لفة تنجح.
+     */
+    /** إعادة حجز المنبّهات من القايمة المدمجة: آخر قايمة من السيرفر + اللي على الفون + مواقيت الصلاة */
+    private void bookNow() {
+        try { AlarmScheduler.schedule(this, new JSONArray(AlarmScheduler.cached(this))); }
+        catch (Throwable t) { Crash.note(this, "bookNow: " + t); }
+    }
+
+    private class Alarms {
+        @JavascriptInterface public boolean supported() { return true; }
+
+        /**
+         * يحفظ/يعدّل موعد أو تذكير على الفون ويرجّع المعرّف (بيبدأ بـlocal- لو لسه مرفوعش).
+         * queue=true لما الحفظ يحصل والسيرفر مش راد (بيتحفظ في طابور الرفع)،
+         * وfalse لما السيرفر يكون حفظه خلاص (بنحفظ نسخة محلية للمنبّه بس، من غير طابور).
+         */
+        @JavascriptInterface public String save(final String kind, final String json, final boolean queue) {
+            try {
+                JSONObject f = new JSONObject(json == null ? "{}" : json);
+                String id = f.optString("id", "");
+                JSONObject row = LocalStore.save(MainActivity.this, kind, id, f, queue);
+                bookNow();
+                return row.optString("id", "");
+            } catch (Throwable t) { say("alarms save: " + t); return ""; }
+        }
+
+        @JavascriptInterface public void remove(final String kind, final String id, final boolean queue) {
+            try { LocalStore.remove(MainActivity.this, kind, id, queue); bookNow(); }
+            catch (Throwable t) { say("alarms remove: " + t); }
+        }
+
+        /** اللي على الفون، عشان الشاشة ترسم من غير ما تستنى السيرفر */
+        @JavascriptInterface public String list(final String kind) {
+            try { return LocalStore.list(MainActivity.this, kind).toString(); } catch (Throwable t) { return "[]"; }
+        }
+
+        @JavascriptInterface public int pending() { return LocalStore.pending(MainActivity.this); }
+        @JavascriptInterface public int lost() { return LocalStore.lostCount(MainActivity.this); }
+
+        /** مزامنة فورية بعد أي حفظ: لو النت موجود بترفع على طول بدل ما تستنى اللفة الجاية */
+        @JavascriptInterface public void syncNow() {
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> {
+                try {
+                    String base = Prefs.of(app).getString("base", "");
+                    String token = Prefs.of(app).getString("token", "");
+                    Sync.round(app, base, token);
+                    bookNow();
+                } catch (Throwable t) { Crash.note(app, "syncNow: " + t); }
+            }).start();
+        }
+    }
+
     private class Player {
         /**
          * المشغّل الأصلي: الصفحة بتادي الرابط الموقّع والاسم، وVLC بيفتح الفيلم بدل <video>.
@@ -916,7 +974,7 @@ public class MainActivity extends Activity {
                 o.put("on", p.getBoolean("notify_on", false));
                 o.put("start", live ? ReminderService.STARTED_AT : 0);
                 o.put("at", live ? ReminderService.LAST_AT : p.getLong("poll_at", 0));
-                o.put("ok", live ? ReminderService.LAST_OK : p.getLong("poll_ok", 0));
+                o.put("ok", live && ReminderService.LAST_OK > 0 ? ReminderService.LAST_OK : p.getLong("poll_ok", 0));
                 o.put("code", live ? ReminderService.LAST_CODE : p.getInt("poll_code", 0));
                 o.put("n", live ? ReminderService.LAST_N : p.getInt("poll_n", 0));
                 o.put("err", live ? ReminderService.LAST_ERR : p.getString("poll_err", ""));

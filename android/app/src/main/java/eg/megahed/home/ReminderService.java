@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 
@@ -68,6 +69,7 @@ public class ReminderService extends Service {
     private static StringBuilder ROUND_DEAD = new StringBuilder();
 
     private Handler handler;
+    private HandlerThread worker;   // اللفة على خيط خلفي — على الخيط الرئيسي أندرويد بيرفض أي اتصال
     private final Runnable tick = new Runnable() { @Override public void run() { poll(ReminderService.this); handler.postDelayed(this, EVERY_MS); } };
 
     @Override public void onCreate() {
@@ -104,7 +106,11 @@ public class ReminderService extends Service {
         RUNNING = true;
         STARTED_AT = System.currentTimeMillis();
         bookLocally(this);   // الخدمة قامت: احجز اللي عندنا محليًا على طول، مش بعد أول رد
-        handler = new Handler(Looper.getMainLooper());
+        // الخيط الرئيسي كان بيغطي على الفشل: NetworkOnMainThreadException بترجع من غير أي اتصال،
+        // والكارت يقول «مفيش رد» والسيرفر مايكونش وصله حاجة أصلًا. اللفة كلها بقت على خيط لوحدها.
+        worker = new HandlerThread("mh-reminders");
+        worker.start();
+        handler = new Handler(worker.getLooper());
         handler.post(tick);                                   // ask straight away, not a minute after launch
     }
 
@@ -237,6 +243,9 @@ public class ReminderService extends Service {
             JSONArray upcoming = answer.optJSONArray("upcoming");
             AlarmScheduler.remember(ctx, upcoming);
             AlarmScheduler.rememberPrayer(ctx, answer.optJSONObject("prayer"));
+            // المزامنة الأول: اللي اتعمل على الفون بيطلع للسيرفر واللي اتغيّر عليه بينزل،
+            // وبعدها الحجز بيشوف القايمة المدمجة (سيرفر + اللي على الفون) بدل قايمة السيرفر لوحدها
+            try { Sync.round(ctx, LAST_BASE, token); } catch (Throwable t) { Crash.note(ctx, "sync: " + t); }
             AlarmScheduler.schedule(ctx, upcoming);
             LAST_CODE = 200;
             LAST_N = items.length();
@@ -354,7 +363,13 @@ public class ReminderService extends Service {
         } catch (Exception e) {
             String why = e instanceof java.net.UnknownHostException ? "اسم مش بيتحل"
                 : e instanceof java.net.SocketTimeoutException ? "مهلة"
-                : e instanceof java.net.ConnectException ? "اترفض الاتصال" : "مفيش رد";
+                : e instanceof java.net.ConnectException ? "اترفض الاتصال"
+                : e instanceof java.net.SocketException ? "الاتصال اتقطع"
+                : e instanceof javax.net.ssl.SSLException ? "مشكلة في التشفير"
+                : e instanceof android.os.NetworkOnMainThreadException ? "خطأ داخلي في التطبيق"
+                : e instanceof org.json.JSONException ? "رد مش مفهوم"
+                : e instanceof java.io.IOException ? "الاتصال قفل"
+                : "فشل غير معروف";
             tried(base, 0, why);
             note(ctx, "مفيش رد من " + base);
             return null;
@@ -401,6 +416,11 @@ public class ReminderService extends Service {
         if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         return START_STICKY;
     }
-    @Override public void onDestroy() { RUNNING = false; if (handler != null) handler.removeCallbacks(tick); super.onDestroy(); }
+    @Override public void onDestroy() {
+        RUNNING = false;
+        if (handler != null) handler.removeCallbacks(tick);
+        if (worker != null) { try { worker.quitSafely(); } catch (Throwable ignored) { } worker = null; }
+        super.onDestroy();
+    }
     @Override public IBinder onBind(Intent intent) { return null; }
 }

@@ -133,7 +133,7 @@ export async function accountView() {
       if (!lg.polls.length) box.textContent = 'الموبايل لسه ماسألش السيرفر ولا مرة.';
       else {
         const hm = (s) => { const t = new Date(s); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
-        box.innerHTML = lg.polls.slice(0, 3).map((p) => `<div>آخر سؤال ${hm(p.at)} · السيرفر رجّع ${nf.format(p.n)} ${p.n === 1 ? 'بند' : 'بنود'}</div>`).join('');
+        box.innerHTML = lg.polls.slice(0, 3).map((p) => `<div>آخر سؤال (من سجل السيرفر) ${hm(p.at)} · رجّع ${nf.format(p.n)} ${p.n === 1 ? 'بند' : 'بنود'}</div>`).join('');
       }
     }
   } catch { /* الشاشة بتفضل شغالة */ }

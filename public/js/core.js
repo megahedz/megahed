@@ -2,6 +2,7 @@
 
 // Megahed's Home - phase 1 client. Plain JS, no build step.
 import { pi } from '/icons.js';   // Phosphor, self-hosted: no CDN, works with no internet
+import { offlineWrite, mirrorWrite, writeCache, readCache, mirrorHabits } from './local.js';
 
 import { quickAdd, render } from './router.js';
 
@@ -99,11 +100,21 @@ export async function api(method, url, body, headers = {}) {
   let r;
   const h = { ...(method !== 'GET' ? { 'Content-Type': 'application/json' } : {}), ...headers };
   try { r = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : (method !== 'GET' ? '{}' : undefined), credentials: 'same-origin' }); }
-  catch { throw new Error('مفيش نت دلوقتي'); }
+  catch {
+    // مفيش نت: الموعد/التذكير بيتحفظ على الفون والمنبّه بيتحجز، والشاشة بتقرا آخر نسخة محفوظة
+    const off = offlineWrite(method, url, body);
+    if (off) return off;
+    const cached = method === 'GET' ? readCache(url) : null;
+    if (cached) return cached;
+    throw new Error('مفيش نت دلوقتي');
+  }
   const j = await r.json().catch(() => ({}));
   // 401 معناه الجلسة راحت. إلا لو الطلب كان بتصريح باسورد (التحكم): ساعتها اللي راح هو التصريح
   if (r.status === 401 && state.me && !headers['x-mh-grant']) { state.me = null; go('#/login'); }
   if (!r.ok) throw new Error(j.error || 'حصلت مشكلة');
+  // السيرفر حفظ: نسخة محلية للمنبّه على طول + مزامنة فورية، مش استنى اللفة الجاية
+  if (method === 'GET') { writeCache(url, j); if (String(url).split('?')[0] === '/api/habits') mirrorHabits(j); }
+  else mirrorWrite(method, url, body, j);
   return j;
 }
 // a pressed button shows a spinner while its action runs, so a slow request never looks like a dead tap

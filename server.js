@@ -824,6 +824,114 @@ route('POST', '/api/schedules/:id/tick', {}, async ({ user, params, body }) => {
   return { ok: true, done };
 });
 
+// ---------- المزامنة: الشل بيحفظ محليًا ويرفع لما النت يرجع ----------
+// الصفوف بترجع بشكل واحد للطرفين (مواعيد وتذكيرات)، ووقت آخر تعديل بالمللي ثانية عشان
+// المقارنة تبقى حاسمة. المتمسوح بيرجع active=false (علامة، مش اختفاء) عشان الفون يمسحه
+// عنده بدل ما يفضل معلّق في قايمته.
+const SYNC_STAMP = `to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const syncScheduleRow = (r) => ({ id: r.id, kind: r.kind, title: r.title, detail: '', days: r.days || [],
+  at: r.at, on_date: r.on_date || null, every_days: null, every_from: null, place: r.place || '',
+  active: r.active, owner_id: r.user_id, updated_at: r.updated_at });
+const syncRoutineRow = (r) => ({ id: r.id, kind: r.kind, title: r.title, detail: r.detail || '', days: r.days || [],
+  at: r.at, on_date: null, every_days: r.every_days == null ? null : Number(r.every_days), every_from: r.every_from || null,
+  place: '', active: r.active, owner_id: r.user_id, updated_at: r.updated_at });
+const syncStampOk = (v) => !!v && !Number.isNaN(Date.parse(String(v)));
+
+async function syncPull(user, since) {
+  const sinceArg = since ? [since] : [];
+  const schedules = await all(`SELECT id, kind, title, days, to_char(start_time,'HH24:MI') AS at,
+      to_char(on_date,'YYYY-MM-DD') AS on_date, place, active, user_id, ${SYNC_STAMP} AS updated_at
+    FROM schedules WHERE household_id=$1 ${since ? 'AND updated_at > $2::timestamptz' : ''} ORDER BY id`,
+    user.household_id, ...sinceArg);
+  const routines = await all(`SELECT id, kind, title, detail, days, to_char(at_time,'HH24:MI') AS at,
+      every_days, to_char(every_from,'YYYY-MM-DD') AS every_from, active, user_id, ${SYNC_STAMP} AS updated_at
+    FROM routines WHERE user_id=$1 ${since ? 'AND updated_at > $2::timestamptz' : ''} ORDER BY id`,
+    user.id, ...sinceArg);
+  return { now: new Date().toISOString(), schedules: schedules.map(syncScheduleRow), routines: routines.map(syncRoutineRow) };
+}
+
+route('GET', '/api/sync', {}, async ({ user, query }) => {
+  const since = syncStampOk(query.since) ? new Date(String(query.since)).toISOString() : null;
+  return syncPull(user, since);
+});
+
+// رفع العمليات اللي اتعملت على الفون. كل عملية ببصمة (op_id) عشان التكرار مايعملش حاجة مرتين،
+// وكل واحدة بتقول هي مبنية على أنهي نسخة (base_updated_at): لو السيرفر أحدث، السيرفر يكسب
+// والعملية تترجع في conflicts — والفون بيقول لصاحبه إن تعديله اترجع بدل ما يضيع في السكات.
+route('POST', '/api/sync', {}, async ({ user, body }) => {
+  const ops = Array.isArray(body.ops) ? body.ops.slice(0, 200) : [];
+  const applied = [], conflicts = [], mapped = [];
+  const conflict = (opId, kind, id, reason) => conflicts.push({ op_id: opId, kind, id: id == null ? null : Number(id), reason });
+  for (const op of ops) {
+    const opId = String(op.op_id || '').slice(0, 80);
+    const kind = op.kind === 'routine' ? 'routine' : op.kind === 'schedule' ? 'schedule' : '';
+    const action = ['create', 'update', 'delete'].includes(op.action) ? op.action : '';
+    if (!opId || !kind || !action) continue;
+    if (await one('SELECT 1 x FROM sync_ops WHERE op_id=$1', opId)) { applied.push(opId); continue; }
+    const f = op.fields || {};
+    const base = syncStampOk(op.base_updated_at) ? new Date(String(op.base_updated_at)).toISOString() : null;
+    let blocked = false;   // اترجعت كتعارض: بتتسجّل عشان ماتتكررش، ومابتتحسبش مطبقة
+    try {
+      if (kind === 'schedule') {
+        if (action === 'create') {
+          const onDate = f.on_date && okDate(String(f.on_date)) ? String(f.on_date) : null;
+          const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place,on_date)
+              VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8,$9) RETURNING id`,
+            user.household_id, f.owner_id ? Number(f.owner_id) : null,
+            ['training','nursery','other'].includes(f.kind) ? f.kind : 'other', str(f.title, 120),
+            onDate ? [] : dayList(f.days), clock(f.at), f.end ? clock(f.end) : null,
+            String(f.place || '').slice(0, 80), onDate);
+          if (op.local_id) mapped.push({ local_id: String(op.local_id).slice(0, 80), kind, id: r.id });
+        } else {
+          const row = await one(`SELECT id, active, ${SYNC_STAMP} AS updated_at FROM schedules WHERE id=$1 AND household_id=$2`, Number(op.id), user.household_id);
+          if (!row) { conflict(opId, kind, op.id, 'gone'); blocked = true; }
+          else if (!base || Date.parse(row.updated_at) > Date.parse(base)) { conflict(opId, kind, row.id, 'newer'); blocked = true; }
+          else if (action === 'delete') await q('UPDATE schedules SET active=false WHERE id=$1', row.id);
+          else {
+            if (f.title) await q('UPDATE schedules SET title=$1 WHERE id=$2', str(f.title, 120), row.id);
+            if (f.at) await q('UPDATE schedules SET start_time=$1 WHERE id=$2', clock(f.at), row.id);
+            if ('end' in f) await q('UPDATE schedules SET end_time=$1 WHERE id=$2', f.end ? clock(f.end) : null, row.id);
+            if (f.days) await q('UPDATE schedules SET days=$1::text[], on_date=NULL WHERE id=$2', dayList(f.days), row.id);
+            if ('place' in f) await q('UPDATE schedules SET place=$1 WHERE id=$2', String(f.place || '').slice(0, 80), row.id);
+            if (!row.active) await q('UPDATE schedules SET active=true WHERE id=$1', row.id);
+          }
+        }
+      } else {
+        if (action === 'create') {
+          const every = everyDays(f.every_days);
+          const r = await one(`INSERT INTO routines (household_id,user_id,kind,title,detail,days,at_time,private,every_days,every_from)
+              VALUES ($1,$2,$3,$4,$5,$6::text[],$7,$8,$9,$10) RETURNING id`,
+            user.household_id, user.id, ['wird','quran','medication','other'].includes(f.kind) ? f.kind : 'other',
+            str(f.title, 120), String(f.detail || '').slice(0, 200), every ? [] : dayList(f.days),
+            f.at ? clock(f.at) : null, f.private === true, every, every ? cairo() : null);
+          if (op.local_id) mapped.push({ local_id: String(op.local_id).slice(0, 80), kind, id: r.id });
+        } else {
+          const row = await one(`SELECT id, active, ${SYNC_STAMP} AS updated_at FROM routines WHERE id=$1 AND household_id=$2 AND user_id=$3`, Number(op.id), user.household_id, user.id);
+          if (!row) { conflict(opId, kind, op.id, 'gone'); blocked = true; }
+          else if (!base || Date.parse(row.updated_at) > Date.parse(base)) { conflict(opId, kind, row.id, 'newer'); blocked = true; }
+          else if (action === 'delete') await q('UPDATE routines SET active=false WHERE id=$1', row.id);
+          else {
+            if (f.title) await q('UPDATE routines SET title=$1 WHERE id=$2', str(f.title, 120), row.id);
+            if ('detail' in f) await q('UPDATE routines SET detail=$1 WHERE id=$2', String(f.detail || '').slice(0, 200), row.id);
+            if (f.at !== undefined) await q('UPDATE routines SET at_time=$1 WHERE id=$2', f.at ? clock(f.at) : null, row.id);
+            if ('private' in f) await q('UPDATE routines SET private=$1 WHERE id=$2', f.private === true, row.id);
+            if ('every_days' in f) { const every = everyDays(f.every_days); await q('UPDATE routines SET every_days=$1, every_from=$2 WHERE id=$3', every, every ? cairo() : null, row.id); }
+            if (f.days && !everyDays(f.every_days)) await q('UPDATE routines SET days=$1::text[] WHERE id=$2', dayList(f.days), row.id);
+            if (!row.active) await q('UPDATE routines SET active=true WHERE id=$1', row.id);
+          }
+        }
+      }
+      await q('INSERT INTO sync_ops (op_id, household_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', opId, user.household_id);
+      if (!blocked) applied.push(opId);
+    } catch (e) {
+      conflict(opId, kind, op.id, 'error');
+      conflicts[conflicts.length - 1].message = String(e && e.message || e).slice(0, 120);
+      blocked = true;
+    }
+  }
+  return { applied, conflicts, mapped, ...(await syncPull(user, null)) };
+});
+
 // كافايين تقديري لكل كوب — في مكان واحد، وبيتبعت للواجهة من هنا عشان الرقم مايتكررش.
 const COFFEE_DRINKS = [
   { key: 'coffee', name: 'قهوة', mg: 60 },

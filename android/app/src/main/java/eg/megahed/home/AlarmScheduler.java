@@ -105,6 +105,13 @@ final class AlarmScheduler {
             JSONObject it = local.optJSONObject(i);
             if (it != null && keys.add(it.optString("key", ""))) combined.put(it);
         }
+        // اللي على الفون كمان: المواعيد والتذكيرات اللي اتحفظت محليًا ولسه مرفوعتش للسيرفر
+        // (أو السيرفر مش راد أصلًا). نفس المفتاح بيخلي اللي جاي من السيرفر يغلب ومنتحجزش مرتين.
+        JSONArray mine = LocalStore.upcoming(c, System.currentTimeMillis(), 24L * 3600L * 1000L);
+        for (int i = 0; i < mine.length(); i++) {
+            JSONObject it = mine.optJSONObject(i);
+            if (it != null && keys.add(it.optString("key", ""))) combined.put(it);
+        }
         for (int i = 0; i < combined.length(); i++) {
             JSONObject it = combined.optJSONObject(i);
             if (it == null) continue;
