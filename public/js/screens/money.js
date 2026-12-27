@@ -136,6 +136,16 @@ export async function moneyView() {
     };
   });
   // علامة «اتجابت»: بتتحفظ على السيرفر، فبتفضل للاتنين وبعد إعادة التحميل
+  // الصف نفسه بيفتح/يقفل «اتجابت» — زي صفوف المواعيد والاحتياجات. الأزرار والمربعات
+  // اللي جواه ليها شغلها، فالدوس عليها مابيعلّمش الصف.
+  root.querySelectorAll('.planrow[data-pid]').forEach((row) => {
+    row.onclick = (e) => {
+      if (e.target.closest('button, input, label, a, select')) return;
+      const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === row.dataset.pid);
+      if (!r) return;
+      act(async () => { await api('PATCH', `/api/plan/items/${r.id}`, { bought: !r.bought }); render(); });
+    };
+  });
   root.querySelectorAll('[data-pbought]').forEach((b) => {
     b.onclick = () => {
       const all = d.sections.flatMap((s) => s.rows); const r = all.find((x) => String(x.id) === b.dataset.pbought);

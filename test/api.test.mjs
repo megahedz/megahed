@@ -423,6 +423,30 @@ try {
   assert.deepEqual(await dueMsgs(him), [], 'وقريت خلاص');
   ok('chat: كل رسالة إشعارها، ولا يتكرر، ومش لكلامه، ومش وهو فاتح الشات');
 
+  // --- موعد «مرة واحدة»: تاريخ واحد بدل أيام الأسبوع ---
+  const dayPlus = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + n * 86400000));
+  const ONCE = dayPlus(3);
+  const once = (await him('POST', '/api/appointments', { title: 'امتحان', kind: 'other', on_date: ONCE, days: [], start: '09:00' })).body.id;
+  assert.ok(once, 'موعد مرة واحدة بيتضاف من غير أي أيام أسبوع');
+  let one = (await him('GET', '/api/appointments')).body.items.find((x) => x.id === once);
+  assert.equal(one.on_date, ONCE, 'محفوظ بتاريخه');
+  assert.deepEqual(one.days, [], 'ومن غير أيام أسبوع');
+  assert.ok((await him('GET', `/api/habits?day=${ONCE}`)).body.schedules.some((x) => x.id === once), 'بيبان في قايمة يومه');
+  assert.ok(!(await him('GET', '/api/habits')).body.schedules.some((x) => x.id === once), 'ومش بيبان النهارده ولا كل أسبوع');
+  // رجوعه أسبوعي: on_date يتشال والأيام تتكتب
+  await him('PATCH', `/api/appointments/${once}`, { on_date: null, days: ['sat', 'mon'] });
+  one = (await him('GET', '/api/appointments')).body.items.find((x) => x.id === once);
+  assert.equal(one.on_date, null, 'رجعت أسبوعي');
+  assert.deepEqual(one.days, ['sat', 'mon'], 'وبأيامها');
+  // والعكس: من أسبوعي لمرة واحدة
+  await him('PATCH', `/api/appointments/${once}`, { on_date: ONCE, days: [] });
+  one = (await him('GET', '/api/appointments')).body.items.find((x) => x.id === once);
+  assert.equal(one.on_date, ONCE, 'وبترجع مرة واحدة بتاريخها');
+  assert.deepEqual(one.days, [], 'وأيام الأسبوع بتتفضى');
+  ok('موعد «مرة واحدة»: تاريخ واحد، بيبان في يومه بس، والتبديل بينه وبين الأسبوعي شغال');
+
+  ok('chat: كل رسالة إشعارها، ولا يتكرر، ومش لكلامه، ومش وهو فاتح الشات');
+
   // --- شهري واحد للبيت: نفس الصفوف للحسابين، وأي تعديل من واحد بيبان للتاني ---
   const herMonth = (await her('GET', '/api/me')).body.month;
   assert.equal((await her('GET', '/api/plan?month=' + herMonth)).status, 200, 'the monthly plan opens for her too');

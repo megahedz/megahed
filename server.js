@@ -773,7 +773,8 @@ route('PATCH', '/api/schedules/:id', {}, async ({ user, params, body }) => {
   if (body.title) await q('UPDATE schedules SET title=$1 WHERE id=$2', str(body.title, 120), s.id);
   if (body.start) await q('UPDATE schedules SET start_time=$1 WHERE id=$2', clock(body.start), s.id);
   if ('end' in body) await q('UPDATE schedules SET end_time=$1 WHERE id=$2', body.end ? clock(body.end) : null, s.id);
-  if (body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', [dayList(body.days), s.id]);
+  // أيام فاضية مع on_date = موعد «مرة واحدة»، مش خطأ: بنحفظ الأيام بس لما يكون فيه أيام فعلًا
+  if (Array.isArray(body.days) ? body.days.length > 0 : !!body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', [dayList(body.days), s.id]);
   if ('place' in body) await q('UPDATE schedules SET place=$1 WHERE id=$2', String(body.place || '').slice(0, 80), s.id);
   return { ok: true };
 });
@@ -3044,9 +3045,10 @@ route('POST', '/api/appointments', {}, async ({ user, body }) => {
   const kind = SCHED_KINDS.includes(body.kind) ? body.kind : 'other';
   // on_date اختياري: موعد بيوم معيّن مش كل أسبوع
   const onDate = body.on_date ? mealDay(body.on_date) : null;
+  // موعد «مرة واحدة» مالوش أيام أسبوع، فقايمة الأيام بتفضل فاضية بدل ما dayList يرفضها
   const r = await one(`INSERT INTO schedules (household_id,user_id,kind,title,days,start_time,end_time,place,on_date)
     VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8,$9) RETURNING id`,
-    user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), dayList(body.days),
+    user.household_id, body.user_id ? Number(body.user_id) : null, kind, str(body.title, 120), onDate ? [] : dayList(body.days),
     clock(body.start), body.end ? clock(body.end) : null, String(body.place || '').slice(0, 80), onDate);
   return { id: r.id };
 });
@@ -3057,9 +3059,16 @@ route('PATCH', '/api/appointments/:id', {}, async ({ user, params, body }) => {
   if (body.kind && SCHED_KINDS.includes(body.kind)) await q('UPDATE schedules SET kind=$1 WHERE id=$2', body.kind, s.id);
   if (body.start) await q('UPDATE schedules SET start_time=$1 WHERE id=$2', clock(body.start), s.id);
   if ('end' in body) await q('UPDATE schedules SET end_time=$1 WHERE id=$2', body.end ? clock(body.end) : null, s.id);
-  if (body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', [dayList(body.days), s.id]);
+  // أيام فاضية مع on_date = موعد «مرة واحدة»، مش خطأ: بنحفظ الأيام بس لما يكون فيه أيام فعلًا
+  if (Array.isArray(body.days) ? body.days.length > 0 : !!body.days) await q('UPDATE schedules SET days=$1::text[] WHERE id=$2', [dayList(body.days), s.id]);
   if ('place' in body) await q('UPDATE schedules SET place=$1 WHERE id=$2', String(body.place || '').slice(0, 80), s.id);
   if ('user_id' in body) await q('UPDATE schedules SET user_id=$1 WHERE id=$2', body.user_id ? Number(body.user_id) : null, s.id);
+  // مرة واحدة ↔ كل أسبوع: on_date موجود = موعد بيوم واحد (وأيامه بتتفضى)، وnull = رجع أسبوعي
+  if ('on_date' in body) {
+    const d = body.on_date ? mealDay(String(body.on_date)) : null;
+    await q('UPDATE schedules SET on_date=$1 WHERE id=$2', d, s.id);
+    if (d) await q("UPDATE schedules SET days='{}'::text[] WHERE id=$1", s.id);
+  }
   return { ok: true };
 });
 route('DELETE', '/api/appointments/:id', {}, async ({ user, params, query, ip }) => {

@@ -1,6 +1,6 @@
 // المواعيد.
 
-import { $app, ICON, act, api, closeSheet, dayChips, daysLabel, esc, nf, pickedDays, sheet, shell, toast, wireDays } from '../core.js';
+import { $app, ICON, act, api, cairoNow, closeSheet, dayChips, daysLabel, esc, nf, pickedDays, sheet, shell, toast, wireDays } from '../core.js';
 import { render } from '../router.js';
 
 export const KIND_OPTS = [['nursery', 'حضانة'], ['training', 'تمرين'], ['wird', 'ورد'], ['other', 'موعد']];
@@ -11,20 +11,54 @@ export const apptWhen = (a) => (a.on_date
   : daysLabel(a.days));
 
 export function appointmentForm(a) {
+  // الموعد إما بيتكرر كل أسبوع (أيام مختارة) أو بيحصل مرة واحدة (تاريخ واحد). الاختيار
+  // زرار واضح جوه الشيت، وبيغيّر اللي تحت منه: أيام الأسبوع مقابل تاريخ.
+  let once = !!(a && a.on_date);
   const s = sheet(`<form id="apf" class="f">
     <h2>${a ? 'تعديل موعد' : 'ميعاد جديد'}</h2>
     <input name="title" placeholder="اسم الموعد" required maxlength="120" value="${a ? esc(a.title) : ''}">
     <div class="f two"><select name="kind">${KIND_OPTS.map(([k, l]) => `<option value="${k}" ${a && a.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input name="place" placeholder="المكان (اختياري)" maxlength="80" value="${a ? esc(a.place) : ''}"></div>
-    ${dayChips()}
+    <div class="reprow"><button class="repchip" type="button" id="aponce">مرة واحدة</button>
+      <span class="sub mt6" id="aponcehint">دوس لو الموعد بيحصل مرة واحدة بس، مش كل أسبوع</span></div>
+    <div id="apdays">${dayChips()}</div>
+    <label id="apdatewrap" hidden><span class="sub">تاريخ اليوم اللي هيحصل فيه</span>
+      <input name="on_date" type="date" value="${a && a.on_date ? esc(a.on_date) : cairoNow()}">
+      <span class="sub" id="apdatear"></span></label>
     <div class="f two"><input name="start" type="time" required value="${a ? a.start : '08:00'}"><input name="end" type="time" value="${a && a.end ? a.end : ''}"></div>
     <div class="f two"><button class="btn" type="submit">${a ? 'احفظ' : 'ضيف'}</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div>
   </form>`);
-  if (a) for (const d of a.days) { const b = s.querySelector(`input[name=days][value=${d}]`); if (b) b.checked = true; }
+  if (a) for (const d of a.days || []) { const b = s.querySelector(`input[name=days][value=${d}]`); if (b) b.checked = true; }
   wireDays(s);
+  // الزرار بيبدّل بين الاتنين، واللي تحت بيتبدّل معاه — مفيش حالة مخفية
+  const chip = s.querySelector('#aponce'), daysBox = s.querySelector('#apdays'), dateWrap = s.querySelector('#apdatewrap'), hint = s.querySelector('#aponcehint');
+  const paint = () => {
+    chip.classList.toggle('once', once);
+    daysBox.hidden = once;
+    dateWrap.hidden = !once;
+    hint.textContent = once ? 'بيحصل مرة واحدة — الأيام مش هتتسأل' : 'دوس لو الموعد بيحصل مرة واحدة بس، مش كل أسبوع';
+  };
+  // التاريخ بيتكتب تحت بالعربي كمان، عشان «12/29/2026» لوحدها مش واضحة
+  const dateIn = s.querySelector('input[name=on_date]'), dateAr = s.querySelector('#apdatear');
+  const paintDate = () => {
+    try {
+      dateAr.textContent = dateIn.value
+        ? new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' }).format(new Date(`${dateIn.value}T12:00:00`))
+        : '';
+    } catch { dateAr.textContent = ''; }
+  };
+  dateIn.oninput = paintDate; dateIn.onchange = paintDate;
+  chip.onclick = () => { once = !once; paint(); };
+  paint(); paintDate();
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#apf').onsubmit = (e) => {
     e.preventDefault(); const f = new FormData(s.querySelector('#apf'));
-    const body = { title: f.get('title'), kind: f.get('kind'), place: f.get('place'), days: pickedDays(s.querySelector('#apf')), start: f.get('start'), end: f.get('end') || null };
+    const days = pickedDays(s.querySelector('#apf'));
+    const date = String(f.get('on_date') || '');
+    if (once && !date) return toast('اختار تاريخ الموعد');
+    if (!once && !days.length) return toast('اختار يوم واحد على الأقل');
+    const body = { title: f.get('title'), kind: f.get('kind'), place: f.get('place'),
+      days: once ? [] : days, on_date: once ? date : null,
+      start: f.get('start'), end: f.get('end') || null };
     act(async () => {
       if (a) await api('PATCH', `/api/appointments/${a.id}`, body); else await api('POST', '/api/appointments', body);
       closeSheet(); toast(a ? 'اتعدل' : 'اتضاف'); render();
