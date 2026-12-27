@@ -86,5 +86,18 @@ try {
   assert.ok(usd2.includes('دولار البنك') && usd2.includes('53.83'), 'دولار البنك فضل · ' + usd2);
   assert.ok(!usd2.includes('دولار الصاغة'), 'والصاغة الناقصة مابانتش · ' + usd2);
   ok('سعر ناقص: بيبان ناقص لوحده، والتانيين زي ما هما');
+  // ٦) كارت الورد وقسم «مواعيد قريبة» اتشالوا من الرئيسية (طلبه ٢٧ ديسمبر):
+  // الورد في «العادات»، والمواعيد في «النهارده» تحت — مفيش نفس الحاجة مرتين.
+  const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  await him('POST', '/api/routines', { title: 'ورد', kind: 'wird', days: ['daily'], at: '08:00' });
+  await him('POST', '/api/schedules', { title: 'حضانة عبدالله', kind: 'other', days: ['daily'], start: TODAY });
+  t = await home();
+  assert.ok(!t.includes('مواعيد قريبة'), 'قسم «مواعيد قريبة» مش موجود · ' + t.slice(0, 200));
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.apptcard, .wirdcard').length), 0, 'ولا كارت الورد');
+  assert.ok(t.includes('النهارده'), '«النهارده» فضل زي ما هو');
+  assert.ok(t.includes('حضانة عبدالله'), 'والمواعيد بتبان فيه');
+  assert.ok(t.includes('كل المواعيد'), 'وزرار «كل المواعيد» زي ما هو');
+  ok('الرئيسية: كارت الورد و«مواعيد قريبة» اتشالوا، و«النهارده / كل المواعيد» زي ما هو');
+
   console.log(`\n${n} حالات عدّت`);
 } catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await browser.close(); if (c) await c.end().catch(() => {}); srv.kill(); await db.drop(); process.exitCode = process.exitCode || 0; }
