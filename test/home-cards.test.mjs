@@ -99,5 +99,17 @@ try {
   assert.ok(t.includes('كل المواعيد'), 'وزرار «كل المواعيد» زي ما هو');
   ok('الرئيسية: كارت الورد و«مواعيد قريبة» اتشالوا، و«النهارده / كل المواعيد» زي ما هو');
 
+  // ٧) شريط الاقتراحات كله اتشال من الرئيسية (طلبه ٢٧ ديسمبر): مفيش أي سطر اقتراح فوق
+  // «النهارده» — لا تكرار ولا جديد. الرئيسية: كارت الصلاة، وبعده «النهارده» وخلاص.
+  const TM = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + 86400000));
+  await him('POST', '/api/schedules', { title: 'كشف الأسنان', kind: 'other', on_date: TM, start: '17:30' });
+  t = await home();
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.sugstrip, .sugline').length), 0, 'مفيش شريط اقتراحات خالص');
+  assert.ok(!t.includes('كشف الأسنان'), 'ولا اقتراح لموعد بكرة · ' + t.slice(0, 300));
+  assert.equal((t.match(/حضانة عبدالله/g) || []).length, 1, 'والموعد النهارده بيتكتب مرة واحدة · ' + t.slice(0, 300));
+  assert.ok(t.includes('النهارده') && t.includes('كل المواعيد'), 'و«النهارده / كل المواعيد» زي ما هو');
+  ok('الرئيسية: شريط الاقتراحات كله اتشال، ومفيش سطر فوق «النهارده»');
+
+
   console.log(`\n${n} حالات عدّت`);
 } catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await browser.close(); if (c) await c.end().catch(() => {}); srv.kill(); await db.drop(); process.exitCode = process.exitCode || 0; }

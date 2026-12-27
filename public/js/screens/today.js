@@ -270,7 +270,8 @@ export async function todayView() {
   const pr = t.prayer; const cur = hb.adhkar;
   // كارت مصروف البيت اتشال من الرئيسية بقراره (٢٣ ديسمبر): الرقم في «شهري» زي ما هو،
   // والكارت اللي مكانه بقى حالة السيرفر — قراءة بس، وبيعرض اللي شاشة السيرفر بتقراه.
-  // كارت الورد وقسم «مواعيد قريبة» اتشالوا من الرئيسية بقراره (٢٧ ديسمبر): الورد في «العادات»،
+  // الرئيسية من فوق لتحت: كارت الصلاة، وبعده «النهارده» وخلاص. شريط الاقتراحات وكارت الورد
+  // وقسم «مواعيد قريبة» اتشالوا كلهم بقراره (٢٧ ديسمبر) — مفيش أي سطر اقتراح فوق القايمة.: الورد في «العادات»،
   // والمواعيد في «النهارده» اللي تحت (زرار «كل المواعيد»)، فمفيش نفس الحاجة معروضة مرتين.
   const rows = todayRows(hb);
   // نصيب اليوم ده هو اللي بلونه المليان؛ التاني بيبان لما تدوس عليه
@@ -284,10 +285,6 @@ export async function todayView() {
     <div class="pchips">${pr.list.map((p) => `<a class="pchip ${pr.next.day === 'today' && p.key === pr.next.key ? 'on' : ''}" href="#/prayer"><span>${p.name}</span><b>${time12(p.at)}</b></a>`).join('')}</div>
     <div class="hbtns">${adh('evening')}${adh('morning')}</div>
   </section>
-
-  ${(t.suggestions || []).length ? `<section class="sugstrip">
-    ${t.suggestions.map((x) => `<a class="sugline" href="${esc(x.href)}"><span>${esc(x.text)}</span>${ICON.chevron}</a>`).join('')}
-  </section>` : ''}
 
   <section class="card tcard">
     <div class="chead"><h2>النهارده</h2><a class="link" href="#/habits">كل المواعيد ${ICON.chevron}</a></div>

@@ -1442,9 +1442,6 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .twoway .btn.alt.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 
 /* اقتراحات الرئيسية: سطر قصير لكل حاجة محتاجة انتباه، والأهم فوق */
-.sugstrip{display:flex;flex-direction:column;gap:6px;margin:10px 0}
-.sugline{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:14px;background:var(--glass);border:1px solid var(--glass-line);box-shadow:var(--sh1);color:var(--ink);font-size:14px;font-weight:600}
-.sugline .ic{width:16px;height:16px;color:var(--ink2);flex:0 0 auto}
 /* الغدا النهاردة: زرار واحد كبير — الوجبة كلها في سطرين */
 .ghadabig{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:14px 16px;border-radius:16px;border:1px dashed var(--accent-line);background:var(--accent-soft);color:var(--accent-deep);text-align:start;font:inherit}
 .ghadabig b{font-size:18px}

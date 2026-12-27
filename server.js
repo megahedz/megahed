@@ -629,7 +629,12 @@ route('GET', '/api/today', {}, async ({ user }) => {
     else if (b.days === 0) sug.push({ key: `bill:${b.id}`, text: `فاتورة «${b.title}» معادها النهارده`, href: '#/bills', weight: 90 });
     else if (b.days === 1) sug.push({ key: `bill:${b.id}`, text: `فاتورة «${b.title}» بكرة`, href: '#/bills', weight: 80 });
   }
+  // الاقتراح بيمشي على حاجة مش باينة في «النهارده»: موعد النهارده موجود في القايمة تحت،
+  // فمابيتكررش فوق كسطر اقتراح (طلبه ٢٧ ديسمبر). اللي بكرة أو بعده لسه مالوش مكان في القايمة،
+  // فبيفضل اقتراح.
+  const todayIds = new Set((habits.schedules || []).map((s) => s.id));
   for (const a of out.upcoming || []) {
+    if (todayIds.has(a.id)) continue;
     if (a.days === 0) sug.push({ key: `appt:${a.id}`, text: `«${a.title}» النهارده الساعة ${a.at}`, href: '#/appointments', weight: 85 });
     else if (a.days === 1) sug.push({ key: `appt:${a.id}`, text: `«${a.title}» بكرة الساعة ${a.at}`, href: '#/appointments', weight: 75 });
   }
