@@ -103,6 +103,14 @@ final class WidgetUpdate {
         } catch (Throwable ignored) { }
     }
 
+    /** شكل احتياطي بسيط: لو حاجة في الرسم وقعت، المساحة تبان فيها حاجة بدل ما تفضل فاضية */
+    static void fallback(Context ctx, int id) {
+        try {
+            RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_safe);
+            AppWidgetManager.getInstance(ctx).updateAppWidget(id, v);
+        } catch (Throwable ignored) { }
+    }
+
     static void render(Context ctx, AppWidgetManager m, int id) {
         int minW = 250, minH = 40;
         try {

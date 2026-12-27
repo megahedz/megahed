@@ -6,7 +6,7 @@
     android:resizeMode="horizontal|vertical"
     android:minResizeWidth="320dp" android:minResizeHeight="40dp"
     android:updatePeriodMillis="0"
-    android:initialLayout="@layout/widget_1x5"
-    android:previewLayout="@layout/widget_1x5"
+    android:initialLayout="@layout/widget_safe"
     android:widgetCategory="home_screen"
+    android:previewImage="@mipmap/ic_launcher"
     android:description="@string/widget_desc_1x5" />

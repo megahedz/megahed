@@ -4,6 +4,28 @@ import fs from 'node:fs';
 import { scratchDb, startServer, client } from './lib.mjs';
 
 let n = 0; const ok = (name) => console.log(`ok ${++n} - ${name}`);
+// ---------- الشكل اللي اللانشر بيرسمه لحظة الإضافة ----------
+// لو ده رجع لشكل معقّد، «Couldn't add widget» بيرجع معاه: اللانشر بيفتح الـlayout ده في العمليّة
+// بتاعته هو، وأي حاجة فيه مش قادرة تتفتح هناك بتوقف الإضافة نفسها.
+const xmlDir = new URL('../android/app/src/main/res/xml/', import.meta.url);
+const infoFiles = ['widget_info.xml', 'widget_info_1x5.xml', 'widget_info_2x5.xml'];
+for (const f of infoFiles) {
+  const t = fs.readFileSync(new URL(f, xmlDir), 'utf8');
+  assert.match(t, /android:initialLayout="@layout\/widget_safe"/, `${f}: الإضافة بتبدأ بشكل بسيط مضمون`);
+  assert.match(t, /android:previewImage="@mipmap\/ic_launcher"/, `${f}: المعاينة صورة مش layout`);
+  assert.ok(!/android:previewLayout/.test(t), `${f}: مفيش previewLayout يتفتح جوه اللانشر`);
+}
+const safe = fs.readFileSync(new URL('../android/app/src/main/res/layout/widget_safe.xml', import.meta.url), 'utf8');
+assert.match(safe, /<LinearLayout/, 'الشكل الآمن جذره LinearLayout');
+assert.match(safe, /<TextView/, 'وفيه نص واحد');
+assert.ok(!/<Chronometer/.test(safe), 'مفيش Chronometer في الشكل اللي اللانشر بيفتحه');
+assert.ok(!/@drawable\//.test(safe), 'مفيش drawable في الشكل الآمن — لون سادة بس');
+const provider = fs.readFileSync(new URL('../android/app/src/main/java/eg/megahed/home/WidgetProvider.java', import.meta.url), 'utf8');
+assert.match(provider, /catch \(Throwable t\)/, 'استثناء في أي دالة في الويدجت بيتمسك');
+assert.match(provider, /onEnabled/, 'الويدجت بيتظبط كمان أول ما يتضاف (onEnabled)');
+assert.match(provider, /WidgetUpdate\.fallback/, 'ولو الرسم وقع، بيتعرض شكل بسيط بدل مساحة فاضية');
+ok('الويدجت بيتضاف بشكل مضمون: layout بسيط في الأول، معاينة صورة، وكل الدوال مأمّنة');
+
 const db = await scratchDb();
 const port = 4600 + Math.floor(Math.random() * 90);
 const { srv, base } = await startServer(db.url, port, { PUSH_INTERVAL_MINUTES: '0', ALERTS_INTERVAL_MINUTES: '0', LIVE_INTERVAL_MINUTES: '0' });

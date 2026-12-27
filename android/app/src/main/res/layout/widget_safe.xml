@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  اللي اللانشر بيرسمه في لحظة الإضافة، قبل ما التطبيق يبعت الشكل الحقيقي.
+  متعمّد إنه أبسط حاجة ممكنة: خلفية لون سادة ونص واحد، من غير أي drawable ولا Chronometer
+  ولا صورة. أي حاجة أعقد من كده بتتفتح جوه اللانشر نفسه، ولو فشلت بيقول
+  «Couldn't add widget» وخلاص. الشكل الحقيقي بييجي بعدها بجزء من الثانية من onUpdate.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center"
+    android:background="@color/w_card1">
+    <TextView
+        android:id="@+id/w_safe"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:singleLine="true"
+        android:textSize="11sp"
+        android:textColor="@color/w_ink"
+        android:text="@string/widget_dash" />
+</LinearLayout>
