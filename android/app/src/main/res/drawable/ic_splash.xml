@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- شاشة البداية: نفس أيقونة البرنامج (بيت أزرق بسقف بارز وشمس عسلي) كرسم متجه — مابيبكسلش على أي شاشة.
-     البيت من غير البلاطة البيضا: البلاطة على خلفية #EFF5FC الفاتحة كانت بتختفي. -->
+     البيت من غير البلاطة البيضا: البلاطة على خلفية #EFF5FC الفاتحة كانت بتختفي.
+     البيت على 70٪ من عرض الشاشة زي الأيقونة. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="512dp" android:height="512dp"
     android:viewportWidth="1080" android:viewportHeight="1080">
+  <group android:scaleX="0.99150" android:scaleY="0.99150" android:pivotX="540" android:pivotY="540">
   <path android:pathData="M740.8800000000001 216 A127.44 127.44 0 1 1 740.8800000000001 470.88 A127.44 127.44 0 1 1 740.8800000000001 216 Z"
       android:fillColor="#e8a12c" />
   <path android:pathData="M289.44 478.06129870129865 L540 315.35999999999996 L790.56 478.06129870129865 L790.56 789.48 A54 54 0 0 1 736.56 843.48 L343.44 843.48 A54 54 0 0 1 289.44 789.48 Z" android:fillColor="#1E6FD9" />
   <path android:pathData="M207.36 531.36 L540 315.35999999999996 L872.6400000000001 531.36" android:strokeColor="#1E6FD9" android:strokeWidth="97.2"
       android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
   <path android:pathData="M477.9 843.48 L477.9 669.6 A62.1 62.1 0 0 1 540 607.5 L540 607.5 A62.1 62.1 0 0 1 602.1 669.6 L602.1 843.48 Z" android:fillColor="@color/splash_bg" />
+  </group>
 </vector>
