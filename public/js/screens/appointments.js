@@ -38,17 +38,17 @@ export function appointmentForm(a) {
     hint.textContent = once ? 'بيحصل مرة واحدة — الأيام مش هتتسأل' : 'دوس لو الموعد بيحصل مرة واحدة بس، مش كل أسبوع';
   };
   // التاريخ بيتكتب تحت بالعربي كمان، عشان «12/29/2026» لوحدها مش واضحة
-  const dateIn = s.querySelector('input[name=on_date]'), dateAr = s.querySelector('#apdatear');
-  const paintDate = () => {
+  const apDateIn = s.querySelector('input[name=on_date]'), apDateAr = s.querySelector('#apdatear');
+  const paintApDate = () => {
     try {
-      dateAr.textContent = dateIn.value
-        ? new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' }).format(new Date(`${dateIn.value}T12:00:00`))
+      apDateAr.textContent = apDateIn.value
+        ? new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' }).format(new Date(`${apDateIn.value}T12:00:00`))
         : '';
-    } catch { dateAr.textContent = ''; }
+    } catch { apDateAr.textContent = ''; }
   };
-  dateIn.oninput = paintDate; dateIn.onchange = paintDate;
+  apDateIn.oninput = paintApDate; apDateIn.onchange = paintApDate;
   chip.onclick = () => { once = !once; paint(); };
-  paint(); paintDate();
+  paint(); paintApDate();
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#apf').onsubmit = (e) => {
     e.preventDefault(); const f = new FormData(s.querySelector('#apf'));
