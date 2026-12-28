@@ -66,7 +66,7 @@ try {
   ok('كارت السيرفر: تحذير لما الديسك يقرب يخلص، ومختصر لما الداتا مش متاحة');
 
   // ٤) كارت الدهب الواحد: سعر الصاغة، وتحته الجنيه الذهب والدولارين — كل واحد بوحدته
-  await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, pound_sell: 44840, pound_buy: 45000, sagha_usd: 55.26, checked_at: new Date().toISOString() });
+  await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, pound_sell: 44840, pound_buy: 45000, sagha_usd: 55.49, source: 'shop', bank_usd: 48.6, checked_at: new Date().toISOString() });
   await seed('fx', { value: 53.83, unit: 'ج' });
   t = await home();
   const usd = await p.evaluate(() => document.getElementById('now-gold').innerText.replace(/\s+/g, ' '));
@@ -74,9 +74,11 @@ try {
   assert.ok(usd.includes('5,605'), 'وسعر الصاغة فوق في نفس الكارت · ' + usd);
   assert.ok(usd.includes('الجنيه الذهب') && usd.includes('44,840'), 'الجنيه الذهب · ' + usd);
   assert.ok(usd.includes('ج.م'), 'ومعلّم إنه بالجنيه المصري');
-  assert.ok(usd.includes('دولار البنك') && usd.includes('53.83'), 'دولار البنك · ' + usd);
-  assert.ok(usd.includes('دولار الصاغة') && usd.includes('55.26'), 'دولار الصاغة · ' + usd);
-  assert.ok((usd.match(/ج\/دولار/g) || []).length === 2, 'والاتنين دولار معلّمين «ج/دولار» · ' + usd);
+  // تلات مصادر مختلفة: البنك (مصدر بنكي) والسوق (السوق الحر) والصاغة (الشارع) — كل واحد رقمه
+  assert.ok(usd.includes('دولار البنك') && usd.includes('48.6'), 'دولار البنك من مصدره · ' + usd);
+  assert.ok(usd.includes('دولار السوق') && usd.includes('53.83'), 'دولار السوق من مصدره · ' + usd);
+  assert.ok(usd.includes('دولار الصاغة') && usd.includes('55.49'), 'ودولار الصاغة من الشارع · ' + usd);
+  assert.ok((usd.match(/ج\/دولار/g) || []).length === 3, 'والتلاتة معلّمين «ج/دولار» · ' + usd);
   ok('كارت الدهب: الجنيه الذهب بالجنيه، ودولار البنك ودولار الصاغة بالدولار — جوّه نفس الكارت وكل واحد معلّم بوحدته');
 
   // ٥) سعر ناقص مايخربش التانيين
@@ -85,17 +87,19 @@ try {
   const usd2 = await p.evaluate(() => document.getElementById('now-gold').innerText.replace(/\s+/g, ' '));
   assert.ok(usd2.includes('دولار البنك') && usd2.includes('53.83'), 'دولار البنك فضل · ' + usd2);
   // الصف مابيختفيش لو مصدره ناقص: بيقول «غير متاح» — اختفاؤه كان بيخلي الكارت ناقص من غير سبب
-  assert.ok(usd2.includes('دولار الصاغة') && usd2.includes('غير متاح'), 'والصاغة الناقصة بتقول «غير متاح» · ' + usd2);
+  assert.ok(usd2.includes('دولار الصاغة') && usd2.includes('—'), 'والصاغة الناقصة بتكتب «—» مش رقم محسوب · ' + usd2);
   ok('سعر ناقص: بيبان ناقص لوحده، والتانيين زي ما هما');
   // ٦) الشيت: الدولارين موجودين بالاسم، ولو واحد ناقص بيقول «غير متاح» مش بيختفي
-  await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, gram24: 6405, usd_gram: 116.31, checked_at: new Date().toISOString() });
+  await seed('gold', { value: 5605, unit: 'ج', gram21_buy: 5630, gram21_sell: 5610, gram24: 6434, usd_gram: 115.94, sagha_usd: 55.49, source: 'shop', bank_usd: 48.6, checked_at: new Date().toISOString() });
   await seed('fx', { value: 53.83, unit: 'ج', text: 'سعر السوق' });
   await home();
   await p.evaluate(() => document.getElementById('now-gold').click());
   await sleep(400);
   const sheetTxt = await p.evaluate(() => (document.getElementById('sheetwrap') || document.body).innerText.replace(/\s+/g, ' '));
   assert.ok(sheetTxt.includes('دولار البنك') && sheetTxt.includes('53.83'), 'الشيت فيه دولار البنك برقمه · ' + sheetTxt.slice(0, 300));
-  assert.ok(sheetTxt.includes('دولار الصاغة') && sheetTxt.includes('55.07'), 'ودولار الصاغة محسوب (6405 ÷ 116.31 = 55.07) · ' + sheetTxt.slice(0, 300));
+  assert.ok(sheetTxt.includes('دولار الصاغة') && sheetTxt.includes('55.49'), 'ودولار الصاغة من سعر الشارع (٦٤٣٤ ÷ ١١٥.٩٤ = ٥٥.٤٩) · ' + sheetTxt.slice(0, 300));
+  assert.ok(sheetTxt.includes('دولار السوق') && sheetTxt.includes('53.83'), 'ودولار السوق رقم تاني · ' + sheetTxt.slice(0, 300));
+  assert.ok(sheetTxt.includes('دولار البنك') && sheetTxt.includes('48.6'), 'ودولار البنك رقم تالت من مصدره · ' + sheetTxt.slice(0, 300));
   ok('الشيت: دولار البنك ودولار الصاغة موجودين بالاسم والرقم، والصاغة بتتحسب لو الفيد ناقص');
 
   // ٦) كارت الورد وقسم «مواعيد قريبة» اتشالوا من الرئيسية (طلبه ٢٧ ديسمبر):

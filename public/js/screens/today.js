@@ -130,9 +130,15 @@ export function liveNow(d) {
     if (pound != null) rows.push(`<span class="urow"><i>الجنيه الذهب <small>(٨ جم)</small></i><b>${nf.format(pound)} <small>ج.م</small></b></span>`);
     // الصفين دول أساس الكارت (هو بناه عليهم): بيظهروا دايمًا. لو مصدرهم واقع بنقول «غير متاح»
     // بدل ما الصف يختفي فيبان كأنه ماكانش موجود.
-    const sagha = saghaUsd(x);
-    rows.push(`<span class="urow"><i>دولار البنك</i><b>${bank != null ? `${nf.format(bank)} <small>ج/دولار</small>` : '<span class="muted13">غير متاح</span>'}</b></span>`);
-    rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${sagha != null ? `${esc(String(sagha))} <small>ج/دولار</small>` : '<span class="muted13">غير متاح</span>'}</b></span>`);
+    // تلات مصادر مختلفة، وكل واحد بيقول مصدره: البنك (رسمي) · السوق (حر) · الصاغة (شارع).
+    // اللي مصدره مش موصول بيتكتب «—» بدل رقم محسوب يبان كأنه سعر بنك.
+    const bankV = x.bank_usd != null && Number(x.bank_usd) > 0 ? Number(x.bank_usd) : null;
+    const marketV = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
+    const shopV = x.sagha_usd != null && x.source === 'shop' ? Number(x.sagha_usd) : null;
+    const dv = (v) => (v != null ? `${nf.format(v)} <small>ج/دولار</small>` : '<span class="muted13">—</span>');
+    rows.push(`<span class="urow"><i>دولار البنك</i><b>${dv(bankV)}</b></span>`);
+    rows.push(`<span class="urow"><i>دولار السوق</i><b>${dv(marketV)}</b></span>`);
+    rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${dv(shopV)}</b></span>`);
     goldEl.className = 'ncard gold wide';
     goldEl.innerHTML = `<span class="nl">${computed ? 'الدهب · عيار 21 · محسوب' : 'الدهب · عيار 21 · صاغة'}</span>`
       + `<b class="nv">${g21 != null ? `${nf.format(g21)} <small>ج</small>` : '<span class="muted13">مش متاح</span>'}</b>`
@@ -233,9 +239,13 @@ export function goldSheet(g, f) {
   const x = (g && g.extra) || {};
   const when = goldWhen(x.checked_at || x.at, { withDate: true });
   // الدولارين اللي الكارت اتبنى عليهم: صف دايمًا موجود، ولو مصدره واقع بيقول السبب بدل ما يختفي
-  const bankVal = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
-  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankVal != null ? (f && f.text ? esc(String(f.text)) : 'سعر السوق') : 'المصدر مش رادّ دلوقتي'}</span></div><b>${bankVal != null ? `${nf.format(bankVal)} <small>ج</small>` : '<span class="muted13">غير متاح</span>'}</b></div>`;
-  const saghaVal = saghaUsd(x);
+  const bankVal = x.bank_usd != null && Number(x.bank_usd) > 0 ? Number(x.bank_usd) : null;
+  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankVal != null ? 'سعر البنك الرسمي' : 'مصدر البنك مش موصول'}</span></div><b>${bankVal != null ? `${nf.format(bankVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
+  // السوق (الموازي) = سعر الـAPI اللي بنجيبه؛ البنك = مصدر بنك حقيقي، ولو مش موصول بيقول «—»
+  const marketVal = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
+  const marketRow = `<div class="row flat"><div class="t">دولار السوق<br><span class="muted13">سعر السوق الحر (مش سعر بنك)</span></div><b>${marketVal != null ? `${nf.format(marketVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
+  const bankValReal = x.bank_usd != null && Number(x.bank_usd) > 0 ? Number(x.bank_usd) : null;
+  const saghaVal = x.sagha_usd != null && x.source === 'shop' ? Number(x.sagha_usd) : null;
   const saghaRow = `<div class="row flat"><div class="t">دولار الصاغة<br><span class="muted13">محسوب: جرام ٢٤ بالجنيه ÷ الجرام العالمي بالدولار</span></div><b>${saghaVal != null ? `${esc(String(saghaVal))} <small>ج</small>` : '<span class="muted13">غير متاح</span>'}</b></div>`;
   const row = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}</div><b>${nf.format(val)} <small>ج</small></b></div>`);
   // buy = اللي المشتري بيدفعه للمحل (المحل بيبيع بيه)، sell = اللي المحل بيشتري بيه
@@ -259,10 +269,11 @@ export function goldSheet(g, f) {
       ${x.ounce_usd != null ? `<div class="row flat"><div class="t">الأونصة بالدولار</div><b>$${nf.format(x.ounce_usd)}</b></div>` : ''}
       ${x.usd_gram != null ? `<div class="row flat"><div class="t">الجرام العالمي بالدولار</div><b>$${esc(String(x.usd_gram))}</b></div>` : ''}
       ${bankRow}
+      ${marketRow}
       ${saghaRow}
     </div>
     <div class="sub mt10">الأسعار دي <b>سعر الصاغة المصري</b> (بيع وشراء) من <b>api.gramaty.app</b>، وبتتحدّث كل دقيقة خلال ساعات السوق.
-    «دولار الصاغة» محسوب: جرام ٢٤ بالجنيه ÷ الجرام العالمي بالدولار، ومش سعر بنك.
+    «دولار الصاغة» = سعر شراء جرام ٢٤ من المحل ÷ الجرام العالمي بالدولار (سعر الشارع)، و«دولار السوق» هو سعر السوق الحر، و«دولار البنك» سعر بنكي رسمي — تلات مصادر مختلفة ومابيتحسبوش من بعض.
     الأسعار من غير مصنعية ولا دمغة، فسعر المحل بيزيد عن كده.</div>
     <button class="btn alt mt10" id="goldclose">اقفل</button></div>`);
   const b = document.getElementById('goldclose');
