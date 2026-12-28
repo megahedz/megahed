@@ -63,6 +63,9 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/w_chip"
             android:layout_marginEnd="4dp">
             <TextView
                 android:id="@+id/w_n0"
@@ -88,6 +91,9 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/w_chip"
             android:layout_marginEnd="4dp">
             <TextView
                 android:id="@+id/w_n1"
@@ -113,6 +119,9 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/w_chip"
             android:layout_marginEnd="4dp">
             <TextView
                 android:id="@+id/w_n2"
@@ -138,6 +147,9 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/w_chip"
             android:layout_marginEnd="4dp">
             <TextView
                 android:id="@+id/w_n3"
@@ -162,7 +174,10 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:gravity="center">
+            android:gravity="center"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/w_chip">
             <TextView
                 android:id="@+id/w_n4"
                 android:layout_width="wrap_content"

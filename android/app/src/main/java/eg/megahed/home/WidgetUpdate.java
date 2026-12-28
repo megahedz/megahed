@@ -148,18 +148,12 @@ final class WidgetUpdate {
             v.setTextViewText(nId[i], nm.isEmpty() ? ctx.getString(R.string.widget_dash) : nm);
             v.setTextViewText(tId[i], lb.isEmpty() ? ctx.getString(R.string.widget_dash) : lb);
             boolean on = i == next;
-            // ١×٥ عرض الشاشة كله: مفيش مربعات حوالين الأسماء — الاسم والوقت على الخلفية مباشرة،
-            // واللي جاية بيتعلّم بالأبيض والباقي بلون أهدى. (كان كل اسم جوه مربع صغير فمش بيتقري.)
-            boolean flat = size == 5;
-            int bg = flat ? 0 : (size == 25 ? (on ? R.drawable.w_chip_on_big : R.drawable.w_chip_big) : (on ? R.drawable.w_chip_on : R.drawable.w_chip));
+            // كل صلاة جوه حاوية بخلفية خفيفة وحدود، واللي جاية بلون مختلف — وده رجع بطلبه
+            // بعد ما كان اتشال. الخط الكبير اللي فوق ما اتغيّرش.
+            int bg = size == 25 ? (on ? R.drawable.w_chip_on_big : R.drawable.w_chip_big) : (on ? R.drawable.w_chip_on : R.drawable.w_chip);
             v.setInt(nId[i], "setBackgroundResource", bg);
-            if (flat) {
-                v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_ink : R.color.w_sub));
-                v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_ink : R.color.w_sub));
-            } else {
-                v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_on_sub : R.color.w_sub));
-                v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_on_ink : R.color.w_ink));
-            }
+            v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_on_sub : R.color.w_sub));
+            v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_on_ink : R.color.w_ink));
         }
 
         // أساس الـChronometer لازم يكون بنفس ساعة SystemClock.elapsedRealtime، مش وقت الحائط.

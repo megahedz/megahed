@@ -25,8 +25,8 @@ try {
   assert.equal(first.status, 0, first.stderr);
   const rows1 = (await pgc.query(`SELECT title, to_char(on_date,'YYYY-MM-DD') AS on_date, start_time, end_time, place
     FROM schedules WHERE household_id=1 ORDER BY on_date, start_time`)).rows;
-  // ٥ امتحانات + ١٠ تذكيرات
-  assert.equal(rows1.length, 15, `١٥ صف (لقيت ${rows1.length})`);
+  // ٥ امتحانات + ٥ تذكيرات (تذكير واحد لكل امتحان)
+  assert.equal(rows1.length, 10, `١٠ صف (لقيت ${rows1.length})`);
   const exams = rows1.filter((r) => r.title.startsWith('امتحان أحمد — '));
   assert.equal(exams.length, 5, 'خمس امتحانات');
   const gotDates = exams.map((r) => r.on_date).sort();
@@ -38,26 +38,25 @@ try {
   }
   assert.ok(exams[0].title.includes('التربية الدينية'), 'والعنوان بيقول المادة');
   const reminders = rows1.filter((r) => r.title.startsWith('تذكير:'));
-  assert.equal(reminders.length, 10, 'ولكل امتحان تذكيرين');
-  const eve = reminders.filter((r) => r.start_time === '19:00:00');
-  const morn = reminders.filter((r) => r.start_time === '07:00:00');
-  assert.equal(eve.length, 5); assert.equal(morn.length, 5);
-  assert.equal(eve[0].on_date, '2027-01-01', 'تذكير الليلة اللي قبل بيوم قبل الامتحان');
-  assert.equal(morn[0].on_date, '2027-01-02', 'وتذكير الصبح في يوم الامتحان نفسه');
-  ok('الامتحانات: ٥ مواعيد بتواريخها ووقتها ومكانها، ومعاهم ١٠ تذكيرات في يومهم');
+  assert.equal(reminders.length, 5, 'ولكل امتحان تذكير واحد بس');
+  assert.ok(reminders.every((r) => r.start_time === '19:00:00'), 'كله الليلة اللي قبل، ٧ م');
+  assert.equal(reminders[0].on_date, '2027-01-01', 'تذكير الليلة اللي قبل بيوم قبل الامتحان');
+  // مفيش تذكير صبح تاني — طلب صاحب البيت إشعار واحد لكل امتحان
+  assert.ok(!reminders.some((r) => r.start_time === '07:00:00'), 'ومفيش تذكير صبح زايد');
+  ok('الامتحانات: ٥ مواعيد بتواريخها ووقتها ومكانها، ومعاهم ٥ تذكيرات (واحد لكل امتحان)');
 
   // التشغيل تاني: مفيش أي تكرار
   const second = run();
   assert.equal(second.status, 0, second.stderr);
   const rows2 = (await pgc.query('SELECT count(*)::int c FROM schedules')).rows[0].c;
-  assert.equal(rows2, 15, 'التشغيل التاني مازوّدش ولا صف');
+  assert.equal(rows2, 10, 'التشغيل التاني مازوّدش ولا صف');
   assert.match(second.stdout, /موجودة خلاص/, 'وبيقول إنها موجودة');
   ok('التكرار: تشغيل تاني مابيزوّدش صف واحد وبيقول إنها موجودة');
 
   // البرنامج نفسه بيشوف الامتحان في يومه (زي أي موعد)، ومش في يوم تاني
   const onExamDay = (await him('GET', '/api/habits?day=2027-01-02')).body;
   assert.ok(onExamDay.schedules.some((s) => s.title.includes('التربية الدينية')), 'الامتحان بيظهر في يومه');
-  assert.ok(onExamDay.schedules.some((s) => s.title.includes('تذكير')), 'والتذكير الصبح كمان');
+  assert.ok(onExamDay.schedules.some((s) => s.title.includes('امتحان أحمد')), 'والامتحان بيظهر في يومه بس');
   const otherDay = (await him('GET', '/api/habits?day=2027-01-05')).body;
   assert.ok(!otherDay.schedules.some((s) => s.title.includes('امتحان أحمد')), 'ومش بيظهر في يوم مالوش علاقة');
   ok('الشاشة: الامتحان والتذكيرات بيظهروا في يومهم بس، والمواعيد الأسبوعية زي ما هي');
