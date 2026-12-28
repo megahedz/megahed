@@ -148,12 +148,11 @@ final class WidgetUpdate {
             v.setTextViewText(nId[i], nm.isEmpty() ? ctx.getString(R.string.widget_dash) : nm);
             v.setTextViewText(tId[i], lb.isEmpty() ? ctx.getString(R.string.widget_dash) : lb);
             boolean on = i == next;
-            // كل صلاة جوه حاوية بخلفية خفيفة وحدود، واللي جاية بلون مختلف — وده رجع بطلبه
-            // بعد ما كان اتشال. الخط الكبير اللي فوق ما اتغيّرش.
-            int bg = size == 25 ? (on ? R.drawable.w_chip_on_big : R.drawable.w_chip_big) : (on ? R.drawable.w_chip_on : R.drawable.w_chip);
-            v.setInt(nId[i], "setBackgroundResource", bg);
-            v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_on_sub : R.color.w_sub));
-            v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_on_ink : R.color.w_ink));
+            // المربع الكبير لكل صلاة جاي من الـlayout نفسه (w_chip / w_chip_big)، واسم الصلاة
+            // مابيتحطش عليه أي خلفية: كان فيه «حبة» صغيرة حوالين الاسم (أبيض للجاية) وده اللي
+            // شكله غريب. التمييز بقى باللون بس: الجاية أبيض، والباقي بلون أهدى.
+            v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_ink : R.color.w_sub));
+            v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_ink : R.color.w_ink));
         }
 
         // أساس الـChronometer لازم يكون بنفس ساعة SystemClock.elapsedRealtime، مش وقت الحائط.

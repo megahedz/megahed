@@ -146,4 +146,15 @@ try {
 } finally {
   srv.kill(); await db.drop();
 }
+
+// اسم الصلاة مابيتحطش عليه خلفية خالص: كان فيه «حبة» حوالين الاسم جوه المربع الكبير
+{
+  const wu = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetUpdate.java', 'utf8');
+  assert.ok(!/setBackgroundResource/.test(wu), 'مفيش أي setBackgroundResource في رسم الودجت');
+  for (const lay of ['widget_1x5.xml', 'widget_2x5.xml']) {
+    const x = fs.readFileSync('android/app/src/main/res/layout/' + lay, 'utf8');
+    assert.ok(x.includes('@drawable/w_chip'), lay + ': المربع الكبير لكل صلاة موجود في الـlayout');
+  }
+  ok('اسم الصلاة من غير أي حبة/خلفية — المربع الكبير بس، والتمييز باللون');
+}
 console.log(`\nall ${n} checks passed`);
