@@ -134,7 +134,7 @@ try {
   }
   assert.ok(fs.existsSync('android/app/src/main/res/values-night/colors.xml'), 'والألوان الليلية موجودة');
   const java = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetUpdate.java', 'utf8');
-  assert.match(java, /setChronometerCountDown/, 'العداد بيتحسب على الجهاز');
+  assert.match(java, /Countdown\.label\(/, 'العداد بيتحسب على الجهاز (س:دد)');
   assert.match(java, /setExactAndAllowWhileIdle/, 'ومنبّه على كل وقت صلاة عشان الشاشة تقلب في اللحظة');
   assert.match(java, /optJSONArray\("prayers"\)/, 'والصلاة الجاية بتتحسب من المواقيت المخزّنة');
   const tick = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetTick.java', 'utf8');
@@ -150,7 +150,9 @@ try {
 // اسم الصلاة مابيتحطش عليه خلفية خالص: كان فيه «حبة» حوالين الاسم جوه المربع الكبير
 {
   const wu = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetUpdate.java', 'utf8');
-  assert.ok(!/setBackgroundResource/.test(wu), 'مفيش أي setBackgroundResource في رسم الودجت');
+  // الخلفية بتتحط على **الحاوية** (w_b0..w_b4) مش على نص الاسم — الحبة اللي جوه المربع كانت على nId
+  assert.ok(!/setBackgroundResource"\s*,\s*[^)]*nId/.test(wu), 'مفيش خلفية على نص الاسم');
+  assert.ok(/setBackgroundResource"\s*,\s*bg/.test(wu) && /bId/.test(wu), 'والخلفية بتتحط على حاوية الصلاة');
   for (const lay of ['widget_1x5.xml', 'widget_2x5.xml']) {
     const x = fs.readFileSync('android/app/src/main/res/layout/' + lay, 'utf8');
     assert.ok(x.includes('@drawable/w_chip'), lay + ': المربع الكبير لكل صلاة موجود في الـlayout');
