@@ -4005,9 +4005,14 @@ async function upcomingFor(user, ctx = {}) {
   const day = cairo(); const dk = dayKey();
   const tomorrow = shiftDate(day, 1);
   // المواعيد
-  const scheds = await all(`SELECT s.*, to_char(s.start_time,'HH24:MI') AS start FROM schedules s WHERE s.household_id=$1 AND s.active`, user.household_id);
+  // on_date لازم يتقرا نص: لو رجع Date من الداتابيز، scheduleOn بيدوّر على «2027-01-02» ومش بيلاقيه،
+  // فالموعد اللي بيوم واحد (امتحان مثلًا) مكانش بيتحجز له منبّه محلي خالص.
+  const scheds = await all(`SELECT s.*, to_char(s.on_date,'YYYY-MM-DD') AS on_date, to_char(s.start_time,'HH24:MI') AS start
+    FROM schedules s WHERE s.household_id=$1 AND s.active`, user.household_id);
   for (const sc of scheds) {
     if (sc.user_id != null && sc.user_id !== user.id) continue;
+    // نفس القاعدة: الامتحان مابيتحجزش له منبّه على الفون وقت بدايته — التذكير اللي قبله بس
+    if (EXAM_TITLE.test(sc.title)) continue;
     for (const d of [day, tomorrow]) {
       const dk3 = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short' }).format(new Date(Date.parse(d + 'T12:00:00Z'))).slice(0, 3).toLowerCase();
       if (!scheduleOn(sc, d, dk3)) continue;

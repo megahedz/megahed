@@ -65,6 +65,13 @@ try {
     const due = (await him('GET', '/api/reminders/due')).body.items.map((i) => i.key);
     assert.ok(!due.includes('appt:' + examId), 'موعد الامتحان مابيضربش تنبيه وقت بدايته');
     assert.ok(due.includes('appt:' + plainId), 'أي موعد تاني بيضرب زي العادي');
+    // وكمان مش بيتحجز له منبّه محلي على الفون من قايمة «الجاي في ٢٤ ساعة»
+    const later = new Date(now.getTime() + 60 * 60 * 1000);
+    const examLater = (await him('POST', '/api/appointments', { title: 'امتحان تجربة — بكرة', kind: 'other', days: [], on_date: cairo(later), start: hm(later) })).body.id;
+    const plainLater = (await him('POST', '/api/appointments', { title: 'موعد تجربة جاي', kind: 'other', days: [], on_date: cairo(later), start: hm(later) })).body.id;
+    const up = (await him('GET', '/api/reminders/due')).body.upcoming.map((i) => i.key);
+    assert.ok(!up.includes('appt:' + examLater), 'ومفيش منبّه محلي محجوز للامتحان');
+    assert.ok(up.includes('appt:' + plainLater), 'والموعد العادي بيتحجز له منبّه');
     const day = (await him('GET', '/api/habits?day=' + today)).body;
     assert.ok(day.schedules.some((x) => x.title === 'امتحان تجربة — مشروع'), 'والامتحان لسه ظاهر في يومه');
     ok('إشعار واحد: الامتحان مابينبّهش ٨ الصبح، وبيظهر في يومه زي أي موعد');
