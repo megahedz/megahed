@@ -131,14 +131,16 @@ export function liveNow(d) {
   const bankSellV = bSell != null ? bSell : bFallback;
   const bankDate = bx.date_text || '';
   const bankStale = !!(bk && bk.ok && bk.stale);
-  const bankNote = bankSellV == null ? '' : [bankBuyV != null ? 'شراء/بيع' : 'بيع', bankStale ? 'آخر سعر معروف' : bankDate].filter(Boolean).join(' · ');
+  const bankNote = bankSellV == null ? '' : [bankStale ? 'آخر سعر معروف' : bankDate].filter(Boolean).join(' · ');
   // كارت واحد للدهب: سعر الصاغة فوق، وتحته الجنيه الذهب ودولار البنك ودولار الصاغة — كل واحد
   // معلّم بوحدته. (كانوا كارت لوحدهم، وده اللي طلبه: يبقوا جوّه كارت الدهب نفسه.)
   const goldEl = document.getElementById('now-gold');
   if (goldEl) {
     const rows = [];
-    const pound = x.pound_sell != null ? x.pound_sell : x.pound_buy;
-    if (pound != null) rows.push(`<span class="urow"><i>الجنيه الذهب <small>(٨ جم)</small></i><b>${nf.format(pound)} <small>ج.م</small></b></span>`);
+    // الجنيه الذهب: السعرين مع بعض — «بيبيع» (الأعلى) فوق و«بيشتري» (الأقل) تحته،
+    // عشان الرقم الواحد ما يبانش كأنه سعر واحد مبهم.
+    const [pAsk, pBid] = askBid(x.pound_ask ?? x.pound_buy, x.pound_bid ?? x.pound_sell);
+    if (pAsk != null) rows.push(`<span class="urow"><i>الجنيه الذهب <small>(٨ جم)</small></i><b>بيبيع ${nf.format(pAsk)} <small>ج.م</small>${pBid != null && pBid !== pAsk ? `<br><small>بيشتري ${nf.format(pBid)}</small>` : ''}</b></span>`);
     // الصفين دول أساس الكارت (هو بناه عليهم): بيظهروا دايمًا. لو مصدرهم واقع بنقول «غير متاح»
     // بدل ما الصف يختفي فيبان كأنه ماكانش موجود.
     // تلات مصادر مختلفة، وكل واحد بيقول مصدره: البنك (رسمي) · السوق (حر) · الصاغة (شارع).
@@ -146,11 +148,12 @@ export function liveNow(d) {
     const marketV = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
     const shopV = x.sagha_usd != null && x.source === 'shop' ? Number(x.sagha_usd) : null;
     const dv = (v) => (v != null ? `${nf.format(v)} <small>ج/دولار</small>` : '<span class="muted13">—</span>');
-    const bankNum = bankSellV == null ? null : (bankBuyV != null ? `${nf.format(bankBuyV)} / ${nf.format(bankSellV)}` : nf.format(bankSellV));
+    const [bankAsk, bankBid] = askBid(bankSellV, bankBuyV);
+    const bankNum = bankAsk == null ? null : `بيبيع ${nf.format(bankAsk)} <small>ج/دولار</small>${bankBid != null && bankBid !== bankAsk ? `<br><small>بيشتري ${nf.format(bankBid)}</small>` : ''}`;
     // الكارت كله مش متاح (مفيش دهب ولا أي دولار): مفيش صفوف فاضية، «مش متاح» لوحدها.
     // إنما لو الكارت شغال وواحد بس من المصادر واقع، صفه بيفضل مكانه بـ«—».
     if (g21 != null || bankNum != null || marketV != null || shopV != null) {
-      rows.push(`<span class="urow"><i>دولار البنك${bankNote ? ` <small>${esc(bankNote)}</small>` : ''}</i><b>${bankNum != null ? `${bankNum} <small>ج/دولار</small>` : '<span class="muted13">—</span>'}</b></span>`);
+      rows.push(`<span class="urow"><i>دولار البنك${bankNote ? ` <small>${esc(bankNote)}</small>` : ''}</i><b>${bankNum != null ? bankNum : '<span class="muted13">—</span>'}</b></span>`);
       rows.push(`<span class="urow"><i>دولار السوق</i><b>${dv(marketV)}</b></span>`);
       rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${dv(shopV)}</b></span>`);
     }
@@ -250,6 +253,15 @@ export function saghaUsd(x = {}) {
   return null;
 }
 
+/** سعرين لأي حاجة: الأعلى = المحل/البنك بيبيع بيه، والأقل = بيشتري بيه. الترتيب مضمون مهما كان اسم الحقل في المصدر. */
+export function askBid(a, b) {
+  const v1 = Number(a) > 0 ? Number(a) : null;
+  const v2 = Number(b) > 0 ? Number(b) : null;
+  if (v1 == null && v2 == null) return [null, null];
+  if (v1 == null || v2 == null) { const one = v1 ?? v2; return [one, one]; }
+  return [Math.max(v1, v2), Math.min(v1, v2)];
+}
+
 export function goldSheet(g, f, bankItem) {
   const x = (g && g.extra) || {};
   const when = goldWhen(x.checked_at || x.at, { withDate: true });
@@ -260,9 +272,9 @@ export function goldSheet(g, f, bankItem) {
   const bSell = Number(bx.sell) > 0 ? Number(bx.sell) : (Number(bx.value) > 0 ? Number(bx.value) : null);
   const bStale = !!(bankItem && bankItem.ok && bankItem.stale);
   const bankSub = bSell == null ? 'مصدر البنك المركزي مش رادّ'
-    : `البنك المركزي · شراء/بيع${bx.date_text ? ` · ${esc(bx.date_text)}` : ''}${bStale ? ' · آخر سعر معروف' : ''}`;
-  const bankVal = bSell;
-  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankSub}</span></div><b>${bankVal != null ? `${bBuy != null ? `${nf.format(bBuy)} / ` : ''}${nf.format(bankVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
+    : `البنك المركزي${bx.date_text ? ` · ${esc(bx.date_text)}` : ''}${bStale ? ' · آخر سعر معروف' : ''}`;
+  const [sBankAsk, sBankBid] = askBid(bSell, bBuy);
+  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankSub}</span></div><b>${sBankAsk != null ? `بيبيع ${nf.format(sBankAsk)}${sBankBid != null && sBankBid !== sBankAsk ? `<br><small>بيشتري ${nf.format(sBankBid)}</small>` : ''} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
   // السوق (الموازي) = سعر الـAPI اللي بنجيبه؛ البنك = مصدر بنك حقيقي، ولو مش موصول بيقول «—»
   const marketVal = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
   const marketRow = `<div class="row flat"><div class="t">دولار السوق<br><span class="muted13">سعر السوق الحر (مش سعر بنك)</span></div><b>${marketVal != null ? `${nf.format(marketVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
@@ -270,15 +282,16 @@ export function goldSheet(g, f, bankItem) {
   const saghaVal = x.sagha_usd != null && x.source === 'shop' ? Number(x.sagha_usd) : null;
   const saghaRow = `<div class="row flat"><div class="t">دولار الصاغة<br><span class="muted13">محسوب: جرام ٢٤ بالجنيه ÷ الجرام العالمي بالدولار</span></div><b>${saghaVal != null ? `${esc(String(saghaVal))} <small>ج</small>` : '<span class="muted13">غير متاح</span>'}</b></div>`;
   const row = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}</div><b>${nf.format(val)} <small>ج</small></b></div>`);
-  // buy = اللي المشتري بيدفعه للمحل (المحل بيبيع بيه)، sell = اللي المحل بيشتري بيه
-  const pair = (label, buy, sell) => (buy == null && sell == null ? '' : `<div class="row flat"><div class="t">${esc(label)}<br><span class="muted13">المحل بيبيع / بيشتري</span></div><b>${buy == null ? '—' : nf.format(buy)}${sell == null ? '' : ` / ${nf.format(sell)}`} <small>ج</small></b></div>`);
+  // سعر المحل: «بيبيع» هو الأعلى دايمًا (اللي بتدفعه)، و«بيشتري» هو الأقل (اللي بتقبضه).
+  // كل رقم جنبه كلمته، مفيش «/» يتقرا بالعكس.
+  const pair = (label, ask, bid) => (ask == null && bid == null ? '' : `<div class="row flat"><div class="t">${esc(label)}<br><span class="muted13">سعر المحل</span></div><b>${ask == null ? '—' : `بيبيع ${nf.format(ask)}`}${bid != null && bid !== ask ? `<br><small>بيشتري ${nf.format(bid)}</small>` : ''} <small>ج</small></b></div>`);
   sheet(`<div class="f"><h2>الدهب النهارده · صاغة</h2>
     <div class="sub">${when ? `آخر تحديث ${esc(when)} القاهرة` : 'مش متاح'}</div>
     <div class="mt10">
-      ${pair('الجنيه الذهب (٨ جرام عيار ٢١)', x.pound_buy, x.pound_sell)}
-      ${pair('جرام 21', x.gram21_buy, x.gram21_sell)}
-      ${pair('جرام 24', x.gram24_buy, x.gram24_sell)}
-      ${pair('جرام 18', x.gram18_buy, x.gram18_sell)}
+      ${pair('الجنيه الذهب (٨ جرام عيار ٢١)', ...askBid(x.pound_ask ?? x.pound_buy, x.pound_bid ?? x.pound_sell))}
+      ${pair('جرام 21', ...askBid(x.gram21_ask ?? x.gram21_buy, x.gram21_bid ?? x.gram21_sell))}
+      ${pair('جرام 24', ...askBid(x.gram24_ask ?? x.gram24_buy, x.gram24_bid ?? x.gram24_sell))}
+      ${pair('جرام 18', ...askBid(x.gram18_ask ?? x.gram18_buy, x.gram18_bid ?? x.gram18_sell))}
     <div class="mt10">
       ${row('جرام 24', x.gram24)}
       ${row('جرام 22', x.gram22)}

@@ -74,10 +74,10 @@ try {
   const usd = await p.evaluate(() => document.getElementById('now-gold').innerText.replace(/\s+/g, ' '));
   assert.equal(await p.evaluate(() => document.getElementById('now-usd')), null, 'مفيش كارت دولار لوحده — بقوا جوّه كارت الدهب');
   assert.ok(usd.includes('5,605'), 'وسعر الصاغة فوق في نفس الكارت · ' + usd);
-  assert.ok(usd.includes('الجنيه الذهب') && usd.includes('44,840'), 'الجنيه الذهب · ' + usd);
+  assert.ok(usd.includes('الجنيه الذهب') && usd.includes('بيبيع 45,000') && usd.includes('بيشتري 44,840'), 'الجنيه الذهب بسعرينه · ' + usd);
   assert.ok(usd.includes('ج.م'), 'ومعلّم إنه بالجنيه المصري');
   // تلات مصادر مختلفة: البنك (مصدر بنكي) والسوق (السوق الحر) والصاغة (الشارع) — كل واحد رقمه
-  assert.ok(usd.includes('دولار البنك') && usd.includes('48.55 / 48.61'), 'دولار البنك شراء/بيع من مصدره · ' + usd);
+  assert.ok(usd.includes('دولار البنك') && usd.includes('بيبيع 48.61') && usd.includes('بيشتري 48.55'), 'دولار البنك: بيبيع أعلى من بيشتري · ' + usd);
   assert.ok(usd.includes('27 ديسمبر 2026'), 'ومعاه تاريخ سعر البنك · ' + usd);
   assert.ok(usd.includes('دولار السوق') && usd.includes('53.83'), 'دولار السوق من مصدره · ' + usd);
   assert.ok(usd.includes('دولار الصاغة') && usd.includes('55.49'), 'ودولار الصاغة من الشارع · ' + usd);
@@ -88,12 +88,12 @@ try {
   await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, checked_at: new Date().toISOString() });
   t = await home();
   const usd2 = await p.evaluate(() => document.getElementById('now-gold').innerText.replace(/\s+/g, ' '));
-  assert.ok(usd2.includes('دولار البنك') && usd2.includes('48.55 / 48.61'), 'دولار البنك فضل · ' + usd2);
+  assert.ok(usd2.includes('دولار البنك') && usd2.includes('بيبيع 48.61'), 'دولار البنك فضل · ' + usd2);
   // الصف مابيختفيش لو مصدره ناقص: بيقول «غير متاح» — اختفاؤه كان بيخلي الكارت ناقص من غير سبب
   assert.ok(usd2.includes('دولار الصاغة') && usd2.includes('—'), 'والصاغة الناقصة بتكتب «—» مش رقم محسوب · ' + usd2);
   ok('سعر ناقص: بيبان ناقص لوحده، والتانيين زي ما هما');
   // ٦) الشيت: الدولارين موجودين بالاسم، ولو واحد ناقص بيقول «غير متاح» مش بيختفي
-  await seed('gold', { value: 5605, unit: 'ج', gram21_buy: 5630, gram21_sell: 5610, gram24: 6434, usd_gram: 115.94, sagha_usd: 55.49, source: 'shop', checked_at: new Date().toISOString() });
+  await seed('gold', { value: 5605, unit: 'ج', gram21_buy: 5630, gram21_sell: 5610, gram24_buy: 6434, gram24_sell: 6411, gram18_buy: 4826, gram18_sell: 4809, pound_buy: 45040, pound_sell: 44880, gram24: 6434, usd_gram: 115.94, sagha_usd: 55.49, source: 'shop', checked_at: new Date().toISOString() });
   await seed('fx', { value: 53.83, unit: 'ج', text: 'سعر السوق' });
   await home();
   await p.evaluate(() => document.getElementById('now-gold').click());
@@ -102,8 +102,12 @@ try {
   assert.ok(sheetTxt.includes('دولار البنك') && sheetTxt.includes('53.83'), 'الشيت فيه دولار البنك برقمه · ' + sheetTxt.slice(0, 300));
   assert.ok(sheetTxt.includes('دولار الصاغة') && sheetTxt.includes('55.49'), 'ودولار الصاغة من سعر الشارع (٦٤٣٤ ÷ ١١٥.٩٤ = ٥٥.٤٩) · ' + sheetTxt.slice(0, 300));
   assert.ok(sheetTxt.includes('دولار السوق') && sheetTxt.includes('53.83'), 'ودولار السوق رقم تاني · ' + sheetTxt.slice(0, 300));
-  assert.ok(sheetTxt.includes('دولار البنك') && sheetTxt.includes('48.61'), 'ودولار البنك رقم تالت من مصدره · ' + sheetTxt.slice(0, 300));
-  assert.ok(sheetTxt.includes('48.55 / 48.61') && sheetTxt.includes('البنك المركزي'), 'والشيت بيقول شراء/بيع ومصدره · ' + sheetTxt.slice(0, 300));
+  assert.ok(sheetTxt.includes('دولار البنك') && sheetTxt.includes('بيبيع 48.61'), 'ودولار البنك رقم تالت من مصدره · ' + sheetTxt.slice(0, 300));
+  assert.ok(sheetTxt.includes('بيشتري 48.55') && sheetTxt.includes('البنك المركزي'), 'والشيت بيقول بيبيع/بيشتري ومصدره · ' + sheetTxt.slice(0, 300));
+  // كل عيار: اللي المحل بيبيع بيه أعلى من اللي بيشتري بيه — مفيش مقلوب
+  const pairs = [...sheetTxt.matchAll(/بيبيع ([\d,.]+)[^]*?بيشتري ([\d,.]+)/g)].map((m) => [Number(m[1].replace(/,/g, '')), Number(m[2].replace(/,/g, ''))]);
+  assert.ok(pairs.length >= 5, 'الشيت فيه سعرين لكل عيار ولكل جرام + البنك · ' + pairs.length);
+  for (const [ask, bid] of pairs) assert.ok(ask > bid, `بيبيع ${ask} أعلى من بيشتري ${bid}`);
   ok('الشيت: دولار البنك ودولار الصاغة موجودين بالاسم والرقم، والصاغة بتتحسب لو الفيد ناقص');
 
   // ٦) كارت الورد وقسم «مواعيد قريبة» اتشالوا من الرئيسية (طلبه ٢٧ ديسمبر):

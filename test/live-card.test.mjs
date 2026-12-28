@@ -59,14 +59,14 @@ try {
   // أسعار الدولار والجنيه بقت جوّه كارت الدهب نفسه (طلبه)، ومفيش كارت تاني
   assert.equal(await p.evaluate(() => document.getElementById('now-usd')), null, 'مفيش كارت دولار منفصل');
   assert.ok(t.includes('دولار الصاغة') && t.includes('55.26'), 'ودولار الصاغة جوّه كارت الدهب · ' + t);
-  assert.ok(t.includes('دولار البنك') && t.includes('53.83 / 53.93'), 'ودولار البنك شراء/بيع من مصدره · ' + t);
+  assert.ok(t.includes('دولار البنك') && t.includes('بيبيع 53.93') && t.includes('بيشتري 53.83'), 'ودولار البنك: بيبيع أعلى من بيشتري · ' + t);
   ok('جسم سليم: السعر وصف الدولارين في كارت واحد');
 
   // ٣ب) مصدر البنك وقع بعد ما كان شغال: آخر سعر بيتعرض بتاريخه مش «—»
   await client_.query("UPDATE live_cache SET ok=false, error='HTTP 503' WHERE key='bank'");
   await client_.query("UPDATE live_cache SET fetched_at = now() - interval '2 hours' WHERE key='bank'");
   t = await cardText();
-  assert.ok(t.includes('دولار البنك') && t.includes('53.83 / 53.93'), 'آخر سعر بنك فضل معروض · ' + t);
+  assert.ok(t.includes('دولار البنك') && t.includes('بيبيع 53.93'), 'آخر سعر بنك فضل معروض · ' + t);
   assert.ok(t.includes('آخر سعر معروف'), 'ومكتوب إنه آخر سعر معروف · ' + t);
   assert.ok(!/دولار البنك[^ب]{0,40}—/.test(t), 'ومفيش «—» جنب دولار البنك · ' + t);
   await seed('bank', { value: 53.93, unit: 'ج', buy: 53.83, sell: 53.93, date_text: '27 ديسمبر 2026' });
