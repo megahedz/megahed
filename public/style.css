@@ -753,13 +753,16 @@ header.top2 .ndot{
 .nart i{position:absolute;display:block}
 
 /* الشمس: قرص دافي وراياه بتلف ببطء */
+/* شمس دهبي دافية: قلب فاتح وهادئ الحواف + هالة خفيفة — مش كورة بنّية على الأسود */
 .nart .sun{left:-8px;top:-10px;width:38px;height:38px;border-radius:50%;
-  background:radial-gradient(circle,rgba(255,206,110,.50),rgba(255,178,64,.16) 58%,rgba(255,178,64,0) 74%)}
+  background:radial-gradient(circle at 50% 46%,rgba(255,226,160,.95),rgba(240,190,105,.72) 34%,rgba(224,184,119,.30) 60%,rgba(224,184,119,0) 78%);
+  box-shadow:0 0 18px 4px rgba(224,184,119,.22)}
 .nart .sun::before{content:"";position:absolute;inset:-13px;border-radius:50%;
   background:repeating-conic-gradient(from 0deg,rgba(255,198,96,.22) 0deg 3deg,rgba(255,198,96,0) 3deg 24deg);
   -webkit-mask:radial-gradient(circle,rgba(0,0,0,0) 40%,#000 46%,#000 76%,rgba(0,0,0,0) 88%);
   mask:radial-gradient(circle,rgba(0,0,0,0) 40%,#000 46%,#000 76%,rgba(0,0,0,0) 88%)}
-.nart.art-cloud .sun,.nart.art-rain .sun{opacity:.32}
+.nart.art-cloud .sun{opacity:.55}
+.nart.art-rain .sun{display:none}
 .nart .cloud{left:4px;top:12px;width:30px;height:12px;border-radius:999px;
   background:rgba(150,175,215,.20);box-shadow:9px -6px 0 -1px rgba(150,175,215,.20),-6px -3px 0 -2px rgba(150,175,215,.16)}
 .nart.art-clear .cloud,.nart.art-night .cloud{display:none}
