@@ -540,7 +540,7 @@ route('GET', '/api/messages', {}, async ({ user, query }) => {
   // قراءة الشات مش بتتسجّل هنا: الشات بيسأل كل ٥ ثواني حتى وهو في الخلفية، ولو ده اللي بيسكّت
   // الإشعار يبقى أي رسالة بتوصل وبرنامج البيت في الخلفية مش هتنبّه أبدًا. الشات نفسه بيقول
   // «قريت» لما يكون مفتوح وبيبان (POST /api/messages/read).
-  return { messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, body: m.body, ts: m.ts, need_id: m.need_id, need_title: m.need_title })), people: await userMap(hid) };
+  return { messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, body: m.body, kind: m.kind || 'text', ts: m.ts, need_id: m.need_id, need_title: m.need_title })), people: await userMap(hid) };
 });
 // «قريت لحد هنا»: بينادى من شاشة الشات لما تكون مفتوحة وبيبان — مش من أي سؤال في الخلفية
 route('POST', '/api/messages/read', {}, async ({ user, body }) => {
@@ -555,6 +555,67 @@ route('POST', '/api/messages', {}, async ({ user, body }) => {
   let needId = null; if (body.need_id) { const n = await one('SELECT id FROM needs WHERE id=$1 AND household_id=$2', Number(body.need_id), user.household_id); needId = n ? n.id : null; }
   const r = await one('INSERT INTO messages (household_id,user_id,need_id,body) VALUES ($1,$2,$3,$4) RETURNING id', user.household_id, user.id, needId, str(body.body, 1000));
   return { id: r.id };
+});
+
+// --- الرنة (buzz): «دوسي على الزرار يرن تليفون التاني» ---
+// الرنة مش إشعار عادي: الموبايل التاني بيسأل عن رنة مفتوحة، ولما يلاقيها بيرن على قناة صوت
+// عالية (الموبايل بيشرح ده في Buzz.java). الصف هنا بيفضل مفتوح لحد ما يتقفل، فلو التليفون
+// كان مقفول أو مقطوع، الرنة توصله أول ما يرجع يسأل.
+const BUZZ_DEDUPE_SEC = 60;   // كذا دوسة ورا بعض = رنة واحدة، مش إزعاج متواصل
+const BUZZ_WAIT_MAX = 45;     // أطول مدة السيرفر بيستنى فيها رنة جديدة في الطلب الواحد
+const buzzWaiters = new Set();
+function buzzPoke() { for (const w of [...buzzWaiters]) { try { w(); } catch (e) { /* waiter مات */ } } }
+
+/** الرنة المفتوحة اللي مستنية تتقفل عند صاحب الحساب ده (من الطرف التاني) */
+async function openBuzz(user) {
+  return one(`SELECT b.id, b.created_at, b.message_id, u.name AS who FROM buzzes b JOIN users u ON u.id=b.user_id
+    WHERE b.household_id=$1 AND b.user_id<>$2 AND b.acked_at IS NULL ORDER BY b.id DESC LIMIT 1`,
+  user.household_id, user.id);
+}
+const buzzOut = (b) => ({ id: b.id, at: b.created_at, from: b.who || '', message_id: b.message_id });
+
+route('POST', '/api/buzz', {}, async ({ user }) => {
+  const hid = user.household_id;
+  // منع التكرار: رنة لسه مفتوحة من نفس الشخص في آخر دقيقة = نفس الرنة، مش رنة جديدة
+  const dup = await one(`SELECT id FROM buzzes WHERE household_id=$1 AND user_id=$2 AND acked_at IS NULL
+    AND created_at > now() - ($3 || ' seconds')::interval ORDER BY id DESC LIMIT 1`, hid, user.id, String(BUZZ_DEDUPE_SEC));
+  if (dup) return { id: dup.id, repeat: true };
+  // سطر صغير في الشات: مين رن وامتى — الرسالة نفسها مالهاش كلام
+  const m = await one(`INSERT INTO messages (household_id,user_id,body,kind) VALUES ($1,$2,$3,'buzz') RETURNING id`, hid, user.id, 'رنة');
+  const b = await one('INSERT INTO buzzes (household_id,user_id,message_id) VALUES ($1,$2,$3) RETURNING id, created_at', hid, user.id, m.id);
+  buzzPoke();   // اللي مستني على طول (long-poll) يقوم في اللحظة
+  return { id: b.id, message_id: m.id, at: b.created_at, repeat: false };
+});
+
+// الموبايل بيسأل: فيه رنة مستنية؟ ?wait=30 يخلي السيرفر يستنى بدل ما الموبايل يسأل كل ثانية
+route('GET', '/api/buzz/pending', {}, async ({ user, query }) => {
+  const after = Number(query.after || 0) || 0;
+  const wait = Math.min(BUZZ_WAIT_MAX, Math.max(0, Number(query.wait || 0) || 0));
+  const look = async () => { const b = await openBuzz(user); return b && b.id > after ? b : null; };
+  let b = await look();
+  if (b) return { buzz: buzzOut(b) };
+  const until = Date.now() + wait * 1000;
+  while (Date.now() < until) {
+    await new Promise((done) => {
+      let fired = false;
+      const fn = () => { if (fired) return; fired = true; buzzWaiters.delete(fn); clearTimeout(t); done(); };
+      const t = setTimeout(fn, 2000);
+      if (t.unref) t.unref();
+      buzzWaiters.add(fn);
+    });
+    b = await look();
+    if (b) return { buzz: buzzOut(b) };
+  }
+  return { buzz: null };
+});
+
+// قفل الرنة: بيتنادى لما الطرف التاني يفتح الشات أو يدوس «إيقاف» في الإشعار
+route('POST', '/api/buzz/ack', {}, async ({ user, body }) => {
+  const id = Number(body.id || 0) || 0;
+  if (id > 0) await q('UPDATE buzzes SET acked_at=now(), acked_by=$3 WHERE id=$1 AND household_id=$2 AND user_id<>$3 AND acked_at IS NULL', id, user.household_id, user.id);
+  else await q('UPDATE buzzes SET acked_at=now(), acked_by=$3 WHERE household_id=$1 AND user_id<>$2 AND acked_at IS NULL', user.household_id, user.id);
+  buzzPoke();
+  return { ok: true };
 });
 
 
@@ -3829,7 +3890,7 @@ route('POST', '/api/notify/now-test', {}, async ({ user }) => {
   // نافذة زمنية: الإشعار معناه «رسالة جديدة»، مش «فيه رسايل قديمة مقروءة». من غيرها أول لفة في
   // يوم جديد كانت بتنبه على كل اللي لسه مفتوح من غير قراءة (لحد ٥ إشعارات مرة واحدة).
   const unread = await all(`SELECT m.id, m.body, u.name AS who FROM messages m JOIN users u ON u.id = m.user_id
-    WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3
+    WHERE m.household_id=$1 AND m.user_id <> $2 AND m.id > $3 AND m.kind <> 'buzz'
       AND m.ts > now() - interval '2 hours' ORDER BY m.id LIMIT 5`, user.household_id, user.id, seen);
   for (const m of unread) {
     items.push({ key: 'msg:' + m.id, day, ...messagePayload(m.who, m.body), url: '/#/chat?m=' + m.id });

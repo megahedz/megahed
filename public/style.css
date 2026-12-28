@@ -300,6 +300,10 @@ nav.tabs a svg,nav.tabs a span{position:relative}
 .msg .who{font-size:12px;color:var(--ink2);font-weight:700}
 .msg .about{font-size:12px;color:var(--gold);display:block;margin-bottom:2px}
 .msg time{display:block;font-size:12px;color:var(--ink2);opacity:.8;margin-top:3px}
+/* سطر الرنة: في نص الشات، صغير وواضح، مش فقاعة كلام */
+.buzzline{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:700;color:var(--gold);padding:6px 10px;border-radius:999px;background:var(--accent-soft);border:1px solid var(--accent-line);align-self:center}
+.buzzline svg{width:16px;height:16px}
+.buzzline time{font-size:12px;font-weight:600;color:var(--ink2)}
 .composer{
   position:fixed;bottom:calc(var(--tabs) + var(--tabs-gap) + env(safe-area-inset-bottom));
   inset-inline:14px;max-width:532px;margin:0 auto;z-index:25;
@@ -312,6 +316,9 @@ nav.tabs a svg,nav.tabs a span{position:relative}
 .composer .tag{width:100%;font-size:13px;color:var(--gold);font-weight:600}
 .composer input{flex:1;min-height:46px}
 .composer .btn{min-height:46px;padding:0 18px}
+/* زرار الرنة: جنب مربع الكتابة، بنفس ارتفاعه، وماياخدش مساحة الكلام */
+.composer .buzzbtn{min-height:46px;padding:0 12px;display:inline-flex;align-items:center;gap:5px;font-size:14px}
+.composer .buzzbtn svg{width:18px;height:18px}
 
 /* ---------- auth ---------- */
 /* شاشة البداية ونقط التحميل: الأيقونة في النص وتحتها تلات نقط بتتحرك،
