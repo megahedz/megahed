@@ -100,6 +100,17 @@ final class WidgetUpdate {
                 PendingIntent backup = PendingIntent.getBroadcast(ctx, TICK_RC + 1, again, flags);
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 30 * 60_000L, backup);
             } catch (Throwable ignored) { }
+            // العدّاد نص، فمحتاج يتحدّث كل دقيقة عشان الدقايق تفضل مظبوطة — بس **والشاشة شغالة**.
+            // والشاشة مقفولة مفيش حد شايف الودجت، فبنستنى إشارة إن الشاشة ولّعت (WidgetScreenOn)
+            // أو الاحتياطي كل ٣٠ دقيقة، فمفيش استهلاك بطارية في الفاضي.
+            try {
+                if (screenInteractive(ctx)) {
+                    Intent min = new Intent(ctx, WidgetTick.class).setAction(WidgetTick.ACTION_MINUTE);
+                    PendingIntent mp = PendingIntent.getBroadcast(ctx, TICK_RC + 2, min, flags);
+                    long nextMinute = ((System.currentTimeMillis() / 60_000L) + 1) * 60_000L + 500L;
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, mp);
+                }
+            } catch (Throwable ignored) { }
             long when = at + 2000;   // بعد الوقت بشوية، عشان مايقلبش قبل الوقت بجزء من ثانية
             if (AlarmScheduler.exactAllowed(ctx)) {
                 try {
@@ -109,6 +120,14 @@ final class WidgetUpdate {
             }
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
         } catch (Throwable ignored) { }
+    }
+
+    /** الشاشة ولّعت والمستخدم شايف؟ (من غيرها مفيش تحديث كل دقيقة) */
+    static boolean screenInteractive(Context ctx) {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable t) { return false; }
     }
 
     /** شكل احتياطي بسيط: لو حاجة في الرسم وقعت، المساحة تبان فيها حاجة بدل ما تفضل فاضية */
@@ -170,18 +189,18 @@ final class WidgetUpdate {
             }
         }
 
-        // أساس الـChronometer لازم يكون بنفس ساعة SystemClock.elapsedRealtime، مش وقت الحائط.
-        // (كان بياخد nextMs نفسه = epoch، فكان بيطلع «فاضل ٤٩٩٥٤٩ ساعة».)
-        long countBase = Countdown.chronometerBase(nextMs, now, android.os.SystemClock.elapsedRealtime());
-        boolean ticking = nextMs > now && Build.VERSION.SDK_INT >= 24;
+        // العدّاد نص محسوب (ساعات:دقايق) مش Chronometer: الـChronometer بيكمّل لتحت الصفر
+        // وبينسى إن الصلاة عدّت، وكان بيطلع «فاضل -06:50» بعد المغرب. النص بيتحسب من الفاضل
+        // الحقيقي للصلاة الجاية، ومستحيل يبقى سالب.
+        String countText = "فاضل " + Countdown.label(Countdown.remainingMs(nextMs, now));
+        boolean ticking = nextMs > now;
         if (size == 4) {
             // العداد جوّه خانة الصلاة الجاية نفسها: أضيق حاجة ممكنة، وباقي الخانات زي ما هي
             int[] cId = { R.id.w_c0, R.id.w_c1, R.id.w_c2, R.id.w_c3, R.id.w_c4 };
             for (int i = 0; i < 5; i++) v.setViewVisibility(cId[i], View.GONE);
             if (ticking) {
                 v.setViewVisibility(cId[next], View.VISIBLE);
-                v.setChronometer(cId[next], countBase, "باقي %s", true);
-                v.setChronometerCountDown(cId[next], true);
+                v.setTextViewText(cId[next], Countdown.label(Countdown.remainingMs(nextMs, now)));
             }
         } else {
             if (size == 5) {
@@ -191,13 +210,8 @@ final class WidgetUpdate {
                 v.setTextViewText(R.id.w_next_text,
                     (nextName.isEmpty() ? "مواقيت الصلاة" : nextName) + (nextLabel.isEmpty() ? "" : " " + nextLabel));
             }
-            if (ticking) {
-                v.setViewVisibility(R.id.w_count, View.VISIBLE);
-                v.setChronometer(R.id.w_count, countBase, "فاضل %s", true);
-                v.setChronometerCountDown(R.id.w_count, true);
-            } else {
-                v.setViewVisibility(R.id.w_count, View.GONE);
-            }
+            v.setViewVisibility(R.id.w_count, ticking ? View.VISIBLE : View.GONE);
+            if (ticking) v.setTextViewText(R.id.w_count, countText);
         }
 
         Intent open = new Intent(ctx, MainActivity.class);

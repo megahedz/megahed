@@ -42,7 +42,7 @@
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
-        <Chronometer
+        <TextView
             android:id="@+id/w_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

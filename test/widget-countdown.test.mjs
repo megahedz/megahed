@@ -9,11 +9,11 @@ import { join } from 'node:path';
 const SRC = 'android/app/src/main/java/eg/megahed/home';
 let n = 0; const ok = (m) => console.log(`ok ${++n} - ${m}`);
 
-// ١) الكود نفسه: مفيش setChronometer بالوقت الخام، وفيه Countdown.chronometerBase
+// ١) الكود نفسه: العدّاد نص محسوب من Countdown (مفيش Chronometer أصلاً)
 const wu = readFileSync(`${SRC}/WidgetUpdate.java`, 'utf8');
-assert.ok(wu.includes('Countdown.chronometerBase('), 'الودجت بيحسب الأساس من Countdown');
-assert.ok(!/setChronometer\([^;]*,\s*nextMs\s*,/.test(wu), 'مفيش setChronometer بالوقت الخام (epoch)');
-ok('الودجت مابيديش الـChronometer وقت الحائط');
+assert.ok(wu.includes('Countdown.label('), 'الودجت بيحسب نص العدّاد من Countdown');
+assert.ok(!wu.includes('setChronometer'), 'مفيش Chronometer في رسم الودجت');
+ok('الودجت بيحسب العدّاد بنفسه: س:دد من غير Chronometer');
 
 // ٢) الحساب نفسه: من وقت معروف لازم يطلع فاضل منطقي، وصفر بعد الأذان
 const dir = mkdtempSync(join(tmpdir(), 'cdt-'));
@@ -67,6 +67,51 @@ assert.equal(nx[2], String(1000 + 86400000), 'وبعد العشاء بيقول �
 assert.equal(nx[3], '1', 'بين الفجر والظهر: الظهر');
 assert.equal(nx[4], '0', 'والعداد مابيبقاش سالب');
 ok('الصلاة الجاية: بعد العصر → المغرب، بعد العشاء → فجر بكرة، والعداد مش سالب');
+
+
+// نص العدّاد من دالة جافا نفسها (مش من نسخة JS)
+function Countdown_label(ms) {
+  const j4 = join(dir, 'Lbl.java');
+  writeFileSync(j4, `import eg.megahed.home.Countdown;
+public class Lbl { public static void main(String[] a) { System.out.println(Countdown.label(Long.parseLong(a[0]))); } }`);
+  execFileSync(jdk + 'javac', ['-encoding', 'UTF-8', '-d', dir, `${SRC}/Countdown.java`, j4], { stdio: 'pipe' });
+  return execFileSync(jdk + 'java', ['-cp', dir, 'Lbl', String(ms)], { encoding: 'utf8' }).trim();
+}
+
+// ٢ج) الأربع حالات اللي طلبها على ساعة محاكاة: قبل الأذان ١٠ دقايق، بعد الأذان بدقيقة،
+// بعد منتصف الليل قبل الفجر، وبعد العشاء (الفجر بكرة). الصيغة س:دد ومن غير سالب.
+{
+  const j3 = join(dir, 'Cases.java');
+  writeFileSync(j3, `import eg.megahed.home.Countdown;
+public class Cases {
+  static long m(int h, int mm) { return (h * 60L + mm) * 60_000L; }
+  public static void main(String[] a) {
+    // مواقيت اليوم زي ما هي في البرنامج: ٥:٢٥ · ١٢:٠٣ · ٢:٤٩ · ٥:٠٧ · ٦:٣١
+    long[] t = { m(5,25), m(12,3), m(14,49), m(17,7), m(18,31) };
+    String[] names = { "الفجر", "الظهر", "العصر", "المغرب", "العشاء" };
+    long[] nows = { m(16,57), m(17,8), m(0,30), m(19,0) };
+    for (long now : nows) {
+      int i = Countdown.nextIndex(t, now);
+      long at = Countdown.nextMs(t, now);
+      System.out.println(i + "|" + Countdown.label(Countdown.remainingMs(at, now)));
+    }
+  }
+}`);
+  execFileSync(jdk + 'javac', ['-encoding', 'UTF-8', '-d', dir, `${SRC}/Countdown.java`, j3], { stdio: 'pipe' });
+  const out4 = execFileSync(jdk + 'java', ['-cp', dir, 'Cases'], { encoding: 'utf8' }).trim().split('\n').map((x) => x.trim());
+  // ٣ = المغرب، ٤ = العشاء، ٠ = الفجر، -1 = فجر بكرة
+  assert.equal(out4[0], '3|0:10', 'قبل المغرب بـ١٠ دقايق: المغرب وفاضل 0:10');
+  assert.equal(out4[1], '4|1:23', 'بعد المغرب بدقيقة: العشاء وفاضل 1:23 (مش -0:01)');
+  assert.equal(out4[2], '0|4:55', 'بعد منتصف الليل: فجر نفس اليوم وفاضل 4:55');
+  assert.equal(out4[3], '-1|10:25', 'بعد العشاء: فجر بكرة وفاضل 10:25');
+  for (const line of out4) assert.ok(!line.split('|')[1].includes('-'), 'مفيش إشارة سالبة في العدّاد: ' + line);
+  // الصيغة س:دد مش م:ث
+  assert.equal(Countdown_label(3600000), '1:00');
+  assert.equal(Countdown_label(570000), '0:10');
+  assert.equal(Countdown_label(0), '0:00');
+  assert.equal(Countdown_label(-5000), '0:00');
+  ok('الأربع حالات: قبل الأذان ١٠ دقايق، بعد الأذان بدقيقة، بعد منتصف الليل، وبعد العشاء — س:دد ومن غير سالب');
+}
 
 // ٣) حالة الصلاة اللي بعد نص الليل: الفاضل بيفضل ساعات قليلة مش يوم كامل
 writeFileSync(java, `import eg.megahed.home.Countdown;

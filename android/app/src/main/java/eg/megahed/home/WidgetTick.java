@@ -10,6 +10,8 @@ import android.content.Intent;
  */
 public class WidgetTick extends BroadcastReceiver {
     static final String ACTION = "eg.megahed.home.WIDGET_TICK";
+    /** دقيقة عدّت والشاشة شغالة: نعيد رسم العدّاد (ساعات:دقايق) */
+    static final String ACTION_MINUTE = "eg.megahed.home.WIDGET_MINUTE";
 
     @Override public void onReceive(Context c, Intent i) {
         if (c == null) return;

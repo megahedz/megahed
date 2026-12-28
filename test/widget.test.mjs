@@ -141,7 +141,7 @@ try {
   assert.match(tick, /WidgetUpdate\.updateAll/, 'المنبّه بيرسم الشاشة');
   assert.match(tick, /WidgetUpdate\.arm/, 'وبيحجز اللي بعده');
   const build = fs.readFileSync('android/build.sh', 'utf8');
-  assert.match(build, /WidgetProvider WidgetJob WidgetUpdate WidgetTick UnlockReceiver/, 'والبناء بيتأكد إن كلاسات الويدجت اتبنت');
+  assert.match(build, /WidgetProvider WidgetJob WidgetUpdate WidgetTick WidgetScreenOn UnlockReceiver/, 'والبناء بيتأكد إن كلاسات الويدجت اتبنت');
   ok('الشل: تلات مقاسات مسجّلين، منبّه لكل صلاة، والعداد على الجهاز');
 } finally {
   srv.kill(); await db.drop();
@@ -156,5 +156,21 @@ try {
     assert.ok(x.includes('@drawable/w_chip'), lay + ': المربع الكبير لكل صلاة موجود في الـlayout');
   }
   ok('اسم الصلاة من غير أي حبة/خلفية — المربع الكبير بس، والتمييز باللون');
+}
+
+// العدّاد نص محسوب (ساعات:دقايق) — الـChronometer كان بيكمّل لتحت الصفر
+{
+  const wu = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetUpdate.java', 'utf8');
+  assert.ok(!/setChronometer/.test(wu), 'مفيش Chronometer في رسم الودجت');
+  assert.match(wu, /Countdown\.label\(/, 'العدّاد بيتحسب من الفاضل الحقيقي');
+  for (const lay of ['widget_1x5.xml', 'widget_2x5.xml', 'widget_1x4.xml']) {
+    const x = fs.readFileSync('android/app/src/main/res/layout/' + lay, 'utf8');
+    assert.ok(!/Chronometer/.test(x), lay + ': العدّاد TextView مش Chronometer');
+    assert.ok(/@\+id\/w_(count|c0)/.test(x), lay + ': العنصر موجود');
+  }
+  const tick = fs.readFileSync('android/app/src/main/java/eg/megahed/home/WidgetTick.java', 'utf8');
+  assert.match(tick, /ACTION_MINUTE/, 'فيه إجراء دقيقة');
+  assert.match(wu, /screenInteractive/, 'وتحديث الدقيقة مربوط بإن الشاشة شغالة (بطارية)');
+  ok('العدّاد: نص س:دد، من غير Chronometer، والتحديث كل دقيقة والشاشة شغالة بس');
 }
 console.log(`\nall ${n} checks passed`);

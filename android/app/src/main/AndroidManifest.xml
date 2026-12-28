@@ -118,6 +118,13 @@
       android:permission="android.permission.BIND_JOB_SERVICE" />
     <!-- وقت صلاة دخل: الويدجت بيترسم تاني في اللحظة (منبّه على كل وقت صلاة) -->
     <receiver android:name=".WidgetTick" android:exported="false" />
+    <!-- الشاشة ولّعت: الودجت بيتجدد في اللحظة (العدّاد نص بيتحدّث كل دقيقة والشاشة شغالة) -->
+    <receiver android:name=".WidgetScreenOn" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.SCREEN_ON" />
+        <action android:name="android.intent.action.USER_PRESENT" />
+      </intent-filter>
+    </receiver>
     <receiver android:name=".InstallReceiver" android:exported="false" />
 </application>
 </manifest>

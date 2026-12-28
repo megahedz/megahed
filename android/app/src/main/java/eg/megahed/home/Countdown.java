@@ -34,7 +34,16 @@ public final class Countdown {
         return atMs != null && atMs.length > 0 ? atMs[0] + 86400_000L : 0L;
     }
 
-    /** نص العدّاد زي ما بيظهر: ساعات:دقايق:ثواني. */
+    /**
+     * نص العدّاد اللي بيظهر على الشاشة: ساعات:دقايق من غير أي إشارة سالبة.
+     * الفاضل بيتقرّب لفوق (٩ دقايق و٥٩ ثانية = 0:10) عشان مايقولش 0:09 والوقت فاضل فيه دقيقة.
+     */
+    public static String label(long remainingMs) {
+        long mins = (Math.max(0L, remainingMs) + 59_999L) / 60_000L;
+        return String.format(java.util.Locale.US, "%d:%02d", mins / 60L, mins % 60L);
+    }
+
+    /** نص العدّاد بالثواني (للاختبارات والتشخيص). */
     public static String text(long remainingMs) {
         long s = Math.max(0L, remainingMs) / 1000L;
         return String.format(java.util.Locale.US, "%d:%02d:%02d", s / 3600L, (s % 3600L) / 60L, s % 60L);
