@@ -776,19 +776,20 @@ header.top2 .ndot{
 .nart.art-night .stars{display:block}
 
 /* حبل الهدوم: خط رفيع وتلات قطع بتتمرجح، ونقط ميّة بتنقط لما الجو هيبلّها */
-.nart .line{left:-2px;top:30px;width:58px;height:1px;background:rgba(120,170,255,.30)}
-.nart .cloth{top:30px;border-radius:2px 2px 3px 3px;transform-origin:top center}
-.nart .cloth::before{content:"";position:absolute;top:-3px;left:50%;width:3px;height:3px;margin-left:-1.5px;border-radius:1px;background:rgba(150,195,255,.45)}
-.nart .c1{left:6px;width:15px;height:22px}
-.nart .c2{left:26px;width:13px;height:18px}
-.nart .c3{left:44px;width:14px;height:20px}
+/* الحبل في الركن فوق الشمال: الحكم طويل وبياخد نص الكارت، فالرسمة مابتقعدش تحته */
+.nart .line{left:-2px;top:9px;width:54px;height:1px;background:rgba(120,170,255,.28)}
+.nart .cloth{top:9px;border-radius:2px 2px 3px 3px;transform-origin:top center;opacity:.85}
+.nart .cloth::before{content:"";position:absolute;top:-3px;left:50%;width:3px;height:3px;margin-left:-1.5px;border-radius:1px;background:rgba(150,195,255,.40)}
+.nart .c1{left:4px;width:12px;height:15px}
+.nart .c2{left:21px;width:10px;height:12px}
+.nart .c3{left:36px;width:11px;height:14px}
 .nart.art-wash-wet .cloth{background:linear-gradient(180deg,rgba(96,150,240,.34),rgba(96,150,240,.18))}
 .nart.art-wash-dry .cloth{background:linear-gradient(180deg,rgba(165,205,255,.30),rgba(165,205,255,.14))}
 .nart .drip{width:2px;height:4px;border-radius:1px;background:rgba(130,180,255,.5);display:none}
 .nart.art-wash-wet .drip{display:block}
-.nart .d1{left:11px;top:52px}
-.nart .d2{left:30px;top:50px}
-.nart .wind{left:-24px;top:44px;width:26px;height:1px;border-radius:1px;display:none;
+.nart .d1{left:8px;top:26px}
+.nart .d2{left:25px;top:24px}
+.nart .wind{left:-24px;top:22px;width:26px;height:1px;border-radius:1px;display:none;
   background:linear-gradient(90deg,rgba(150,195,255,0),rgba(150,195,255,.30));box-shadow:0 12px 0 rgba(150,195,255,.18)}
 .nart.art-wash-dry .wind{display:block}
 
