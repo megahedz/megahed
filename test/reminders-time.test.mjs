@@ -47,6 +47,8 @@ const main = fs.readFileSync('android/app/src/main/java/eg/megahed/home/MainActi
 assert.match(main, /o\.put\("fires"/, 'والشاشة بتقرا سجل الوصول');
 assert.match(main, /o\.put\("alarms"/, 'والمنبّهات المحجوزة فعلًا');
 const push = fs.readFileSync('public/js/push.js', 'utf8');
-assert.match(push, /المنبّه الجاي على الفون/, 'والكارت بيقول المنبّه الجاي إمتى');
+assert.match(push, /المنبّهات المحجوزة على الفون/, 'والكارت بيقول المنبّهات المحجوزة إمتى');
+assert.match(push, /قبل الأذان \$\{lead\} دقيقة/, 'وبيقول إن تنبيه الصلاة قبل الأذان بكام دقيقة');
+assert.match(main, /o\.put\("prayer_lead"/, 'والشل بيبعت الـlead للشاشة');
 assert.match(push, /متأخر \$\{late\} دقيقة/, 'وبيقول لو واحد وصل متأخر وكام دقيقة');
 ok('الوصول الحقيقي بيتسجّل، والكارت بيقوله بالدقيقة');

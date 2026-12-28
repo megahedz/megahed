@@ -1010,6 +1010,9 @@ public class MainActivity extends Activity {
                 // يتقاس بالدقيقة بدل التخمين
                 try { o.put("fires", new JSONArray(p.getString("fire_log", "[]"))); }
                 catch (Throwable ignored) { o.put("fires", new JSONArray()); }
+                // التنبيه قبل الأذان بكام دقيقة: الكارت بيقولها جنب وقت المنبّه عشان «١١:٤٨»
+                // ماتتقراش كأنها وقت الصلاة
+                try { o.put("prayer_lead", p.getInt("prayer_lead", 0)); o.put("prayer_remind", p.getBoolean("prayer_remind", false)); } catch (Throwable ignored) { }
                 try { o.put("alarms", new JSONObject(AlarmScheduler.state(MainActivity.this))); }
                 catch (Throwable ignored) { }
                 o.put("exact", AlarmScheduler.exactAllowed(MainActivity.this));

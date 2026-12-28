@@ -131,13 +131,21 @@ export async function shellDiag() {
     return s2.split(':')[0] || 'منبّه';
   };
   const al = d.alarms;
+  // بنسمّي الوقت اللي المنبّه محجوز عليه وقته هو، ولو ده تنبيه صلاة بنقول إنه قبل الأذان
+  // بالفرق الحقيقي — «صلاة الظهر ١١:٤٨» لوحدها بتتقرا كأن الصلاة ١١:٤٨.
+  const lead = Number(d.prayer_lead ?? 0) || 0;
+  const whenOf = (k, ms) => {
+    const t = hm(Number(ms));
+    if (String(k).startsWith('prayer:') && lead > 0) return `${t} (قبل الأذان ${lead} دقيقة)`;
+    return t;
+  };
   if (al && Array.isArray(al.booked) && al.booked.length) {
-    const b = al.booked[0];
-    lines.push(`المنبّه الجاي على الفون: ${nameOf(b.key)} ${hm(Number(b.at))} · محجوز${al.exact ? ' دقيق' : ' — مش دقيق، اسمح بالمنبّهات الدقيقة'}`);
+    const three = al.booked.slice(0, 3).map((b) => `${nameOf(b.key)} ${whenOf(b.key, b.at)}`).join(' · ');
+    lines.push(`المنبّهات المحجوزة على الفون (${al.n}): ${three}${al.exact ? '' : ' — مش دقيقة، اسمح بالمنبّهات الدقيقة'}`);
   } else if (al) lines.push('مفيش منبّه محجوز على الفون دلوقتي');
   for (const f of (Array.isArray(d.fires) ? d.fires : []).slice(0, 3)) {
     const late = Math.round((Number(f.fired) - Number(f.at)) / 60000);
-    lines.push(`${nameOf(f.key)}: محجوز ${hm(Number(f.at))} · وصل ${hm(Number(f.fired))}${late >= 2 ? ` · متأخر ${late} دقيقة` : ' · في وقته'}`);
+    lines.push(`${nameOf(f.key)}: محجوز ${whenOf(f.key, f.at)} · وصل ${hm(Number(f.fired))}${late >= 2 ? ` · متأخر ${late} دقيقة` : ' · في وقته'}`);
   }
   lines.push(d.exact ? 'المنبّهات الدقيقة: مسموحة' : 'المنبّهات الدقيقة: ممنوعة — التذكير بييجي متأخر دقايق');
   lines.push(d.batt ? 'البطارية: البرنامج مستثنى' : 'البطارية: محسّنة — أندرويد ممكن يقفل الخدمة');
