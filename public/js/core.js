@@ -336,6 +336,25 @@ export function closeSheet() {
   const w = document.getElementById('sheetwrap'); if (!w) return;
   w.classList.remove('open'); setTimeout(() => { w.hidden = true; }, 180);
 }
+
+/** الشيت مفتوح دلوقتي؟ (الرجوع بيقفله قبل أي حاجة تانية) */
+export function sheetOpen() {
+  const w = document.getElementById('sheetwrap');
+  return !!(w && !w.hidden && w.classList.contains('open'));
+}
+
+/**
+ * زرار الرجوع بتاع الموبايل: بيرجع true لو البرنامج عرف يتصرف (بيقفل حاجة مفتوحة)،
+ * وfalse لو مفيش حاجة — ساعتها الشل بيرجع لصفحة قبلها أو يقفل التطبيق.
+ * الشل بينادي `window.__mhBack()` (MainActivity.onBackPressed).
+ */
+export function backAction() {
+  if (sheetOpen()) { closeSheet(); return true; }
+  // الدرج (القائمة) بيتقفل بالرجوع كمان، مش بس بالضغط على برّه
+  if (state.drawer) { closeDrawer(); return true; }
+  return false;
+}
+if (typeof window !== 'undefined') window.__mhBack = backAction;
 // Every screen that adds a row opens the same sheet: same slide up, same way out, same buttons.
 
 export function formSheet({ title, fields, submit, onSubmit }) {

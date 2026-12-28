@@ -744,7 +744,25 @@ public class MainActivity extends Activity {
      */
     @Override public void onBackPressed() {
         if (fullscreen) { applyFullscreen(false); return; }
-        if (web != null && !dead && web.canGoBack()) { web.goBack(); return; }
+        if (web == null || dead) { exitOrAsk(); return; }
+        // ١) أي حاجة مفتوحة جوه البرنامج (شيت/نافذة/عارض) بتتقفل الأول: البرنامج بيقول بنفسه
+        //    لو عرف يتصرف (window.__mhBack بيرجع true). ٢) وبعدها رجوع في تاريخ الشاشات.
+        //    ٣) وعلى الرئيسية مفيش حاجة → خروج بضغطة تانية في خلال ثانيتين.
+        try {
+            web.evaluateJavascript("(function(){try{return !!(window.__mhBack&&window.__mhBack())}catch(e){return false}})()",
+                value -> {
+                    if ("true".equals(value)) return;
+                    if (web != null && !dead && web.canGoBack()) { web.goBack(); return; }
+                    exitOrAsk();
+                });
+        } catch (Throwable t) {
+            if (web.canGoBack()) { web.goBack(); return; }
+            exitOrAsk();
+        }
+    }
+
+    /** مفيش حاجة يرجعلها: ضغطة تانية في خلال ثانيتين بتقفل التطبيق */
+    private void exitOrAsk() {
         long now = System.currentTimeMillis();
         if (now - lastBack < 2000) { finishAndClose(); return; }
         lastBack = now;
