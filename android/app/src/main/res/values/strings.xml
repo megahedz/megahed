@@ -30,4 +30,7 @@
   <string name="buzz_body">دوسي على الإشعار تفتحي الشات، أو «إيقاف» توقفيه</string>
   <string name="buzz_quiet">الرنة وصلت — الصوت مش متاح على الجهاز ده، افتحي الشات</string>
   <string name="buzz_stop">إيقاف</string>
+  <string name="buzz_open">فتح الشات</string>
+  <string name="buzz_who">حد من البيت</string>
+  <string name="buzz_missed">الرنة عدّت — افتحي الشات تشوفي إيه اللي حصل</string>
 </resources>

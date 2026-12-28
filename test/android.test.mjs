@@ -278,6 +278,20 @@ assert.ok(read('public/js/push.js').includes('مكتومة من إعدادات �
 // السطر الدايم بيتنشر مرة واحدة عند تشغيل الخدمة، مش مع كل لفة
 assert.equal((svc.match(/startForeground\(/g) || []).length <= 3, true, 'startForeground في onCreate بس');
 
+// الرنة على شكل مكالمة (زي اللي شافه على سامسونج): اسم اللي رن، عدّاد الوقت، وزرارين
+const buzz = read('android/app/src/main/java/eg/megahed/home/Buzz.java');
+assert.ok(buzz.includes('Notification.CallStyle.forOngoingCall'), 'الرنة بتستخدم CallStyle شكل المكالمة');
+assert.ok(/Build\.VERSION\.SDK_INT >= 31[\s\S]{0,400}CallStyle/.test(buzz), 'والشكل الجديد على أندرويد ١٢+ بس');
+assert.ok(buzz.includes('new Person.Builder().setName(who)'), 'وبياخد اسم اللي رن');
+assert.ok(buzz.includes('setUsesChronometer(true)') && buzz.includes('setWhen(ringStart'), 'وعدّاد الوقت من بداية الرنة');
+assert.ok(buzz.includes('forOngoingCall(person, stopPi)'), 'وزرار «إسكات» هو زرار إنهاء المكالمة');
+assert.ok(buzz.includes('R.string.buzz_open'), 'وجنبه زرار «فتح الشات»');
+assert.ok(buzz.includes('CATEGORY_CALL') && buzz.includes('VISIBILITY_PUBLIC'), 'وعلى شاشة القفل (زي المكالمات)');
+assert.ok(/else \{[\s\S]{0,300}setFullScreenIntent/.test(buzz), 'والنسخ الأقدم ليها شكلها القديم (إشعار عالي بشاشة كاملة)');
+assert.ok(buzz.includes('static void missed(') && buzz.includes('nm.cancel(NOTIF_ID)'), 'وبعد الستين ثانية شكل المكالمة بيتشال ويتحوّل إشعار عادي');
+assert.ok(/stop\([\s\S]{0,400}nm\.cancel\(NOTIF_ID\); nm\.cancel\(NOTIF_ID \+ 1\)/.test(buzz), 'والإيقاف بيمسح الاتنين: شريط المكالمة والإشعار اللي بعده');
+ok('الرنة: شكل مكالمة شغالة (اسم + عدّاد + زرارين) على أندرويد ١٢+، وشكل احتياطي للأقدم');
+
 // السبلاش: أندرويد ١٢+ بيرسم الأيقونة على ٢٨٨dp، فأي @mipmap فيها (١٩٢px) بتتكبّر ٦× وتطلع طرية.
 // الفاتح كان متجه من الأول؛ الغامق كان لسه على الـmipmap — وده اللي كان بيبان مبكسّل في الوضع الغامق.
 const splashLight = read('android/app/src/main/res/values-v31/styles.xml');

@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -45,6 +46,8 @@ final class Buzz {
     private static Handler main;
     private static Runnable stopper;
     private static int ringingId = 0;
+    private static long ringStart = 0;          // بداية الرنة: عدّاد الوقت بيبدأ منها
+    private static String ringFrom = "";        // اسم اللي رن، للشريط اللي بيفضل بعد ما الصوت يقف
 
     private Buzz() {}
 
@@ -65,6 +68,8 @@ final class Buzz {
         if (ringingId == id) return true;                 // نفس الرنة شغالة
         stop(ctx, false);                                  // رنة قديمة تقف الأول
         ringingId = id;
+        ringStart = System.currentTimeMillis();
+        ringFrom = from == null ? "" : from;
         Prefs.of(ctx).edit().putInt(PREF_LAST, id).apply();
         channel(ctx);
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
@@ -101,17 +106,18 @@ final class Buzz {
         // الصوت بيقف بعد ٦٠ ثانية مهما حصل: مفيش صوت بيفضل شغال لو محدش لمس التليفون
         if (main == null) main = new Handler(Looper.getMainLooper());
         if (stopper != null) main.removeCallbacks(stopper);
-        stopper = () -> { if (ringingId == id) { silent(ctx); } };
+        stopper = () -> { if (ringingId == id) { missed(ctx); } };
         main.postDelayed(stopper, MAX_RING_MS);
         return loud;
     }
 
-    /** رنة قديمة (عدّت ١٥ دقيقة): إشعار بالسطر، من غير أي صوت */
+    /** رنة قديمة (عدّت ١٥ دقيقة): إشعار بالسطر، من غير صوت ومن غير شكل مكالمة */
     static void quiet(Context ctx, int id, String from) {
         if (id <= 0 || alreadyRang(ctx, id)) return;
         Prefs.of(ctx).edit().putInt(PREF_LAST, id).apply();
+        ringFrom = from == null ? "" : from;
         channel(ctx);
-        notifyRing(ctx, from, false);
+        missed(ctx);
     }
 
     /** وقّف الرنة والصوت، وامسح الإشعار. ack=true يعني ابعت للسيرفر إنها اتقفلت. */
@@ -121,7 +127,7 @@ final class Buzz {
         silent(ctx);
         if (ack && id > 0) ReminderService.ackBuzz(ctx, id);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.cancel(NOTIF_ID);
+        if (nm != null) { nm.cancel(NOTIF_ID); nm.cancel(NOTIF_ID + 1); }
     }
 
     /** وقّف الصوت والاهتزاز بس، وسيب الإشعار على الشاشة */
@@ -171,19 +177,62 @@ final class Buzz {
             Intent stopI = new Intent(ctx, Stop.class);
             stopI.setAction(ACTION_STOP);
             PendingIntent stopPi = PendingIntent.getBroadcast(ctx, NOTIF_ID, stopI, flags);
-            b.setContentTitle(ctx.getString(R.string.buzz_title, from == null || from.isEmpty() ? "" : from))
+            String who = from == null || from.isEmpty() ? ctx.getString(R.string.buzz_who) : from;
+            b.setContentTitle(ctx.getString(R.string.buzz_title, who))
                 .setContentText(loud ? ctx.getString(R.string.buzz_body) : ctx.getString(R.string.buzz_quiet))
                 .setSmallIcon(R.drawable.ic_stat_reminder).setColor(ReminderService.ACCENT)
                 .setOngoing(true).setAutoCancel(false).setShowWhen(true)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setContentIntent(pi)
-                .addAction(new Notification.Action.Builder(null, ctx.getString(R.string.buzz_stop), stopPi).build());
+                .setContentIntent(pi);
+            if (Build.VERSION.SDK_INT >= 31) {
+                // نفس شكل المكالمة الشغالة اللي شافه على سامسونج: اسم اللي رن، وعدّاد الوقت اللي
+                // فات، وزرار «إسكات» (نفس زرار إنهاء المكالمة) جنبه زرار «فتح الشات».
+                // النظام بيرسمه على شاشة القفل وفي الـshade بنفس الشكل، ومابيتشالش بالسحب.
+                Person person = new Person.Builder().setName(who).setImportant(true).build();
+                b.setStyle(Notification.CallStyle.forOngoingCall(person, stopPi));
+                b.addAction(new Notification.Action.Builder(null, ctx.getString(R.string.buzz_open), pi).build());
+                b.setWhen(ringStart > 0 ? ringStart : System.currentTimeMillis()).setUsesChronometer(true);
+            } else {
+                // أندرويد أقدم من ١٢: مفيش CallStyle، فأقصى حاجة إشعار عالي بزرارين
+                b.addAction(new Notification.Action.Builder(null, ctx.getString(R.string.buzz_stop), stopPi).build());
+                b.addAction(new Notification.Action.Builder(null, ctx.getString(R.string.buzz_open), pi).build());
+            }
             if (Build.VERSION.SDK_INT >= 29) b.setFullScreenIntent(pi, true);
             if (Build.VERSION.SDK_INT >= 26) b.setChannelId(CHANNEL);
             else b.setPriority(Notification.PRIORITY_MAX).setDefaults(Notification.DEFAULT_ALL);
             nm.notify(NOTIF_ID, b.build());
         } catch (Throwable t) { Crash.note(ctx, "buzz notify: " + t); }
+    }
+
+    /**
+     * عدّت الستين ثانية: الصوت والاهتزاز بيقفوا، وشكل المكالمة بيتشال ويتحوّل لإشعار عادي
+     * (مش شريط مكالمة شغالة — مفيش حد بيرن خلاص). الشريط ده بيتشال بالسحب أو بفتح الشات.
+     */
+    static void missed(Context ctx) {
+        ringingId = 0;
+        silent(ctx);
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            nm.cancel(NOTIF_ID);
+            String who = ringFrom.isEmpty() ? ctx.getString(R.string.buzz_who) : ringFrom;
+            Intent open = new Intent(ctx, MainActivity.class);
+            open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            open.putExtra("url", "#/chat");
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = PendingIntent.getActivity(ctx, NOTIF_ID + 1, open, flags);
+            Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
+            b.setContentTitle(ctx.getString(R.string.buzz_title, who)).setContentText(ctx.getString(R.string.buzz_missed))
+                .setSmallIcon(R.drawable.ic_stat_reminder).setColor(ReminderService.ACCENT)
+                .setOngoing(false).setAutoCancel(true).setShowWhen(false)
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(pi);
+            if (Build.VERSION.SDK_INT >= 26) b.setChannelId(CHANNEL);
+            else b.setPriority(Notification.PRIORITY_HIGH);
+            nm.notify(NOTIF_ID + 1, b.build());
+        } catch (Throwable t) { Crash.note(ctx, "buzz missed: " + t); }
     }
 
     /** زرار «إيقاف» في الإشعار: بيوقف الصوت، ويقفل الرنة على السيرفر كمان */
