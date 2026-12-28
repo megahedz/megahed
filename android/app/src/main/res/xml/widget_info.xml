@@ -9,7 +9,7 @@
     android:resizeMode="horizontal|vertical"
     android:minResizeWidth="250dp"
     android:minResizeHeight="40dp"
-    android:updatePeriodMillis="0"
+    android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_safe"
     android:widgetCategory="home_screen"
     android:previewImage="@drawable/widget_preview"

@@ -92,6 +92,14 @@ final class WidgetUpdate {
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
             PendingIntent pi = PendingIntent.getBroadcast(ctx, TICK_RC, fire, flags);
+            // احتياطي: منبّه تاني كل ٣٠ دقيقة بيرسم الشاشة من الأول. لو منبّه الصلاة نفسه ضاع
+            // (نظام قتل التطبيق، أو منبّه دقيق ممنوع)، الصلاة الجاية بتتصلّح في خلال نص ساعة
+            // بدل ما تفضل على صلاة فاتت والعداد يمشي سالب.
+            try {
+                Intent again = new Intent(ctx, WidgetTick.class).setAction(WidgetTick.ACTION);
+                PendingIntent backup = PendingIntent.getBroadcast(ctx, TICK_RC + 1, again, flags);
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 30 * 60_000L, backup);
+            } catch (Throwable ignored) { }
             long when = at + 2000;   // بعد الوقت بشوية، عشان مايقلبش قبل الوقت بجزء من ثانية
             if (AlarmScheduler.exactAllowed(ctx)) {
                 try {
@@ -125,17 +133,16 @@ final class WidgetUpdate {
 
         JSONArray ps = prayers(ctx);
         long now = System.currentTimeMillis();
-        int next = -1; long nextMs = 0;
-        for (int i = 0; i < ps.length() && i < 5; i++) {
+        // الصلاة الجاية بتتحسب من الوقت الحالي في كل رسمة (مش من آخر مرة)، والقرار في دالة
+        // واحدة متستة: أول وقت لسه جاي، ولو كلهم فاتوا ففجر بكرة. بعد الصلاة العداد مش بيبقى سالب.
+        long[] times = new long[Math.min(ps.length(), 5)];
+        for (int i = 0; i < times.length; i++) {
             JSONObject p = ps.optJSONObject(i);
-            long t = p == null ? 0 : p.optLong("at_ms", 0);
-            if (t > now) { next = i; nextMs = t; break; }
+            times[i] = p == null ? 0 : p.optLong("at_ms", 0);
         }
-        if (next < 0) {
-            JSONObject f = ps.optJSONObject(0);
-            next = 0;
-            nextMs = f == null ? 0 : f.optLong("at_ms", 0) + 86400_000L;
-        }
+        int next = Countdown.nextIndex(times, now);
+        long nextMs = Countdown.nextMs(times, now);
+        if (next < 0) next = 0;
 
         int[] nId = { R.id.w_n0, R.id.w_n1, R.id.w_n2, R.id.w_n3, R.id.w_n4 };
         int[] tId = { R.id.w_t0, R.id.w_t1, R.id.w_t2, R.id.w_t3, R.id.w_t4 };
@@ -148,11 +155,19 @@ final class WidgetUpdate {
             v.setTextViewText(nId[i], nm.isEmpty() ? ctx.getString(R.string.widget_dash) : nm);
             v.setTextViewText(tId[i], lb.isEmpty() ? ctx.getString(R.string.widget_dash) : lb);
             boolean on = i == next;
-            // المربع الكبير لكل صلاة جاي من الـlayout نفسه (w_chip / w_chip_big)، واسم الصلاة
-            // مابيتحطش عليه أي خلفية: كان فيه «حبة» صغيرة حوالين الاسم (أبيض للجاية) وده اللي
-            // شكله غريب. التمييز بقى باللون بس: الجاية أبيض، والباقي بلون أهدى.
-            v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_ink : R.color.w_sub));
-            v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_ink : R.color.w_ink));
+            // المربع الكبير لكل صلاة جاي من الـlayout، وخلفية **الحاوية** بتتغيّر للصلاة الجاية
+            // (أبيض بدل الخفيف) — مش خلفية على النص نفسه، فمفيش «حبة» جوه المربع.
+            if (size != 4) {
+                int[] bId = { R.id.w_b0, R.id.w_b1, R.id.w_b2, R.id.w_b3, R.id.w_b4 };
+                int bg = size == 25 ? (on ? R.drawable.w_chip_on_big : R.drawable.w_chip_big)
+                                    : (on ? R.drawable.w_chip_on : R.drawable.w_chip);
+                v.setInt(bId[i], "setBackgroundResource", bg);
+                v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_on_sub : R.color.w_sub));
+                v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_on_ink : R.color.w_ink));
+            } else {
+                v.setTextColor(nId[i], ctx.getColor(on ? R.color.w_ink : R.color.w_sub));
+                v.setTextColor(tId[i], ctx.getColor(R.color.w_ink));
+            }
         }
 
         // أساس الـChronometer لازم يكون بنفس ساعة SystemClock.elapsedRealtime، مش وقت الحائط.

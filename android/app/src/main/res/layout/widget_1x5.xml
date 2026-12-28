@@ -66,13 +66,14 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:background="@drawable/w_chip"
+            android:id="@+id/w_b0"
             android:layout_marginEnd="4dp">
             <TextView
                 android:id="@+id/w_n0"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textColor="@color/w_sub"
                 android:text="@string/widget_dash" />
             <TextView
@@ -80,7 +81,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="11.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/w_ink"
                 android:text="@string/widget_dash" />
@@ -94,13 +95,14 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:background="@drawable/w_chip"
+            android:id="@+id/w_b1"
             android:layout_marginEnd="4dp">
             <TextView
                 android:id="@+id/w_n1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textColor="@color/w_sub"
                 android:text="@string/widget_dash" />
             <TextView
@@ -108,7 +110,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="11.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/w_ink"
                 android:text="@string/widget_dash" />
@@ -122,13 +124,14 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:background="@drawable/w_chip"
+            android:id="@+id/w_b2"
             android:layout_marginEnd="4dp">
             <TextView
                 android:id="@+id/w_n2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textColor="@color/w_sub"
                 android:text="@string/widget_dash" />
             <TextView
@@ -136,7 +139,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="11.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/w_ink"
                 android:text="@string/widget_dash" />
@@ -150,13 +153,14 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:background="@drawable/w_chip"
+            android:id="@+id/w_b3"
             android:layout_marginEnd="4dp">
             <TextView
                 android:id="@+id/w_n3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textColor="@color/w_sub"
                 android:text="@string/widget_dash" />
             <TextView
@@ -164,7 +168,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="11.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/w_ink"
                 android:text="@string/widget_dash" />
@@ -177,13 +181,14 @@
             android:gravity="center"
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
-            android:background="@drawable/w_chip">
+            android:background="@drawable/w_chip"
+            android:id="@+id/w_b4">
             <TextView
                 android:id="@+id/w_n4"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="9sp"
+                android:textSize="10sp"
                 android:textColor="@color/w_sub"
                 android:text="@string/widget_dash" />
             <TextView
@@ -191,7 +196,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="11.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/w_ink"
                 android:text="@string/widget_dash" />

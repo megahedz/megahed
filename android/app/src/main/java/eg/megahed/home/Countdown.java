@@ -18,6 +18,22 @@ public final class Countdown {
         return elapsedRealtimeMs + remainingMs(nextMs, nowMs);
     }
 
+    /** ترتيب أول صلاة لسه جاية من قايمة أوقات (بالميلي ثانية). -1 معناها كلهم فاتوا. */
+    public static int nextIndex(long[] atMs, long nowMs) {
+        if (atMs == null) return -1;
+        for (int i = 0; i < atMs.length; i++) {
+            if (atMs[i] > nowMs) return i;
+        }
+        return -1;
+    }
+
+    /** وقت الصلاة الجاية: أول واحد لسه جاي، ولو كلهم فاتوا ففجر بكرة (أول القايمة + ٢٤ ساعة). */
+    public static long nextMs(long[] atMs, long nowMs) {
+        int i = nextIndex(atMs, nowMs);
+        if (i >= 0) return atMs[i];
+        return atMs != null && atMs.length > 0 ? atMs[0] + 86400_000L : 0L;
+    }
+
     /** نص العدّاد زي ما بيظهر: ساعات:دقايق:ثواني. */
     public static String text(long remainingMs) {
         long s = Math.max(0L, remainingMs) / 1000L;

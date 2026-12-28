@@ -44,6 +44,30 @@ assert.equal(out[4], '0:00:00', 'والنص صفر');
 assert.ok(Number(out[2]) < 24 * 3600 * 1000, 'الأساس قريب من الآن، مش ٥٧ سنة');
 ok('العدّاد: ٤٩ دقيقة لصلاة ١٢:٠٣، وصفر بعد الأذان، والأساس بنفس ساعة الجهاز');
 
+// ٢ب) الصلاة الجاية: بعد العصر لازم المغرب، وبعد العشاء لازم فجر بكرة
+const dir2 = dir;
+const java2 = join(dir2, 'Next.java');
+writeFileSync(java2, `import eg.megahed.home.Countdown;
+public class Next {
+  public static void main(String[] a) {
+    // خمس مواقيت اليوم (فجر، ظهر، عصر، مغرب، عشاء) بنفس ترتيب الودجت
+    long[] t = { 1000, 2000, 3000, 4000, 5000 };
+    System.out.println(Countdown.nextIndex(t, 3500));   // بعد العصر (3000) → المغرب = 3
+    System.out.println(Countdown.nextIndex(t, 5500));   // بعد العشاء → -1 (فجر بكرة)
+    System.out.println(Countdown.nextMs(t, 5500));      // 1000 + ٢٤ ساعة
+    System.out.println(Countdown.nextIndex(t, 1500));   // بين الفجر والظهر → الظهر = 1
+    System.out.println(Countdown.remainingMs(3000, 3500)); // اللي فات = صفر مش سالب
+  }
+}`);
+execFileSync(jdk + 'javac', ['-encoding', 'UTF-8', '-d', dir2, `${SRC}/Countdown.java`, java2], { stdio: 'pipe' });
+const nx = execFileSync(jdk + 'java', ['-cp', dir2, 'Next'], { encoding: 'utf8' }).trim().split('\n').map((x) => x.trim());
+assert.equal(nx[0], '3', 'بعد العصر: الصلاة الجاية المغرب');
+assert.equal(nx[1], '-1', 'بعد العشاء: مفيش صلاة جاية النهارده');
+assert.equal(nx[2], String(1000 + 86400000), 'وبعد العشاء بيقول فجر بكرة');
+assert.equal(nx[3], '1', 'بين الفجر والظهر: الظهر');
+assert.equal(nx[4], '0', 'والعداد مابيبقاش سالب');
+ok('الصلاة الجاية: بعد العصر → المغرب، بعد العشاء → فجر بكرة، والعداد مش سالب');
+
 // ٣) حالة الصلاة اللي بعد نص الليل: الفاضل بيفضل ساعات قليلة مش يوم كامل
 writeFileSync(java, `import eg.megahed.home.Countdown;
 public class Main {
