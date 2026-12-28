@@ -76,7 +76,7 @@ export async function mealsView() {
       <span class="mrctl"><button type="button" class="mrbtn" data-rdec="${x.id}">−</button><input class="mrq" data-rq="${x.id}" inputmode="decimal" value="${x.q}"><button type="button" class="mrbtn" data-rinc="${x.id}">+</button></span>
     </div>`).join('');
     const el = sheet(`<h2>استوك الشهر</h2>
-      <div class="sub">عدّل الكميات اللي عندك دلوقتي، والحفظ بيخصم الفرق من الاستوك.</div>
+      <div class="sub">عدّلي الكميات اللي عندك دلوقتي، والحفظ بيخصم الفرق من الاستوك.</div>
       <div class="mrlist">${rows}</div>
       <button class="btn mt12" id="rsave" type="button">احفظي الاستوك</button>
       <button class="btn ghost mt8" id="rcancel" type="button">اقفلي</button>`);

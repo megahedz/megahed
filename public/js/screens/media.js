@@ -35,7 +35,7 @@ export async function mediaView() {
     ${d.detail ? `<div class="warnbox tstart" dir="ltr">${esc(d.detail)}</div>` : ''}
     ${d.debug ? `<details class="card"><summary>الطلب اللي اتبعت والرد</summary>
       <pre class="keyline" dir="ltr">${esc(`POST ${d.debug.url}\nSOAPACTION: ${d.debug.action}\n\n${d.debug.body}`)}</pre></details>` : ''}
-    <button class="btn alt sm mt10" id="mretry" type="button">جرّب تاني</button>
+    <button class="btn alt sm mt10" id="mretry" type="button">جرّبي تاني</button>
     <div class="sub empty10">لو الخدمة واقفة، شيلها وشغّلها من شاشة السيرفر — مفيش حاجة محتاجة أمر على الكمبيوتر.</div>` : ''}
   ${d.ok && !d.items.length ? '<div class="empty">الفولدر فاضي</div>' : ''}
   ${dirs.length ? `<section class="card"><h2>فولدرات (${nf.format(dirs.length)})</h2><div class="mgrid">${dirs.map((i) => `<button class="mcard" data-open="${esc(i.id)}" data-title="${esc(i.title)}" type="button">

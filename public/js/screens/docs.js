@@ -79,7 +79,7 @@ export async function docsView() {
   const keyCard = d.key_mode === 'file' ? `<section class="card keycard">
     <h2>مفتاح التشفير</h2>
     <div class="sub">${esc(d.key_warning || '')}</div>
-    <button class="btn alt sm mt10" id="copykey">انسخ المفتاح</button>
+    <button class="btn alt sm mt10" id="copykey">انسخي المفتاح</button>
     <div class="sub mt8" id="keyout"></div>
   </section>` : `<div class="sub note2">مفتاح التشفير في <span class="iso" dir="ltr">.env</span> (بره السيرفر). خدي نسخة منه في مدير باسوردات.</div>`;
   shell('docs', `
@@ -212,11 +212,11 @@ function docSheet(doc) {
     ${doc.tags && doc.tags.length ? `<div class="sub">${doc.tags.map((t) => `<span class="pill">${esc(t)}</span>`).join(' ')}</div>` : ''}
     ${doc.notes ? `<div class="sub">${esc(doc.notes)}</div>` : ''}
     ${isImg ? `<div class="dview" id="dview">${pages.map((p) => `<img src="/api/docs/${doc.id}/file/${p.position}" alt="صفحة ${nf.format(p.position)}" loading="lazy">`).join('')}</div>
-      <div class="sub">اضغط على الصورة تكبّرها وترجّعها.</div>`
-      : `<div class="f two"><a class="btn alt btnlink" href="/api/docs/${doc.id}/file/${first ? first.position : 1}" target="_blank" rel="noopener">افتح الملف</a>
-         <button class="btn ghost" id="dget" type="button" data-url="/api/docs/${doc.id}/file/${first ? first.position : 1}">نزّل على الموبايل</button></div>`}
+      <div class="sub">اضغطي على الصورة تكبّريها وترجّعيها.</div>`
+      : `<div class="f two"><a class="btn alt btnlink" href="/api/docs/${doc.id}/file/${first ? first.position : 1}" target="_blank" rel="noopener">افتحي الملف</a>
+         <button class="btn ghost" id="dget" type="button" data-url="/api/docs/${doc.id}/file/${first ? first.position : 1}">نزّلي على الموبايل</button></div>`}
     ${doc.links && doc.links.length ? `<div class="sub">مربوط بـ: ${doc.links.map((l) => l.kind === 'bill' ? `فاتورة #${l.ref_id}` : `احتياج #${l.ref_id}`).join(' · ')}</div>` : ''}
-    <div class="f two"><button class="btn alt" id="dlink">اربطه بفاتورة</button><button class="btn ghost" id="ddel">امسحي</button></div>
+    <div class="f two"><button class="btn alt" id="dlink">اربطيه بفاتورة</button><button class="btn ghost" id="ddel">امسحي</button></div>
     <button class="btn ghost" id="cancelsheet" type="button">اقفلي</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   // التنزيل بنفس مسار الملف اللي العارض بيقرا منه، والاسم من عنوان المستند
@@ -227,7 +227,7 @@ function docSheet(doc) {
   s.querySelector('#ddel').onclick = () => { if (!confirm('تمسح المستند وكل صفحاته؟')) return; act(async () => { await api('DELETE', `/api/docs/${doc.id}`); closeSheet(); toast('اتمسح'); render(); }); };
   s.querySelector('#dlink').onclick = () => act(async () => {
     const b = await api('GET', '/api/bills');
-    const s2 = sheet(`<div class="f"><h2>اربطه بفاتورة إيه؟</h2>
+    const s2 = sheet(`<div class="f"><h2>اربطيه بفاتورة إيه؟</h2>
       ${b.bills.length ? b.bills.map((x) => `<button class="btn alt" data-b="${x.id}">${esc(x.title)} · ${esc(x.period)}</button>`).join('') : '<div class="empty">مفيش فواتير الشهر ده</div>'}
       <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
     s2.querySelector('#cancelsheet').onclick = closeSheet;

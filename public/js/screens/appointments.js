@@ -90,7 +90,7 @@ export async function appointmentsView() {
       ${noteRow(a)}
     </div>`).join('')}</div>` : '<div class="empty">مفيش مواعيد</div>'}
   </section>
-  ${gone.length ? `<section class="card"><h2>ملغية (${nf.format(gone.length)})</h2>${gone.map((a) => `<div class="row"><div><div class="t done">${esc(a.title)}</div><div class="m">${apptWhen(a)} · ${a.start}</div></div><button class="link" data-restore="${a.id}">رجّعها</button><button class="link red" data-purge="${a.id}">امسحها</button></div>`).join('')}</section>` : ''}`);
+  ${gone.length ? `<section class="card"><h2>ملغية (${nf.format(gone.length)})</h2>${gone.map((a) => `<div class="row"><div><div class="t done">${esc(a.title)}</div><div class="m">${apptWhen(a)} · ${a.start}</div></div><button class="link" data-restore="${a.id}">رجّعيها</button><button class="link red" data-purge="${a.id}">امسحيها</button></div>`).join('')}</section>` : ''}`);
   document.getElementById('addap').onclick = () => appointmentForm(null);
   $app.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => appointmentForm(active.find((x) => String(x.id) === b.dataset.edit)); });
   $app.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => { if (confirm('تلغي الموعد ده؟')) act(async () => { await api('DELETE', `/api/appointments/${b.dataset.cancel}`); render(); }); }; });

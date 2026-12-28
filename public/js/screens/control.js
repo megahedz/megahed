@@ -77,14 +77,14 @@ export async function controlPanel() {
     return `<div class="crow" data-c="${esc(c.name)}">
       <div class="cn" dir="ltr">${esc(c.name)}${safe ? ' <span class="pchip">محمية</span>' : ''}</div>
       <div class="cm">${esc(c.state || '')}${c.status ? ' · ' + esc(String(c.status).slice(0, 40)) : ''}${safe ? ' · الوركفلو بيرفض يوقفها' : ''}</div>
-      <div class="cbtns">${safe ? '<span class="sub">مفيش أوامر عليها من هنا</span>' : `<button class="btn alt sm" data-act="start">شغّل</button><button class="btn alt sm" data-act="stop">وقّف</button>
+      <div class="cbtns">${safe ? '<span class="sub">مفيش أوامر عليها من هنا</span>' : `<button class="btn alt sm" data-act="start">شغّلي</button><button class="btn alt sm" data-act="stop">وقّفي</button>
       <button class="btn alt sm" data-act="restart">ريستارت</button>`}<button class="link fs13" data-logs="1">اللوج</button></div>
     </div>`;
   }).join('');
 
   const html = `
   ${locked ? `<section class="card"><h2>مقفول</h2><div class="sub">التحكم محتاج باسوردك، وبيبقى مفتوح ٥ دقايق. وده بيشتغل من شبكة البيت أو تيلسكيل بس — مش من النت العادي.</div>
-    <button class="btn mt10" id="unlock">اكتب الباسورد</button></section>` : ''}
+    <button class="btn mt10" id="unlock">اكتبي الباسورد</button></section>` : ''}
   ${st.ok === false ? `<section class="card"><h2>مش متظبط</h2><div class="sub">${esc(st.why || '')}</div>
     <button class="btn mt10" id="ctlsetup">ظبط التحكم من هنا</button>
     <div class="sub mt8">العنوان والتوكن بيتحفظوا في قاعدة البيانات ومابيتعرضوش تاني. مش محتاج تفتح <span dir="ltr">.env</span>.</div>
@@ -176,7 +176,7 @@ export async function usersPanel() {
   const users = data.users || [];
   const html = `
   ${!grant ? `<section class="card"><h2>مقفول</h2><div class="sub">إدارة الحسابات محتاجة باسوردك، وبتشتغل من البيت أو تيلسكيل بس.</div>
-    <button class="btn mt10" id="unlock">اكتب الباسورد</button></section>` : ''}
+    <button class="btn mt10" id="unlock">اكتبي الباسورد</button></section>` : ''}
   <section class="card"><h2>اللي عندهم حساب</h2>
     ${users.map((u) => `<div class="crow" data-u="${u.id}">
       <div class="cn">${esc(u.name)}${u.self ? ' (انت)' : ''}${u.role === 'owner' ? ' · صاحب البيت' : ''}</div>

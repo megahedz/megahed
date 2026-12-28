@@ -36,7 +36,7 @@ export function billRow(b) {
     <div class="brow"><div><b class="amt">${amount == null ? 'من غير مبلغ' : egp(amount)}</b>
       <span class="sub">${b.status === 'paid' ? 'اتدفعت' : daysLine(daysFrom(b.due_date))}</span></div>
       <div class="bacts">${b.status === 'paid'
-        ? '<button class="link red13" data-unpay="' + b.id + '">رجّع</button>'
+        ? '<button class="link red13" data-unpay="' + b.id + '">رجّعي</button>'
         : `<button class="btn alt sm" data-pay="${b.id}">اتدفعت</button>`}
         <button class="link fs13" data-open="${b.id}">السجل</button></div></div>
     ${billTrend(b.history)}
@@ -212,7 +212,7 @@ function accountSheet(a) {
     ${rows.filter(([, v]) => v).map(([k, v]) => `<div class="row flat"><div><div class="t">${esc(k)}</div></div><div class="m">${esc(v)}</div></div>`).join('')}
     <div class="sub note2">${a.fetched_at ? `آخر استعلام: ${esc(new Date(a.fetched_at).toLocaleString('ar-EG'))}` : 'لسه ماستعلمتش'}</div>
     ${a.due != null && Number(a.due) > 0 && !a.settled ? '<button class="btn" id="asettle">سددت</button>' : ''}
-    ${a.settled || a.mismatch ? '<button class="btn alt" id="aundo">رجّع «مسددة»</button>' : ''}
+    ${a.settled || a.mismatch ? '<button class="btn alt" id="aundo">رجّعي «مسددة»</button>' : ''}
     <button class="btn${a.amount != null && !a.settled ? ' alt' : ''}" id="arefresh">${a.has_ref ? 'استعلم دلوقتي' : 'حطي رقم الحساب'}</button>
     ${a.has_ref ? '<button class="btn alt" id="achange">غيّر الرقم</button>' : ''}
     <button class="btn ghost" id="cancelsheet" type="button">اقفلي</button></div>`);

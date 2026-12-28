@@ -110,7 +110,7 @@ export function alertsHtml(a) {
     <label class="asrow"><span class="lbl">الهدوء من<span class="hint">بتوقيت القاهرة</span></span>
       <input type="time" data-a="quiet_from" value="${esc(s.quiet_from || '23:00')}" aria-label="الهدوء من">
       <input type="time" data-a="quiet_to" value="${esc(s.quiet_to || '07:00')}" aria-label="الهدوء لحد"></label>
-    <div class="assave"><button class="btn alt sm" id="asave">احفظي</button><button class="link fs13" id="acheck">افحص دلوقتي</button></div>
+    <div class="assave"><button class="btn alt sm" id="asave">احفظي</button><button class="link fs13" id="acheck">افحصي دلوقتي</button></div>
     <div class="sub mt8" id="acheckout"></div>
     ${a.backup_reported === false ? `<div class="sub mt8 goldmt4">تنبيه الباكاب لسه مش شغال: الجزء اللي على السيرفر لسه بيبعت الشكل القديم. محتاج يتحدّث عشان الشاشة تعرف عمر آخر باكاب.</div>` : ''}
     <div class="sub mt8">لو السيرفر نفسه فاصل، مفيش حاجة عليه تقدر تنبّه — ده حد حقيقي مش عيب في البرنامج.</div>
@@ -193,7 +193,7 @@ export async function serverView() {
       <div class="cbtns">
         <button class="btn alt sm" data-logs="${esc(c.name)}">لوجز</button>
         ${c.protected ? '' : (c.up
-          ? `<button class="btn sm" data-restart="${esc(c.name)}">ريستارت</button><button class="btn ghost sm" data-stop="${esc(c.name)}">وقّف</button>`
+          ? `<button class="btn sm" data-restart="${esc(c.name)}">ريستارت</button><button class="btn ghost sm" data-stop="${esc(c.name)}">وقّفي</button>`
           : `<button class="btn sm" data-start="${esc(c.name)}">شغّلها</button>`)}
       </div>
     </div>`;
