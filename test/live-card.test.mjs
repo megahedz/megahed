@@ -51,15 +51,26 @@ try {
   ok('جسم ناقص من غير سعر: مفيش شرطة ومفيش صف فاضي');
 
   // ٣) جسم سليم: الرقم وصف الدولارين
-  await seed('gold', { value: 5605, unit: 'ج', text: 'الجرام عيار ٢١ · صاغة', gram21_sell: 5605, gram21_buy: 5625, sagha_usd: 55.26, checked_at: new Date().toISOString() });
+  await seed('gold', { value: 5605, unit: 'ج', text: 'الجرام عيار ٢١ · صاغة', gram21_sell: 5605, gram21_buy: 5625, sagha_usd: 55.26, source: 'shop', checked_at: new Date().toISOString() });
   await seed('fx', { value: 53.83, unit: 'ج' });
+  await seed('bank', { value: 53.93, unit: 'ج', buy: 53.83, sell: 53.93, date_text: '27 ديسمبر 2026' });
   t = await cardText();
   assert.ok(t.includes('5,605'), 'الرقم بيظهر · ' + t);
   // أسعار الدولار والجنيه بقت جوّه كارت الدهب نفسه (طلبه)، ومفيش كارت تاني
   assert.equal(await p.evaluate(() => document.getElementById('now-usd')), null, 'مفيش كارت دولار منفصل');
   assert.ok(t.includes('دولار الصاغة') && t.includes('55.26'), 'ودولار الصاغة جوّه كارت الدهب · ' + t);
-  assert.ok(t.includes('دولار البنك') && t.includes('53.83'), 'ودولار البنك معاه · ' + t);
+  assert.ok(t.includes('دولار البنك') && t.includes('53.83 / 53.93'), 'ودولار البنك شراء/بيع من مصدره · ' + t);
   ok('جسم سليم: السعر وصف الدولارين في كارت واحد');
+
+  // ٣ب) مصدر البنك وقع بعد ما كان شغال: آخر سعر بيتعرض بتاريخه مش «—»
+  await client_.query("UPDATE live_cache SET ok=false, error='HTTP 503' WHERE key='bank'");
+  await client_.query("UPDATE live_cache SET fetched_at = now() - interval '2 hours' WHERE key='bank'");
+  t = await cardText();
+  assert.ok(t.includes('دولار البنك') && t.includes('53.83 / 53.93'), 'آخر سعر بنك فضل معروض · ' + t);
+  assert.ok(t.includes('آخر سعر معروف'), 'ومكتوب إنه آخر سعر معروف · ' + t);
+  assert.ok(!/دولار البنك[^ب]{0,40}—/.test(t), 'ومفيش «—» جنب دولار البنك · ' + t);
+  await seed('bank', { value: 53.93, unit: 'ج', buy: 53.83, sell: 53.93, date_text: '27 ديسمبر 2026' });
+  ok('مصدر البنك واقع: آخر سعر بتاريخه، مش شرطة');
   // ٤) الرقم محسوب من الأونصة (الصاغة نفسها ماجاتش): الكارت بيقول «محسوب» ومش «صاغة»
   await seed('gold', { value: 4378, unit: 'ج', text: 'محسوب من الأونصة العالمية × الدولار', computed: true,
     gram21_sell: 4378, sagha_usd: 55.3, checked_at: new Date().toISOString() });

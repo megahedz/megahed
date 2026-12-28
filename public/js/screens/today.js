@@ -120,7 +120,18 @@ export function liveNow(d) {
     : goldState === 'closed' ? `السوق مقفول${updHM ? ` · آخر تحديث ${updHM}` : ''}`
     : goldState === 'stale' ? `مش محدّث${updHM ? ` · آخر تحديث ${updHM}` : ''}`
     : `آخر تحديث ${updHM || '—'} القاهرة`;
-  const bank = f && f.ok ? Math.round(f.value * 100) / 100 : null;
+  // الدولار الرسمي: مصدره البنك المركزي لوحده. لو المصدر وقع، آخر سعر بيتحفظ في الكاش
+  // وبيتعرض مع تاريخه («آخر سعر معروف») بدل «—» — الرقم المتأخر أنفع من فراغ.
+  const bk = by.bank;
+  const bx = (bk && bk.ok && bk.extra) || {};
+  const bBuy = Number(bx.buy) > 0 ? Number(bx.buy) : null;
+  const bSell = Number(bx.sell) > 0 ? Number(bx.sell) : (Number(bx.value) > 0 ? Number(bx.value) : null);
+  const bFallback = bSell == null && x.bank_usd != null && Number(x.bank_usd) > 0 ? Number(x.bank_usd) : null;
+  const bankBuyV = bBuy;
+  const bankSellV = bSell != null ? bSell : bFallback;
+  const bankDate = bx.date_text || '';
+  const bankStale = !!(bk && bk.ok && bk.stale);
+  const bankNote = bankSellV == null ? '' : [bankBuyV != null ? 'شراء/بيع' : 'بيع', bankStale ? 'آخر سعر معروف' : bankDate].filter(Boolean).join(' · ');
   // كارت واحد للدهب: سعر الصاغة فوق، وتحته الجنيه الذهب ودولار البنك ودولار الصاغة — كل واحد
   // معلّم بوحدته. (كانوا كارت لوحدهم، وده اللي طلبه: يبقوا جوّه كارت الدهب نفسه.)
   const goldEl = document.getElementById('now-gold');
@@ -132,20 +143,24 @@ export function liveNow(d) {
     // بدل ما الصف يختفي فيبان كأنه ماكانش موجود.
     // تلات مصادر مختلفة، وكل واحد بيقول مصدره: البنك (رسمي) · السوق (حر) · الصاغة (شارع).
     // اللي مصدره مش موصول بيتكتب «—» بدل رقم محسوب يبان كأنه سعر بنك.
-    const bankV = x.bank_usd != null && Number(x.bank_usd) > 0 ? Number(x.bank_usd) : null;
     const marketV = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
     const shopV = x.sagha_usd != null && x.source === 'shop' ? Number(x.sagha_usd) : null;
     const dv = (v) => (v != null ? `${nf.format(v)} <small>ج/دولار</small>` : '<span class="muted13">—</span>');
-    rows.push(`<span class="urow"><i>دولار البنك</i><b>${dv(bankV)}</b></span>`);
-    rows.push(`<span class="urow"><i>دولار السوق</i><b>${dv(marketV)}</b></span>`);
-    rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${dv(shopV)}</b></span>`);
+    const bankNum = bankSellV == null ? null : (bankBuyV != null ? `${nf.format(bankBuyV)} / ${nf.format(bankSellV)}` : nf.format(bankSellV));
+    // الكارت كله مش متاح (مفيش دهب ولا أي دولار): مفيش صفوف فاضية، «مش متاح» لوحدها.
+    // إنما لو الكارت شغال وواحد بس من المصادر واقع، صفه بيفضل مكانه بـ«—».
+    if (g21 != null || bankNum != null || marketV != null || shopV != null) {
+      rows.push(`<span class="urow"><i>دولار البنك${bankNote ? ` <small>${esc(bankNote)}</small>` : ''}</i><b>${bankNum != null ? `${bankNum} <small>ج/دولار</small>` : '<span class="muted13">—</span>'}</b></span>`);
+      rows.push(`<span class="urow"><i>دولار السوق</i><b>${dv(marketV)}</b></span>`);
+      rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${dv(shopV)}</b></span>`);
+    }
     goldEl.className = 'ncard gold wide';
     goldEl.innerHTML = `<span class="nl">${computed ? 'الدهب · عيار 21 · محسوب' : 'الدهب · عيار 21 · صاغة'}</span>`
       + `<b class="nv">${g21 != null ? `${nf.format(g21)} <small>ج</small>` : '<span class="muted13">مش متاح</span>'}</b>`
       + `<span class="ns">${sub}</span>`
       + (rows.length ? `<span class="urows">${rows.join('')}</span>` : '');
     goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — والجنيه الذهب ٨ جرام عيار ٢١';
-    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g, f); }
+    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g, f, bk); }
   }
 }
 
@@ -235,12 +250,19 @@ export function saghaUsd(x = {}) {
   return null;
 }
 
-export function goldSheet(g, f) {
+export function goldSheet(g, f, bankItem) {
   const x = (g && g.extra) || {};
   const when = goldWhen(x.checked_at || x.at, { withDate: true });
-  // الدولارين اللي الكارت اتبنى عليهم: صف دايمًا موجود، ولو مصدره واقع بيقول السبب بدل ما يختفي
-  const bankVal = x.bank_usd != null && Number(x.bank_usd) > 0 ? Number(x.bank_usd) : null;
-  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankVal != null ? 'سعر البنك الرسمي' : 'مصدر البنك مش موصول'}</span></div><b>${bankVal != null ? `${nf.format(bankVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
+  // دولار البنك: من مصدر البنك المركزي لوحده (شراء وبيع + تاريخ السعر). لو المصدر مش رادّ
+  // بنعرض آخر سعر اتحفظ مع تاريخه بدل «—».
+  const bx = (bankItem && bankItem.ok && bankItem.extra) || {};
+  const bBuy = Number(bx.buy) > 0 ? Number(bx.buy) : null;
+  const bSell = Number(bx.sell) > 0 ? Number(bx.sell) : (Number(bx.value) > 0 ? Number(bx.value) : null);
+  const bStale = !!(bankItem && bankItem.ok && bankItem.stale);
+  const bankSub = bSell == null ? 'مصدر البنك المركزي مش رادّ'
+    : `البنك المركزي المصري${bx.date_text ? ` · سعر ${esc(bx.date_text)}` : ''}${bStale ? ' · آخر سعر معروف' : ''}`;
+  const bankVal = bSell;
+  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankSub}</span></div><b>${bankVal != null ? `${bBuy != null ? `شراء ${nf.format(bBuy)} / ` : ''}بيع ${nf.format(bankVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
   // السوق (الموازي) = سعر الـAPI اللي بنجيبه؛ البنك = مصدر بنك حقيقي، ولو مش موصول بيقول «—»
   const marketVal = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
   const marketRow = `<div class="row flat"><div class="t">دولار السوق<br><span class="muted13">سعر السوق الحر (مش سعر بنك)</span></div><b>${marketVal != null ? `${nf.format(marketVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
@@ -273,7 +295,7 @@ export function goldSheet(g, f) {
       ${saghaRow}
     </div>
     <div class="sub mt10">الأسعار دي <b>سعر الصاغة المصري</b> (بيع وشراء) من <b>api.gramaty.app</b>، وبتتحدّث كل دقيقة خلال ساعات السوق.
-    «دولار الصاغة» = سعر شراء جرام ٢٤ من المحل ÷ الجرام العالمي بالدولار (سعر الشارع)، و«دولار السوق» هو سعر السوق الحر، و«دولار البنك» سعر بنكي رسمي — تلات مصادر مختلفة ومابيتحسبوش من بعض.
+    «دولار الصاغة» = سعر شراء جرام ٢٤ من المحل ÷ الجرام العالمي بالدولار (سعر الشارع)، و«دولار السوق» هو سعر السوق الحر، و«دولار البنك» سعر البنك المركزي الرسمي (شراء/بيع) — تلات مصادر مختلفة ومابيتحسبوش من بعض.
     الأسعار من غير مصنعية ولا دمغة، فسعر المحل بيزيد عن كده.</div>
     <button class="btn alt mt10" id="goldclose">اقفل</button></div>`);
   const b = document.getElementById('goldclose');

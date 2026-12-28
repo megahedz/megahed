@@ -1097,7 +1097,7 @@ async function liveRefresh(only) {
   return got;
 }
 
-const LIVE_NUMBERS = ['weather', 'fx', 'gold'];
+const LIVE_NUMBERS = ['weather', 'fx', 'bank', 'gold'];
 const NEWS_KEYS = NEWS_TOPICS.map((t) => 'news:' + t.key);
 
 async function liveRows() {
