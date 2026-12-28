@@ -128,15 +128,18 @@ export function liveNow(d) {
     const rows = [];
     const pound = x.pound_sell != null ? x.pound_sell : x.pound_buy;
     if (pound != null) rows.push(`<span class="urow"><i>الجنيه الذهب <small>(٨ جم)</small></i><b>${nf.format(pound)} <small>ج.م</small></b></span>`);
-    if (bank != null) rows.push(`<span class="urow"><i>دولار البنك</i><b>${nf.format(bank)} <small>ج/دولار</small></b></span>`);
-    if (x.sagha_usd != null) rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${esc(String(x.sagha_usd))} <small>ج/دولار</small></b></span>`);
+    // الصفين دول أساس الكارت (هو بناه عليهم): بيظهروا دايمًا. لو مصدرهم واقع بنقول «غير متاح»
+    // بدل ما الصف يختفي فيبان كأنه ماكانش موجود.
+    const sagha = saghaUsd(x);
+    rows.push(`<span class="urow"><i>دولار البنك</i><b>${bank != null ? `${nf.format(bank)} <small>ج/دولار</small>` : '<span class="muted13">غير متاح</span>'}</b></span>`);
+    rows.push(`<span class="urow"><i>دولار الصاغة</i><b>${sagha != null ? `${esc(String(sagha))} <small>ج/دولار</small>` : '<span class="muted13">غير متاح</span>'}</b></span>`);
     goldEl.className = 'ncard gold wide';
     goldEl.innerHTML = `<span class="nl">${computed ? 'الدهب · عيار 21 · محسوب' : 'الدهب · عيار 21 · صاغة'}</span>`
       + `<b class="nv">${g21 != null ? `${nf.format(g21)} <small>ج</small>` : '<span class="muted13">مش متاح</span>'}</b>`
       + `<span class="ns">${sub}</span>`
       + (rows.length ? `<span class="urows">${rows.join('')}</span>` : '');
     goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — والجنيه الذهب ٨ جرام عيار ٢١';
-    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g); }
+    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g, f); }
   }
 }
 
@@ -217,9 +220,23 @@ async function loadServerMini(el) {
   el.classList.toggle('warn', (pct != null && pct >= 75 && pct < 90) || (down.length > 0 && !(pct != null && pct >= 90)));
 }
 
-export function goldSheet(g) {
+/** دولار الصاغة: من الفيد لو موجود، وإلا محسوب من جرام ٢٤ ÷ الجرام العالمي — وإلا null */
+export function saghaUsd(x = {}) {
+  if (x.sagha_usd != null && Number(x.sagha_usd) > 0) return x.sagha_usd;
+  const g24 = Number(x.gram24 ?? x.gram24_sell ?? x.value);
+  const usd = Number(x.usd_gram);
+  if (g24 > 0 && usd > 0) return Math.round((g24 / usd) * 100) / 100;
+  return null;
+}
+
+export function goldSheet(g, f) {
   const x = (g && g.extra) || {};
   const when = goldWhen(x.checked_at || x.at, { withDate: true });
+  // الدولارين اللي الكارت اتبنى عليهم: صف دايمًا موجود، ولو مصدره واقع بيقول السبب بدل ما يختفي
+  const bankVal = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
+  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankVal != null ? (f && f.text ? esc(String(f.text)) : 'سعر السوق') : 'المصدر مش رادّ دلوقتي'}</span></div><b>${bankVal != null ? `${nf.format(bankVal)} <small>ج</small>` : '<span class="muted13">غير متاح</span>'}</b></div>`;
+  const saghaVal = saghaUsd(x);
+  const saghaRow = `<div class="row flat"><div class="t">دولار الصاغة<br><span class="muted13">محسوب: جرام ٢٤ بالجنيه ÷ الجرام العالمي بالدولار</span></div><b>${saghaVal != null ? `${esc(String(saghaVal))} <small>ج</small>` : '<span class="muted13">غير متاح</span>'}</b></div>`;
   const row = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}</div><b>${nf.format(val)} <small>ج</small></b></div>`);
   // buy = اللي المشتري بيدفعه للمحل (المحل بيبيع بيه)، sell = اللي المحل بيشتري بيه
   const pair = (label, buy, sell) => (buy == null && sell == null ? '' : `<div class="row flat"><div class="t">${esc(label)}<br><span class="muted13">المحل بيبيع / بيشتري</span></div><b>${buy == null ? '—' : nf.format(buy)}${sell == null ? '' : ` / ${nf.format(sell)}`} <small>ج</small></b></div>`);
@@ -230,7 +247,6 @@ export function goldSheet(g) {
       ${pair('جرام 21', x.gram21_buy, x.gram21_sell)}
       ${pair('جرام 24', x.gram24_buy, x.gram24_sell)}
       ${pair('جرام 18', x.gram18_buy, x.gram18_sell)}
-      ${x.sagha_usd == null ? '' : `<div class="row flat"><div class="t">دولار الصاغة (محسوب)</div><b>${x.sagha_usd} <small>ج</small></b></div>`}
     <div class="mt10">
       ${row('جرام 24', x.gram24)}
       ${row('جرام 22', x.gram22)}
@@ -242,6 +258,8 @@ export function goldSheet(g) {
     <div>
       ${x.ounce_usd != null ? `<div class="row flat"><div class="t">الأونصة بالدولار</div><b>$${nf.format(x.ounce_usd)}</b></div>` : ''}
       ${x.usd_gram != null ? `<div class="row flat"><div class="t">الجرام العالمي بالدولار</div><b>$${esc(String(x.usd_gram))}</b></div>` : ''}
+      ${bankRow}
+      ${saghaRow}
     </div>
     <div class="sub mt10">الأسعار دي <b>سعر الصاغة المصري</b> (بيع وشراء) من <b>api.gramaty.app</b>، وبتتحدّث كل دقيقة خلال ساعات السوق.
     «دولار الصاغة» محسوب: جرام ٢٤ بالجنيه ÷ الجرام العالمي بالدولار، ومش سعر بنك.

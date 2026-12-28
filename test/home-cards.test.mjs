@@ -84,8 +84,20 @@ try {
   t = await home();
   const usd2 = await p.evaluate(() => document.getElementById('now-gold').innerText.replace(/\s+/g, ' '));
   assert.ok(usd2.includes('دولار البنك') && usd2.includes('53.83'), 'دولار البنك فضل · ' + usd2);
-  assert.ok(!usd2.includes('دولار الصاغة'), 'والصاغة الناقصة مابانتش · ' + usd2);
+  // الصف مابيختفيش لو مصدره ناقص: بيقول «غير متاح» — اختفاؤه كان بيخلي الكارت ناقص من غير سبب
+  assert.ok(usd2.includes('دولار الصاغة') && usd2.includes('غير متاح'), 'والصاغة الناقصة بتقول «غير متاح» · ' + usd2);
   ok('سعر ناقص: بيبان ناقص لوحده، والتانيين زي ما هما');
+  // ٦) الشيت: الدولارين موجودين بالاسم، ولو واحد ناقص بيقول «غير متاح» مش بيختفي
+  await seed('gold', { value: 5605, unit: 'ج', gram21_sell: 5605, gram24: 6405, usd_gram: 116.31, checked_at: new Date().toISOString() });
+  await seed('fx', { value: 53.83, unit: 'ج', text: 'سعر السوق' });
+  await home();
+  await p.evaluate(() => document.getElementById('now-gold').click());
+  await sleep(400);
+  const sheetTxt = await p.evaluate(() => (document.getElementById('sheetwrap') || document.body).innerText.replace(/\s+/g, ' '));
+  assert.ok(sheetTxt.includes('دولار البنك') && sheetTxt.includes('53.83'), 'الشيت فيه دولار البنك برقمه · ' + sheetTxt.slice(0, 300));
+  assert.ok(sheetTxt.includes('دولار الصاغة') && sheetTxt.includes('55.07'), 'ودولار الصاغة محسوب (6405 ÷ 116.31 = 55.07) · ' + sheetTxt.slice(0, 300));
+  ok('الشيت: دولار البنك ودولار الصاغة موجودين بالاسم والرقم، والصاغة بتتحسب لو الفيد ناقص');
+
   // ٦) كارت الورد وقسم «مواعيد قريبة» اتشالوا من الرئيسية (طلبه ٢٧ ديسمبر):
   // الورد في «العادات»، والمواعيد في «النهارده» تحت — مفيش نفس الحاجة مرتين.
   const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
