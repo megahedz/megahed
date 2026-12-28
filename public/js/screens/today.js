@@ -310,7 +310,7 @@ export function goldSheet(g, f, bankItem) {
   const calcRow = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}<br><span class="muted13">محسوب من الأونصة × الدولار — مش سعر محل</span></div><b>${nf.format(val)} <small>ج</small></b></div>`);
   const pair = (label, ask, bid) => (ask == null && bid == null ? '' : `<div class="row flat"><div class="t">${esc(label)}<br><span class="muted13">سعر المحل</span></div><b>${ask == null ? '—' : `بيبيع ${nf.format(ask)}`}${bid != null && bid !== ask ? `<br><small>بيشتري ${nf.format(bid)}</small>` : ''} <small>ج</small></b></div>`);
   sheet(`<div class="f"><h2>${isCalc ? 'الدهب النهارده · محسوب' : 'الدهب النهارده · صاغة'}</h2>
-    <div class="sub">${when ? `آخر تحديث ${esc(when)} القاهرة` : 'مش متاح'}</div>
+    <div class="sub">${isCalc ? `محسوب دلوقتي${when ? ` · ${esc(when)}` : ''} — سعر المحل مش رادّ` : (when ? `آخر تحديث ${esc(when)} القاهرة` : 'مش متاح')}</div>
     <div class="mt10">
       ${isCalc
         ? [calcRow('الجنيه الذهب (٨ جرام عيار ٢١)', x.pound_sell ?? x.pound_buy),
