@@ -53,6 +53,23 @@ try {
   assert.match(second.stdout, /موجودة خلاص/, 'وبيقول إنها موجودة');
   ok('التكرار: تشغيل تاني مابيزوّدش صف واحد وبيقول إنها موجودة');
 
+  // إشعار واحد بس: موعد الامتحان مابيضربش تنبيه وقت بدايته، والتذكير اللي قبله بيفضل
+  {
+    const now = new Date();
+    const cairo = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    const hm = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    const anHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+    const today = cairo(now), at = hm(anHourAgo);
+    const examId = (await him('POST', '/api/appointments', { title: 'امتحان تجربة — مشروع', kind: 'other', days: [], on_date: today, start: at })).body.id;
+    const plainId = (await him('POST', '/api/appointments', { title: 'موعد تجربة عادي', kind: 'other', days: [], on_date: today, start: at })).body.id;
+    const due = (await him('GET', '/api/reminders/due')).body.items.map((i) => i.key);
+    assert.ok(!due.includes('appt:' + examId), 'موعد الامتحان مابيضربش تنبيه وقت بدايته');
+    assert.ok(due.includes('appt:' + plainId), 'أي موعد تاني بيضرب زي العادي');
+    const day = (await him('GET', '/api/habits?day=' + today)).body;
+    assert.ok(day.schedules.some((x) => x.title === 'امتحان تجربة — مشروع'), 'والامتحان لسه ظاهر في يومه');
+    ok('إشعار واحد: الامتحان مابينبّهش ٨ الصبح، وبيظهر في يومه زي أي موعد');
+  }
+
   // البرنامج نفسه بيشوف الامتحان في يومه (زي أي موعد)، ومش في يوم تاني
   const onExamDay = (await him('GET', '/api/habits?day=2027-01-02')).body;
   assert.ok(onExamDay.schedules.some((s) => s.title.includes('التربية الدينية')), 'الامتحان بيظهر في يومه');

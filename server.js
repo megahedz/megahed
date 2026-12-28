@@ -3039,6 +3039,8 @@ route('GET', '/api/adhkar', {}, ({ query }) => {
 // A note on an appointment is pushed to the other person in the household; when they open the
 // appointments screen the app marks it seen, and that push goes back to whoever wrote it.
 const SCHED_KINDS = ['training', 'nursery', 'other'];
+// عنوان موعد الامتحان: «امتحان أحمد — ...». التذكير بتاعه عنوانه «تذكير: امتحان ...» فمابيتأثرش.
+const EXAM_TITLE = /^امتحان\s/;
 // on_date: الموعد اللي بيوم واحد (امتحان) مالوش أيام أسبوع، فالتاريخ هو اللي بيقول إمتى
 const schedOut = (r) => ({ id: r.id, title: r.title, kind: r.kind, days: r.days, start: r.start_time, end: r.end_time, place: r.place, active: r.active, who: r.user_id ? r.who : null, on_date: r.on_date || null });
 
@@ -3793,6 +3795,10 @@ route('POST', '/api/notify/now-test', {}, async ({ user }) => {
            OR s.on_date = $3::date)`, user.household_id, dk, day);
   for (const a of appts) {
     if (a.user_id && a.user_id !== user.id) continue;
+    // الامتحانات مابتنبّهش وقت بدايتها: التنبيه بييجي الليلة اللي قبلها (٧ م)، و٨ الصبح
+    // والامتحان بيبدأ مش تنبيه مفيد — طلبه: إشعار واحد لكل امتحان. الموعد نفسه بيفضل ظاهر
+    // في يومه وفي الشاشة، اللي بيتشال هو التنبيه بتاع لحظة البداية بس.
+    if (EXAM_TITLE.test(a.title)) continue;
     const at = hhmmMin(a.at);
     if (nowMin < at) continue;                                  // لسه مجاش وقته
     if (nowMin - at > CATCHUP_MIN) continue;                    // أقدم من ١٢ ساعة
