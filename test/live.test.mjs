@@ -1,7 +1,7 @@
 // شريط «دلوقتي»: التحويل من ردّ المصدر للي الشريط بيرسمه. الردود دي اتسحبت فعلًا من المصادر
 // الأربعة ليلة ١٦ ديسمبر ٢٠٢٦، فالتست بيمشي على نفس الشكل اللي رجع، من غير أي طلب لبره.
 import assert from 'node:assert/strict';
-import { parseGoldenCircle, parseBtcCoingecko, parseBtcCoinbase, parseBtcKraken, parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseGoldLocal, parseGoldComputed, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
+import { parseGoldenCircle, parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseGoldLocal, parseGoldComputed, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
 
 // --- الحرارة: open-meteo، إسكندرية، ١٧.٤ في يوم ١٧ ديسمبر ---
 // رد open-meteo بشكل حقيقي (نفس الحقول اللي بيرجعها)، عشان التست يمشي على الشكل اللي جاي مش على اختراع
@@ -151,20 +151,8 @@ assert.ok(gc.shop_factor > 1.02 && gc.shop_factor < 1.05, 'وفرق المحل �
 assert.throws(() => parseGoldenCircle({}), /prices/, 'رد من غير أسعار بيفشل');
 console.log('ok جولدن سيركل: بيع/شراء كل عيار + وقت التحديث + فرق المحل، والرد الناقص بيفشل');
 
-// --- البيتكوين: مصدر أساسي وبديلين، وكلهم بالدولار ---
-const bt1 = parseBtcCoingecko({ bitcoin: { usd: 48725, last_updated_at: 1798472244 } });
-assert.equal(bt1.usd, 48725, 'coingecko: السعر بالدولار');
-assert.equal(bt1.source, 'coingecko');
-assert.equal(bt1.at, new Date(1798472244 * 1000).toISOString(), 'ووقت تحديث المصدر نفسه');
-const bt2 = parseBtcCoinbase({ data: { amount: '48685.72', base: 'BTC', currency: 'USD' } });
-assert.equal(bt2.usd, 48685.72); assert.equal(bt2.source, 'coinbase');
-const bt3 = parseBtcKraken({ result: { XXBTZUSD: { c: ['48690.10000', '0.00031684'] } } });
-assert.equal(bt3.usd, 48690.1); assert.equal(bt3.source, 'kraken');
-assert.throws(() => parseBtcCoingecko({}), /بيتكوين/, 'رد ناقص بيفشل مش بيخترع سعر');
-console.log('ok البيتكوين: تلات مصادر بالدولار، وقت تحديث المصدر، والرد الناقص بيفشل');
-
 // --- الكروت والأخبار: تلات أرقام + ستة مواضيع، كل واحد ليه مصدره ---
-assert.deepEqual(LIVE_KEYS.slice(0, 5), ['weather', 'fx', 'bank', 'btc', 'gold'], 'الأرقام الخمسة الأول: حرارة، سوق، بنك، بيتكوين، دهب');
+assert.deepEqual(LIVE_KEYS.slice(0, 4), ['weather', 'fx', 'bank', 'gold'], 'الأرقام الأربعة الأول: حرارة، سوق، بنك، دهب');
 for (const key of LIVE_KEYS) {
   assert.ok(SOURCES[key].title && SOURCES[key].source, `${key}: لازم يكون ليه اسم ومصدر`);
   assert.equal(typeof SOURCES[key].fetch, 'function');

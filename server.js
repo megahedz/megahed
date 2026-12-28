@@ -1120,10 +1120,7 @@ async function liveRefresh(only) {
   return got;
 }
 
-const LIVE_NUMBERS = ['weather', 'fx', 'bank', 'gold', 'btc'];
-// البيتكوين ليه إيقاعه: مرة كل ٥ دقايق بس (طلب المستخدم)، فبيتسحب بره السحب الكبير
-// اللي كل ساعة — غير أول سحب بعد ما البرنامج يقوم، عشان يبقى عنده رقم من أول لحظة.
-const LIVE_HOURLY = LIVE_NUMBERS.filter((k) => k !== 'btc');
+const LIVE_NUMBERS = ['weather', 'fx', 'bank', 'gold'];
 const NEWS_KEYS = NEWS_TOPICS.map((t) => 'news:' + t.key);
 
 async function liveRows() {
@@ -1191,8 +1188,7 @@ async function liveData() {
 route('GET', '/api/live', {}, async ({ user }) => {
   const data = await liveData();
   // أول ما البرنامج يقوم أو لو الشريط فاضي: سحب في الخلفية، والرد باللي موجود دلوقتي
-  // البيتكوين معليهوش دور هنا: ليه مؤقت ٥ دقايق خاص بيه، فمش عايزين سحب زيادة عليه
-  if (!LIVE_OFF && data.items.some((i) => i.stale && i.key !== 'btc')) liveRefresh(LIVE_HOURLY).catch((e) => console.error('live refresh failed:', e.message));
+  if (!LIVE_OFF && data.items.some((i) => i.stale)) liveRefresh().catch((e) => console.error('live refresh failed:', e.message));
   return data;
 });
 
@@ -4599,9 +4595,7 @@ migrate()
     // الشريط: سحب بعد الإقلاع بقليل، وبعد كده كل ساعة. لو السحب فشل، المحاولة الجاية بعد ساعة
     if (!LIVE_OFF) {
       setTimeout(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), 5000).unref();
-      setInterval(() => liveRefresh(LIVE_HOURLY).catch((e) => console.error('live refresh failed:', e.message)), LIVE_EVERY_MS).unref();
-      // البيتكوين بيتحرك بسرعة، فبنسحبه لوحده كل ٥ دقايق — ده أقصى معدل مسموح، والباقي بيفضل ساعة
-      setInterval(() => liveRefresh(['btc']).catch((e) => console.error('btc refresh failed:', e.message)), 5 * 60e3).unref();
+      setInterval(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), LIVE_EVERY_MS).unref();
     }
     // وقفات الشبكة اللي خلص وقتها بترجع لوحدها، كل دقيقة
     if (net.configured() && process.env.NET_RESTORE_INTERVAL_MINUTES !== '0') {
