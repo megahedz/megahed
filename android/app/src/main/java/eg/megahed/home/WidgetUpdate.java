@@ -154,6 +154,9 @@ final class WidgetUpdate {
             v.setTextColor(tId[i], ctx.getColor(on ? R.color.w_on_ink : R.color.w_ink));
         }
 
+        // أساس الـChronometer لازم يكون بنفس ساعة SystemClock.elapsedRealtime، مش وقت الحائط.
+        // (كان بياخد nextMs نفسه = epoch، فكان بيطلع «فاضل ٤٩٩٥٤٩ ساعة».)
+        long countBase = Countdown.chronometerBase(nextMs, now, android.os.SystemClock.elapsedRealtime());
         boolean ticking = nextMs > now && Build.VERSION.SDK_INT >= 24;
         if (size == 4) {
             // العداد جوّه خانة الصلاة الجاية نفسها: أضيق حاجة ممكنة، وباقي الخانات زي ما هي
@@ -161,7 +164,7 @@ final class WidgetUpdate {
             for (int i = 0; i < 5; i++) v.setViewVisibility(cId[i], View.GONE);
             if (ticking) {
                 v.setViewVisibility(cId[next], View.VISIBLE);
-                v.setChronometer(cId[next], nextMs, "باقي %s", true);
+                v.setChronometer(cId[next], countBase, "باقي %s", true);
                 v.setChronometerCountDown(cId[next], true);
             }
         } else {
@@ -174,7 +177,7 @@ final class WidgetUpdate {
             }
             if (ticking) {
                 v.setViewVisibility(R.id.w_count, View.VISIBLE);
-                v.setChronometer(R.id.w_count, nextMs, "فاضل %s", true);
+                v.setChronometer(R.id.w_count, countBase, "فاضل %s", true);
                 v.setChronometerCountDown(R.id.w_count, true);
             } else {
                 v.setViewVisibility(R.id.w_count, View.GONE);

@@ -80,5 +80,40 @@ try {
   assert.ok(t.includes('مش سعر صاغة'), 'وبيقول صريح إنه مش سعر صاغة · ' + t);
   assert.ok(t.includes('4,378'), 'والرقم موجود · ' + t);
   ok('دهب محسوب: «محسوب من الأونصة العالمية» ومش «صاغة»');
+
+  // ٥) الفيد المحلي واقع ومعاه آخر سعر محل: الأرقام سعر واحد «محسوب» (مفيش بيبيع/بيشتري)،
+  //    ودولار الصاغة من آخر سعر محل معروف بتاريخه — مش «غير متاح»
+  await seed('gold', { value: 5467, computed: true, gram21_sell: 5467, gram21_buy: 5467, gram24_sell: 6247,
+    gram18_sell: 4686, pound_sell: 43732, pound_buy: 43732,
+    shop_last: { sagha_usd: 55.49, checked_at: '2026-12-27T21:59:03Z' }, checked_at: new Date().toISOString() });
+  t = await cardText();
+  assert.ok(t.includes('الجنيه الذهب (٨ جم) · محسوب') && !t.includes('بيبيع 43,732'), 'الجنيه المحسوب رقم واحد من غير لابل محل · ' + t);
+  assert.ok(t.includes('محسوب'), 'ومكتوب محسوب · ' + t);
+  assert.ok(t.includes('دولار الصاغة') && t.includes('55.49'), 'ودولار الصاغة من آخر سعر محل · ' + t);
+  assert.ok(t.includes('آخر سعر محل معروف'), 'ومكتوب إنه آخر سعر معروف · ' + t);
+  await p.evaluate(() => document.getElementById('now-gold').click());
+  await sleep(400);
+  const sheetCalc = await p.evaluate(() => (document.getElementById('sheetwrap') || document.body).innerText.replace(/\s+/g, ' '));
+  assert.ok(sheetCalc.includes('محسوب من الأونصة'), 'الشيت بيقول الأرقام محسوبة · ' + sheetCalc.slice(0, 400));
+  assert.ok(!sheetCalc.includes('بيبيع 5,467') && !sheetCalc.includes('بيبيع 43,732'), 'ومفيش لابل بيبيع على سعر محسوب · ' + sheetCalc.slice(0, 400));
+  assert.ok(sheetCalc.includes('دولار الصاغة') && sheetCalc.includes('55.49'), 'والشيت فيه دولار الصاغة من سعر المحل · ' + sheetCalc.slice(0, 400));
+  await p.evaluate(() => document.getElementById('goldclose').click());
+  await sleep(300);
+  ok('فيد واقع + آخر سعر محل: سعر واحد محسوب، ودولار الصاغة بتاريخه');
+
+  // ٦) فيد واقع ومفيش سعر محل خالص: سطر واحد صريح، مش «غير متاح» جنب معادلة
+  await seed('gold', { value: 5467, computed: true, gram21_sell: 5467, gram24_sell: 6247, gram18_sell: 4686,
+    pound_sell: 43732, checked_at: new Date().toISOString() });
+  await p.goto('about:blank');
+  await p.goto(base + '#/today', { waitUntil: 'networkidle0' });
+  await sleep(700);
+  await p.evaluate(() => document.getElementById('now-gold').click());
+  await sleep(400);
+  const sheetNo = await p.evaluate(() => (document.getElementById('sheetwrap') || document.body).innerText.replace(/\s+/g, ' '));
+  assert.ok(sheetNo.includes('مفيش سعر محل معروف'), 'بيقول صريح إن مفيش سعر محل · ' + sheetNo.slice(0, 400));
+  assert.ok(!sheetNo.includes('غير متاح'), 'ومفيش «غير متاح» جنب المعادلة · ' + sheetNo.slice(0, 400));
+  await p.evaluate(() => document.getElementById('goldclose').click());
+  await sleep(300);
+  ok('فيد واقع ومفيش سعر محل: سطر واحد صريح');
   console.log(`\n${n} حالات عدّت`);
 } catch (e) { console.error('FAILED', e); process.exitCode = 1; } finally { await browser.close(); if (client_) await client_.end().catch(() => {}); srv.kill(); await db.drop(); process.exitCode = process.exitCode || 0; }

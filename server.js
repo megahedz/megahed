@@ -1078,8 +1078,25 @@ async function liveRefresh(only) {
   const got = await fetchLive(only);
   for (const key of LIVE_KEYS) {
     const r = got[key];
-    if (r.ok) await q(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1,$2::jsonb, now(), true, NULL)
+    if (r.ok) {
+      // الدهب المحسوب من الأونصة (الفيد المحلي واقع): بنحفظ معاه آخر سعر محل معروف،
+      // عشان «دولار الصاغة» يفضل يتحسب من سعر المحل بتاريخه بدل ما يبقى «غير متاح».
+      if (key === 'gold' && r.body && r.body.computed) {
+        const prev = (await all(`SELECT body FROM live_cache WHERE key = 'gold'`))[0];
+        const b = prev && prev.body;
+        if (b && !b.computed && (b.source === 'shop' || b.sagha_usd != null)) {
+          r.body.shop_last = {
+            sagha_usd: b.sagha_usd ?? null,
+            gram21_ask: b.gram21_ask ?? null, gram21_bid: b.gram21_bid ?? null,
+            gram24_ask: b.gram24_ask ?? null, gram24_bid: b.gram24_bid ?? null,
+            pound_ask: b.pound_ask ?? null, pound_bid: b.pound_bid ?? null,
+            checked_at: b.checked_at || b.at || '',
+          };
+        }
+      }
+      await q(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1,$2::jsonb, now(), true, NULL)
       ON CONFLICT (key) DO UPDATE SET body=excluded.body, fetched_at=now(), ok=true, error=NULL`, key, JSON.stringify(r.body));
+    }
     // فشل: بنسجّل الخطأ بس، والقيمة القديمة ووقتها بيفضلوا زي ما هما
     else await q(`INSERT INTO live_cache (key, body, fetched_at, ok, error) VALUES ($1, NULL, NULL, false, $2)
       ON CONFLICT (key) DO UPDATE SET ok=false, error=excluded.error`, key, r.error);
