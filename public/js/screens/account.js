@@ -17,7 +17,7 @@ export async function accountView() {
   <div class="mnav"><b>حسابك</b><span></span></div>
   <section class="card"><h2>التنبيهات</h2>
     <div class="row flat pushrow"><div><div class="t" id="pushtitle">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m" id="pushsub">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
-    ${ps.on ? '' : '<button class="btn alt sm" id="pushon">شغّل</button>'}${shellNotify() ? '<button class="btn alt sm" id="pushtest">جرّب إشعار دلوقتي</button>' : ''}${ps.on ? '<button class="btn ghost sm" id="serverpush">جرّب من السيرفر</button><button class="link muted13" id="pushoff">اقفل</button>' : ''}
+    ${ps.on ? '' : '<button class="btn alt sm" id="pushon">شغّلي</button>'}${shellNotify() ? '<button class="btn alt sm" id="pushtest">جرّبي إشعار دلوقتي</button>' : ''}${ps.on ? '<button class="btn ghost sm" id="serverpush">جرّبي من السيرفر</button><button class="link muted13" id="pushoff">اقفلي</button>' : ''}
     ${shellNotify() ? '<button class="btn ghost sm" id="notifguide">دليل التشغيل</button>' : ''}</div>
     <div class="sub mt8" id="pushdiag"></div>
     <div class="sub mt8" id="pollline"></div>
@@ -74,14 +74,14 @@ export async function accountView() {
     // من غير إذن أندرويد مفيش إشعار بيطلع أصلاً، مهما عملت الخدمة.
     const fixes = [];
     if (!raw || !raw.perm || !raw.allowed) {
-      fixes.push(['notif', 'افتح إعدادات إشعارات التطبيق', 'أندرويد رافض إشعارات التطبيق ده. من الشاشة اللي هتفتح: الإشعارات ← اسمح.']);
+      fixes.push(['notif', 'افتحي إعدادات إشعارات التطبيق', 'أندرويد رافض إشعارات التطبيق ده. من الشاشة اللي هتفتح: الإشعارات ← اسمحي.']);
     }
     // القناة نفسها مكتومة: القناة بتتعمل مرة واحدة، واسمها القديم كان زي قناة الخدمة بالظبط،
     // فممكن يكون كتم «تذكيرات البيت» بالغلط وهو فاكر إنه بيكتم سطر الخدمة.
-    if (raw && Number(raw.ch) === 0) fixes.push(['channel', 'افتح قناة التذكيرات', 'قناة «تذكيرات البيت» مكتومة من إعدادات أندرويد. من الشاشة اللي هتفتح: خلّيها مسموحة.']);
-    if (raw && raw.exact === false) fixes.push(['exact', 'اسمح بالمنبّهات الدقيقة', 'أندرويد مش مدّي إذن المنبّهات الدقيقة، فالتذكير ممكن يتأخر دقايق.']);
-    if (raw && raw.batt === false) fixes.push(['battery', 'افتح إعدادات البطارية', 'أندرويد ممكن يقفل الخدمة وهي شغالة. استثني التطبيق من تحسين البطارية.']);
-    fixes.push(['app', 'افتح إعدادات التطبيق', 'لو فيه حاجة تانية مقفولة (بيانات في الخلفية، أو بدء تشغيل تلقائي).']);
+    if (raw && Number(raw.ch) === 0) fixes.push(['channel', 'افتحي قناة التذكيرات', 'قناة «تذكيرات البيت» مكتومة من إعدادات أندرويد. من الشاشة اللي هتفتح: خلّيها مسموحة.']);
+    if (raw && raw.exact === false) fixes.push(['exact', 'اسمحي بالمنبّهات الدقيقة', 'أندرويد مش مدّي إذن المنبّهات الدقيقة، فالتذكير ممكن يتأخر دقايق.']);
+    if (raw && raw.batt === false) fixes.push(['battery', 'افتحي إعدادات البطارية', 'أندرويد ممكن يقفل الخدمة وهي شغالة. استثني التطبيق من تحسين البطارية.']);
+    fixes.push(['app', 'افتحي إعدادات التطبيق', 'لو فيه حاجة تانية مقفولة (بيانات في الخلفية، أو بدء تشغيل تلقائي).']);
     pdl.insertAdjacentHTML('beforeend', fixes.map(([k, label, why]) =>
       `<div class="mt8"><button class="btn alt sm" data-fix="${k}">${esc(label)}</button><div class="sub mt6">${esc(why)}</div></div>`).join(''));
     // «افحص الودجت»: نفس اللي اللانشر بيعمله — بيفتح الـlayouts من غير ثيم البرنامج، وبيبني
@@ -104,7 +104,7 @@ export async function accountView() {
       try {
         if (b.dataset.fix === 'exact') sn.askExact();
         else sn.settings(b.dataset.fix);
-      } catch { toast('افتح الإعدادات بالإيد من إعدادات الموبايل'); }
+      } catch { toast('افتحي الإعدادات بالإيد من إعدادات الموبايل'); }
     }); });
   });
   const ng = document.getElementById('notifguide');
@@ -124,15 +124,15 @@ export async function accountView() {
       + (latest != null ? `<br>اللي على السيرفر: <b>${esc(String(latest))}</b>${srv.sha ? ` (${esc(String(srv.sha))})` : ''}` : '')
       // الريل الأقدم من السيرفر: مابنعرضوش كتحديث، بنقوله بصراحة
       + (srv && srv.behind
-        ? `<br><b>النسخة الجاهزة على السيرفر أقدم من الكود اللي شغال عليه</b>${srv.running ? ` (${esc(String(srv.running))})` : ''}. مش هننزّلها — استنى بناء جديد.`
+        ? `<br><b>النسخة الجاهزة على السيرفر أقدم من الكود اللي شغال عليه</b>${srv.running ? ` (${esc(String(srv.running))})` : ''}. مش هننزّلها — استني بناء جديد.`
         : newer ? '<br>فيه نسخة أحدث جاهزة.' : (cur != null && latest != null ? '<br>إنت على آخر نسخة.' : ''));
     if (newer && sh && !(srv && srv.behind)) {
       const b = document.createElement('button');
-      b.className = 'btn alt sm'; b.id = 'appupd'; b.textContent = 'حدّث التطبيق'; b.style.marginTop = '10px';
+      b.className = 'btn alt sm'; b.id = 'appupd'; b.textContent = 'حدّثي التطبيق'; b.style.marginTop = '10px';
       b.onclick = () => {
         const r = String(sh.install() || '');
         toast(r === 'downloading' ? 'بنزّل النسخة الجديدة، وشاشة التسطيب هتفتح لوحدها' :
-          r === 'perm' ? 'أندرويد محتاج إذن مرة واحدة: اسمح لـ Megahed\'s Home إنه يثبّت تطبيقات، وبعد كده كل التحديثات بتعدي' :
+          r === 'perm' ? 'أندرويد محتاج إذن مرة واحدة: اسمحي لـ Megahed\'s Home إنه يثبّت تطبيقات، وبعد كده كل التحديثات بتعدي' :
           r === 'current' ? 'إنت على آخر نسخة' :
           r === 'noauth' ? 'سجّل دخول الأول' : 'التحديث مش عارف يبدأ دلوقتي');
       };
@@ -147,7 +147,7 @@ export async function accountView() {
       if (!lg.polls.length) box.textContent = 'الموبايل لسه ماسألش السيرفر ولا مرة.';
       else {
         const hm = (s) => { const t = new Date(s); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
-        box.innerHTML = lg.polls.slice(0, 3).map((p) => `<div>آخر سؤال (من سجل السيرفر) ${hm(p.at)} · رجّع ${nf.format(p.n)} ${p.n === 1 ? 'بند' : 'بنود'}</div>`).join('');
+        box.innerHTML = lg.polls.slice(0, 3).map((p) => `<div>آخر سؤال (من سجلي السيرفر) ${hm(p.at)} · رجّع ${nf.format(p.n)} ${p.n === 1 ? 'بند' : 'بنود'}</div>`).join('');
       }
     }
   } catch { /* الشاشة بتفضل شغالة */ }
@@ -177,13 +177,13 @@ export async function accountView() {
       alBox.innerHTML = bits.map((b, i) => `<div class="goldmt4"${i ? '' : ''}>${esc(b)}</div>`).join('');
       if (a.exact_allowed === false) {
         const b = document.createElement('button');
-        b.className = 'btn alt sm'; b.textContent = 'اسمح بالمنبّهات الدقيقة'; b.style.marginTop = '10px';
+        b.className = 'btn alt sm'; b.textContent = 'اسمحي بالمنبّهات الدقيقة'; b.style.marginTop = '10px';
         b.onclick = () => { try { sn.askExact(); } catch { toast('من إعدادات الموبايل: التطبيقات ← Megahed\'s Home ← المنبّهات والتذكيرات'); } };
         alBox.after(b);
       }
       if (a.battery_ok === false) {
         const b = document.createElement('button');
-        b.className = 'btn alt sm'; b.textContent = 'اسمح بالبطارية'; b.style.marginTop = '10px';
+        b.className = 'btn alt sm'; b.textContent = 'اسمحي بالبطارية'; b.style.marginTop = '10px';
         b.onclick = () => { try { sn.askBattery(); } catch { toast('من إعدادات الموبايل: البطارية ← بدون قيود'); } };
         alBox.after(b);
       }
@@ -193,7 +193,7 @@ export async function accountView() {
   if (pwgo) pwgo.onclick = () => act(async () => {
     const old = String((document.getElementById('pwold') || {}).value || '');
     const nw = String((document.getElementById('pwnew') || {}).value || '');
-    if (!old || !nw) { toast('اكتب الباسورد القديم والجديد'); return; }
+    if (!old || !nw) { toast('اكتبي الباسورد القديم والجديد'); return; }
     await api('POST', '/api/password', { old, new: nw });
     toast('اتغيّر. سجّل دخول تاني بالباسورد الجديد.');
     state.me = null; go('#/');
@@ -212,17 +212,17 @@ export async function accountView() {
   // B5: إشعار حقيقي من السيرفر — بيتحط تذكير وقته عدّى، والفون بيسحبه في سؤاله الدوري
   const sp = document.getElementById('serverpush'); if (sp) sp.onclick = () => act(async () => {
     const r = await api('POST', '/api/notify/now-test', {});
-    toast(`السيرفر حط تذكير الساعة ${r.at} — هيوصلك مع سحب الفون (خلال دقايق)`);
+    toast(`السيرفر حطي تذكير الساعة ${r.at} — هيوصلك مع سحب الفون (خلال دقايق)`);
   });
   const pt = document.getElementById('pushtest'); if (pt) pt.onclick = () => act(async () => {
     const sn = shellNotify();
     if (!sn) { toast('التجربة دي في التطبيق بس'); return; }
     const r = String(sn.test() || '');
-    toast(r === 'sent' ? 'الإشعار جايلك بعد ٥ ثواني. اقفل البرنامج وشوفه وهو مقفول.' :
-      r === 'no_perm' ? 'أندرويد مش مدي للتطبيق إذن الإشعارات. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' :
+    toast(r === 'sent' ? 'الإشعار جايلك بعد ٥ ثواني. اقفلي البرنامج وشوفيه وهو مقفول.' :
+      r === 'no_perm' ? 'أندرويد مش مدي للتطبيق إذن الإشعارات. افتحي إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' :
       r === 'blocked' ? 'الإشعارات مقفولة من إعدادات الموبايل للتطبيق ده.' :
       r === 'channel_off' ? 'قناة التذكيرات مقفولة في إعدادات الإشعارات.' :
-      r === 'no_exact' ? 'أندرويد مش مدّي إذن المنبّهات الدقيقة. افتح: إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← المنبّهات والتذكيرات ← اسمح.' : 'التجربة ماجاتش');
+      r === 'no_exact' ? 'أندرويد مش مدّي إذن المنبّهات الدقيقة. افتحي: إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← المنبّهات والتذكيرات ← اسمحي.' : 'التجربة ماجاتش');
   });
   // الأجهزة: كل واحد بيتشال من هنا، والتوكن بتاعه بيبقى لاغي في الساعة دي
   // من أنهي عنوان التطبيق فاتح دلوقتي: شبكة البيت، تيلسكيل، ولا الفانل العام — واللي اترد منه
@@ -265,7 +265,7 @@ function bioCard() {
   let on = false;
   try { on = !!(sn.bioOn && sn.bioOn()); } catch { on = false; }
   return `<section class="card"><h2>قفل البرنامج</h2>
-    <div class="row flat"><div><div class="t">افتح البرنامج بالبصمة</div><div class="m">البصمة بتحرس فتح البرنامج على الجهاز ده. البصمة نفسها مابتتخزنش، ولو شيلتها من الموبايل بيرجع يطلب باسورد حسابك.</div></div>
+    <div class="row flat"><div><div class="t">افتحي البرنامج بالبصمة</div><div class="m">البصمة بتحرس فتح البرنامج على الجهاز ده. البصمة نفسها مابتتخزنش، ولو شيلتها من الموبايل بيرجع يطلب باسورد حسابك.</div></div>
     <button class="btn ${on ? 'alt' : ''} sm" id="biotoggle">${on ? 'اقفله' : 'شغّله'}</button></div>
   </section>`;
 }
@@ -294,7 +294,7 @@ async function loadTotp() {
 
 function totpOn() {
   const s = sheet(`<div class="f"><h2>تفعيل التحقق بخطوتين</h2>
-    <div class="sub">اكتب باسوردك الأول، وبعدها هتشوف QR تمسحه بالأبليكيشن.</div>
+    <div class="sub">اكتبي باسوردك الأول، وبعدها هتشوف QR تمسحه بالأبليكيشن.</div>
     <input name="password" type="password" placeholder="الباسورد" autocomplete="current-password" dir="auto">
     <button class="btn" id="tnext">التالي</button>
     <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
@@ -308,12 +308,12 @@ function totpOn() {
 
 function totpScan({ secret, qr }) {
   const pretty = String(secret).replace(/(.{4})/g, '$1 ').trim();
-  const s = sheet(`<div class="f"><h2>امسح الكود</h2>
-    <div class="sub">افتح أبليكيشن المصادقة وامسح الـQR. لو مش عارف تصوّره، اكتب المفتاح بالإيد.</div>
+  const s = sheet(`<div class="f"><h2>امسحي الكود</h2>
+    <div class="sub">افتحي أبليكيشن المصادقة وامسح الـQR. لو مش عارفة تصوّريه، اكتبي المفتاح بالإيد.</div>
     <div class="qrbox">${qr}</div>
     <div class="sub mt6">المفتاح (لو محتاج تكتبه):</div>
     <pre class="keyline" dir="ltr">${esc(pretty)}</pre>
-    <div class="sub mt6">وبعدها اكتب الكود اللي الأبليكيشن بيظهره:</div>
+    <div class="sub mt6">وبعدها اكتبي الكود اللي الأبليكيشن بيظهره:</div>
     <input name="code" inputmode="numeric" placeholder="٦ أرقام" dir="ltr" autocomplete="one-time-code">
     <button class="btn" id="tcode">خلّص التفعيل</button>
     <button class="btn ghost" id="cancelsheet" type="button">بعدين</button></div>`);
@@ -331,7 +331,7 @@ function totpCodes(codes) {
     <pre class="keyline codes" dir="ltr">${esc(text)}</pre>
     <button class="btn alt" id="tdl">نزّلهم ملف</button>
     <button class="btn alt" id="tprint">اطبعهم</button>
-    <button class="btn ghost" id="cancelsheet" type="button">حفظتهم، اقفل</button></div>`);
+    <button class="btn ghost" id="cancelsheet" type="button">حفظتهم، اقفلي</button></div>`);
   s.querySelector('#cancelsheet').onclick = () => { closeSheet(); render(); };
   s.querySelector('#tdl').onclick = () => {
     const a = document.createElement('a');

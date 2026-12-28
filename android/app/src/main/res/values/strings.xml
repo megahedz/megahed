@@ -17,12 +17,12 @@
   <string name="widget_dash">—</string>
   <string name="widget_mini_name">البيت — بسيط</string>
   <string name="widget_mini_desc">نسخة بسيطة للتجربة: سطر واحد بس — الصلاة الجاية</string>
-  <string name="lock_title">افتح البرنامج</string>
-  <string name="lock_sub">بصمة إصبعك أو وشّك — أو اكتب باسورد حسابك.</string>
+  <string name="lock_title">افتحي البرنامج</string>
+  <string name="lock_sub">بصمة إصبعك أو وشّك — أو اكتبي باسورد حسابك.</string>
   <string name="lock_bio">افتح بالبصمة</string>
-  <string name="lock_password">اكتب باسورد حسابي</string>
+  <string name="lock_password">اكتبي باسورد حسابي</string>
   <string name="lock_cancel">إلغاء</string>
-  <string name="lock_failed">مفتحش. جرّب البصمة تاني، أو اكتب باسورد حسابك.</string>
-  <string name="lock_setting">افتح البرنامج بالبصمة</string>
+  <string name="lock_failed">مفتحش. جرّبي البصمة تاني، أو اكتبي باسورد حسابك.</string>
+  <string name="lock_setting">افتحي البرنامج بالبصمة</string>
   <string name="lock_setting_sub">البصمة بتحرس فتح البرنامج على الجهاز ده. البصمة نفسها مابتتخزنش في البرنامج، ولو شيلتها من الموبايل بيرجع يطلب باسورد حسابك.</string>
 </resources>

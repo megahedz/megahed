@@ -20,13 +20,13 @@ function haveList() {
 const setHave = (list) => sessionStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX_HAVE)));
 const dropSug = () => { sug = { key: '', data: null }; };
 
-const ingField = () => '<form class="f" id="ingform"><input name="ing" placeholder="اكتب مكوّن (طماطم، بصل…)" aria-label="مكوّن" autocomplete="off" enterkeyhint="done"></form>';
+const ingField = () => '<form class="f" id="ingform"><input name="ing" placeholder="اكتبي مكوّن (طماطم، بصل…)" aria-label="مكوّن" autocomplete="off" enterkeyhint="done"></form>';
 
 const haveCard = (have, hint) => `<section class="card">
     <h2>مكونات عندك</h2>
     ${ingField()}
     ${have.length ? chips(have) : `<div class="sub">${esc(hint)}</div>`}
-    ${have.length ? '<button class="link fs13 mt8" id="clearings" type="button">امسح الكل</button>' : ''}
+    ${have.length ? '<button class="link fs13 mt8" id="clearings" type="button">امسحي الكل</button>' : ''}
   </section>`;
 
 const matchLine = (r) => {
@@ -78,19 +78,19 @@ export async function recipesView() {
   const d = have.length ? await api('GET', '/api/recipes?ingredients=' + encodeURIComponent(have.join(','))) : null;
 
   shell('recipes', `
-  <div class="mnav"><b>الغدا إيه؟</b><span class="sub">${have.length ? 'بمكوناتك' : 'اختار فئة'}</span></div>
-  ${haveCard(have, 'اكتب اللي عندك واضغط Enter. مش لازم التهجئة تكون مضبوطة.')}
+  <div class="mnav"><b>الغدا إيه؟</b><span class="sub">${have.length ? 'بمكوناتك' : 'اختاري فئة'}</span></div>
+  ${haveCard(have, 'اكتبي اللي عندك واضغط Enter. مش لازم التهجئة تكون مضبوطة.')}
   <section class="card">
     <h2>فئات</h2>
     <div class="chips wrap">${cats.map((c) => `<a class="chipx" href="#/recipes/cat/${c.id}">${esc(c.label)}</a>`).join('')}</div>
-    <div class="sub mt8">دوس على الفئة: تكتب فيها اللي عندك، وبعدها «اقترح عليا».</div>
+    <div class="sub mt8">دوسي على الفئة: تكتب فيها اللي عندك، وبعدها «اقترح عليا».</div>
   </section>
   ${d && d.unavailable ? `<section class="card"><h2>مش متاح دلوقتي</h2><div class="sub">${esc(d.reason || 'المصدر ماردّش.')}</div></section>` : ''}
   ${staleLine(d)}
   ${d && d.items.length ? `<section class="card"><h2>وصفات بمكوناتك (${nf.format(d.items.length)})</h2>
     ${d.items.map(recipeRow).join('')}
   </section>` : ''}
-  ${d && !d.items.length && !d.unavailable ? '<section class="card"><div class="empty">مفيش وصفات بالحاجات دي. جرّب تشيل مكوّن.</div></section>' : ''}
+  ${d && !d.items.length && !d.unavailable ? '<section class="card"><div class="empty">مفيش وصفات بالحاجات دي. جرّبي تشيل مكوّن.</div></section>' : ''}
   <div class="sub note3">الوصفات من Cookwala (مصدر مفتوح للقراءة). كل وصفة بتيجي بمصدرها وترخيصها ولينك صفحتها.</div>`);
 
   wireHave();
@@ -113,7 +113,7 @@ export async function categoryView(id) {
   const hintCard = shown && !shown.dishes.length ? `<section class="card">
         <div class="sub">مكتبتك انت لسه مفيش فيها طبق بالمكونات دي. تحب تضيف أطباقك؟
           تاب «الغدا إيه» تحت → كارت «مكتبة الأطباق» → «+ طبق جديد».</div>
-        <a class="btn alt sm btnlink mt10" href="#/meals">افتح مكتبة الأطباق</a>
+        <a class="btn alt sm btnlink mt10" href="#/meals">افتحي مكتبة الأطباق</a>
       </section>` : '';
 
   const results = shown
@@ -121,7 +121,7 @@ export async function categoryView(id) {
       ${shown.recipes.unavailable ? `<section class="card"><h2>وصفات</h2><div class="sub">${esc(shown.recipes.reason || 'المصدر ماردّش.')}</div></section>` : ''}
       ${shown.recipes.items.length ? `<section class="card"><h2>وصفات بمكوناتك (${nf.format(shown.recipes.items.length)})</h2>
         ${shown.recipes.items.map(recipeRow).join('')}
-      </section>` : (shown.recipes.unavailable ? '' : '<section class="card"><div class="empty">مفيش وصفة بالمكونات دي عند المصدر. جرّب مكوّن تاني.</div></section>')}
+      </section>` : (shown.recipes.unavailable ? '' : '<section class="card"><div class="empty">مفيش وصفة بالمكونات دي عند المصدر. جرّبي مكوّن تاني.</div></section>')}
       ${staleLine(shown.recipes)}
       <div class="sub note3">الاقتراح مبني على: ${shown.ingredients.map(esc).join('، ')}</div>`
     : `${d.unavailable ? `<section class="card"><h2>مش متاح دلوقتي</h2><div class="sub">${esc(d.reason || 'المصدر ماردّش.')}</div></section>` : ''}
@@ -132,14 +132,14 @@ export async function categoryView(id) {
 
   shell('recipes', `
   <div class="mnav"><a class="link" href="#/recipes">${ICON.chevron} الغدا إيه</a><b>${esc(cat.label)}</b></div>
-  ${haveCard(have, 'اكتب اللي عندك في البيت واضغط Enter، وبعدها دوس «اقترح عليا».')}
+  ${haveCard(have, 'اكتبي اللي عندك في البيت واضغط Enter، وبعدها دوسي «اقترح عليا».')}
   <div class="btnbar"><button class="btn" id="suggestbtn" type="button">اقترح عليا</button></div>
   ${results}`);
 
   wireHave();
   document.getElementById('suggestbtn').onclick = () => act(async () => {
     const hv = haveList();
-    if (!hv.length) { toast('اكتب مكوّن واحد على الأقل'); return; }
+    if (!hv.length) { toast('اكتبي مكوّن واحد على الأقل'); return; }
     const data = await api('GET', '/api/recipes/suggest?ingredients=' + encodeURIComponent(hv.join(',')));
     sug = { key: hv.join('|'), data };
     await render();
@@ -163,8 +163,8 @@ function recipeSheet(id, have) {
         : `<div class="sub">${esc(r.steps_note || 'الطريقة مش منشورة من المصدر.')}</div>`}
       ${r.link ? `<a class="btn alt sm btnlink mt10" href="${esc(r.link)}" target="_blank" rel="noopener">الطريقة الكاملة عند المصدر</a>` : ''}
       <div class="sub mt8">المصدر: ${esc(r.source)}${r.licence ? ` · ${esc(r.licence)}` : ''}</div>
-      <button class="btn mt10" id="addmiss">ضيف الناقص للمشتريات</button>
-      <button class="btn ghost" id="closesheet" type="button">اقفل</button></div>`);
+      <button class="btn mt10" id="addmiss">ضيفي الناقص للمشتريات</button>
+      <button class="btn ghost" id="closesheet" type="button">اقفلي</button></div>`);
     s.querySelector('#closesheet').onclick = closeSheet;
     s.querySelector('#addmiss').onclick = () => act(async () => {
       const out = await api('POST', `/api/recipes/${encodeURIComponent(id)}/missing-to-needs`, { have });

@@ -14,14 +14,14 @@ export const hasGrant = () => !!grant;
 /** بيسأل الباسورد ويفتح التحكم — شيت واحد بيستخدمه التحكم والحسابات */
 export function askPassword(what = 'التحكم في السيرفر') {
   const s = sheet(`<div class="player"><h2>${esc(what)}</h2>
-    <div class="sub">اكتب باسوردك. التصريح بيبقى صالح ٥ دقايق وبعدها بيطلب تاني.</div>
+    <div class="sub">اكتبي باسوردك. التصريح بيبقى صالح ٥ دقايق وبعدها بيطلب تاني.</div>
     <input id="ctlpass" type="password" placeholder="الباسورد" autocomplete="current-password" dir="auto" class="mt8">
     <div class="err" id="ctlerr"></div>
-    <div class="f two mt12"><button class="btn" id="ctlgo" type="button">افتح</button><button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div></div>`);
+    <div class="f two mt12"><button class="btn" id="ctlgo" type="button">افتحي</button><button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#ctlgo').onclick = () => act(async () => {
     const pw = String(s.querySelector('#ctlpass').value || '');
-    if (!pw) { s.querySelector('#ctlerr').textContent = 'اكتب الباسورد'; return; }
+    if (!pw) { s.querySelector('#ctlerr').textContent = 'اكتبي الباسورد'; return; }
     const r = await api('POST', '/api/control/unlock', { password: pw });
     grant = r.grant;
     closeSheet();
@@ -32,7 +32,7 @@ export function askPassword(what = 'التحكم في السيرفر') {
 
 /** أي نداء تحكم: لو التصريح خلص، بنقول للمستخدم يكتب الباسورد تاني بدل ما نقول «خطأ» */
 async function call(method, url, body) {
-  if (!grant) { askPassword(); throw new Error('اكتب الباسورد الأول'); }
+  if (!grant) { askPassword(); throw new Error('اكتبي الباسورد الأول'); }
   try {
     return await api(method, url, body, { 'x-mh-grant': grant });
   } catch (e) {
@@ -50,7 +50,7 @@ function confirmDanger({ title, what, ok, word }) {
   return new Promise((resolve) => {
     const s = sheet(`<div class="f"><h2>${esc(title)}</h2>
       <div class="sub">${what}</div>
-      ${word ? `<input name="c" placeholder="اكتب «${esc(word)}» للتأكيد" aria-label="تأكيد" autocomplete="off">` : ''}
+      ${word ? `<input name="c" placeholder="اكتبي «${esc(word)}» للتأكيد" aria-label="تأكيد" autocomplete="off">` : ''}
       <button class="btn danger" id="dyes">${esc(ok || 'أيوه، نفّذ')}</button>
       <button class="btn ghost" id="dno" type="button">لأ، رجوع</button></div>`);
     let done = false;
@@ -59,7 +59,7 @@ function confirmDanger({ title, what, ok, word }) {
     s.querySelector('#dyes').onclick = () => {
       if (word) {
         const typed = String(s.querySelector('[name=c]').value || '').trim();
-        if (typed !== word) { toast(`اكتب «${word}» زي ما هي عشان تأكد`); return; }
+        if (typed !== word) { toast(`اكتبي «${word}» زي ما هي عشان تأكدي`); return; }
       }
       finish(true);
     };
@@ -124,7 +124,7 @@ function bindControl(root) {
         what: act2 === 'stop'
           ? `الحاوية «${name}» هتقف. أي حاجة شغالة عليها هتقطع لحد ما ترجعها.`
           : `الحاوية «${name}» هترجع من الأول. أي حاجة جواها هتقف شوية.`,
-        ok: act2 === 'stop' ? 'أيوه، وقّفها' : 'أيوه، اعمل ريستارت',
+        ok: act2 === 'stop' ? 'أيوه، وقّفها' : 'أيوه، اعملي ريستارت',
       });
       if (!ok) return;
       const r = await call('POST', `/api/control/containers/${encodeURIComponent(name)}/${act2}`);
@@ -136,7 +136,7 @@ function bindControl(root) {
       const r = await call('GET', `/api/control/containers/${encodeURIComponent(name)}/logs`);
       const lines = Array.isArray(r.lines) ? r.lines : [];
       sheet(`<div class="player"><h2>لوج ${esc(name)}</h2><div class="scroll52"><pre class="keyline" dir="ltr">${esc(lines.join('\n') || r.why || 'مفيش')}</pre></div>
-        <button class="btn ghost mt12" id="cancelsheet" type="button">اقفل</button></div>`).querySelector('#cancelsheet').onclick = closeSheet;
+        <button class="btn ghost mt12" id="cancelsheet" type="button">اقفلي</button></div>`).querySelector('#cancelsheet').onclick = closeSheet;
     });
   });
 
@@ -182,8 +182,8 @@ export async function usersPanel() {
       <div class="cn">${esc(u.name)}${u.self ? ' (انت)' : ''}${u.role === 'owner' ? ' · صاحب البيت' : ''}</div>
       <div class="cm">${u.phone ? esc(u.phone.replace('+20', '0')) : esc(u.email)} · ${u.devices} جهاز${u.seen ? ' · آخر استخدام ' + esc(u.seen) : ''}${u.weak_password_ok ? ' · باسورد ضعيف' : ''}${u.locked ? ' · <b class="red">مقفول</b>' : ''}</div>
       <div class="cbtns">${u.self ? '' : (u.locked
-        ? `<button class="btn alt sm" data-unlock="1">افتح</button>`
-        : `<button class="btn alt sm" data-lock="1">اقفل</button>`)}
+        ? `<button class="btn alt sm" data-unlock="1">افتحي</button>`
+        : `<button class="btn alt sm" data-lock="1">اقفلي</button>`)}
         ${u.self ? '' : '<button class="link red13" data-del="1">شيله</button>'}</div>
     </div>`).join('')}
   </section>
@@ -233,7 +233,7 @@ function bindUsers(root) {
 async function controlSetup() {
   const cur = await api('GET', '/api/control/settings').catch(() => ({}));
   formSheet({
-    title: 'ظبط التحكم', submit: 'احفظ',
+    title: 'ظبط التحكم', submit: 'احفظي',
     fields: [
       { name: 'url', placeholder: 'عنوان الـwebhook', wide: true, value: cur.url || '', note: 'العنوان زي ما بتفتحه في المتصفح وبآخره /webhook/mh-control. التوكن هو بتاع Header Auth في n8n. اللي هنا بيكسب على .env.' },
       { name: 'token', placeholder: cur.token_set ? 'التوكن محفوظ — سيبها فاضية' : 'التوكن', wide: true },

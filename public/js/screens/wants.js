@@ -34,7 +34,7 @@ export function buySheet(w) {
     <input name="amount" inputmode="decimal" placeholder="المبلغ اللي اتدفع" value="${w.est ?? ''}" aria-label="المبلغ">
     <button class="btn alt" data-via="cash">كاش</button>
     <button class="btn alt" data-via="instalment">قسط على الكريديت كارد</button>
-    <div class="f two" id="monthsrow" hidden><input name="months" inputmode="numeric" placeholder="على كام شهر؟" value="6" aria-label="عدد الشهور"><button class="btn" data-via="instalment-go">ضيف القسط</button></div>
+    <div class="f two" id="monthsrow" hidden><input name="months" inputmode="numeric" placeholder="على كام شهر؟" value="6" aria-label="عدد الشهور"><button class="btn" data-via="instalment-go">ضيفي القسط</button></div>
     <button class="btn alt" data-via="invested">من المبلغ المستثمر</button>
     <button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div>`);
   const amount = () => s.querySelector('[name=amount]').value;

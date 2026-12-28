@@ -341,7 +341,7 @@ export function goldSheet(g, f, bankItem) {
       : `<div class="sub mt10">الأسعار دي <b>سعر الصاغة المصري</b> (بيع وشراء) من <b>api.gramaty.app</b>، وبتتحدّث كل دقيقة خلال ساعات السوق.
     «دولار الصاغة» = سعر بيع جرام ٢٤ من المحل ÷ الجرام العالمي بالدولار (سعر الشارع)، و«دولار السوق» هو سعر السوق الحر، و«دولار البنك» سعر البنك المركزي الرسمي (شراء/بيع) — تلات مصادر مختلفة ومابيتحسبوش من بعض.
     الأسعار من غير مصنعية ولا دمغة، فسعر المحل بيزيد عن كده.</div>`}
-    <button class="btn alt mt10" id="goldclose">اقفل</button></div>`);
+    <button class="btn alt mt10" id="goldclose">اقفلي</button></div>`);
   const b = document.getElementById('goldclose');
   if (b) b.onclick = closeSheet;
 }
@@ -368,7 +368,7 @@ export function routineSheet() {
   s.querySelector('#sheetform').onsubmit = (e) => {
     e.preventDefault(); const f = new FormData(s.querySelector('#sheetform'));
     const every = f.get('repeat') === 'every' ? Number(f.get('every') || 0) || null : null;
-    if (f.get('repeat') === 'every' && !every) { toast('اكتب كل كام يوم'); return; }
+    if (f.get('repeat') === 'every' && !every) { toast('اكتبي كل كام يوم'); return; }
     act(async () => {
       await api('POST', '/api/routines', { kind: f.get('kind'), title: f.get('title'), detail: f.get('detail'), days: every ? [] : pickedDays(s.querySelector('#sheetform')), every_days: every, at: f.get('at') || null, private: f.get('private') === 'on' });
       closeSheet(); toast('اتحفظ'); render();
@@ -424,7 +424,7 @@ export async function todayView() {
     <div class="mcline">${t.meals.lunch ? `<span>غدا · ${esc(splitMeal(t.meals.lunch).main)}</span>` : ''}${t.meals.lunch && splitMeal(t.meals.lunch).sweet ? `<span>حلو · ${esc(splitMeal(t.meals.lunch).sweet)}</span>` : ''}${t.meals.dinner ? `<span>عشا · ${esc(splitMeal(t.meals.dinner).main)}</span>` : ''}</div>
   </a>` : ''}
 
-  <section class="card qscard"><h2>روح على طول</h2>
+  <section class="card qscard"><h2>روحي على طول</h2>
     <div class="qgrid">${quickFor().map(([k, label]) => `<a class="qtile" href="#/${k}"><span class="itile hue-${SCREEN_HUE[k] || 'blue'}">${ICON[k] || ICON.menu}</span><span>${esc(label)}</span></a>`).join('')}</div>
   </section>
 
@@ -500,7 +500,7 @@ function coffeeCard(c) {
       return `<div class="crow"><div class="cname"><b>${esc(d.name)}</b><span>${nf.format(d.mg)} مجم للكوباية</span></div><div class="cups">${cups}</div>${ask}</div>`;
     }).join('')}
     <div class="cfoot${c.over ? ' over' : ''}"><span>تقديري النهارده <b>${nf.format(c.mg)} مجم</b></span><span>المرجع ${nf.format(c.limit)}</span><span>فاضل <b>${nf.format(left)}</b></span></div>
-    ${c.over ? `<div class="cwarn">عدّيت المرجع اليومي بـ${nf.format(c.mg - c.limit)} مجم — خفّف الباقي</div>` : ''}
+    ${c.over ? `<div class="cwarn">عدّيتي المرجع اليومي بـ${nf.format(c.mg - c.limit)} مجم — خفّفي الباقي</div>` : ''}
   </section>`;
 }
 

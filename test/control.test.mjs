@@ -114,7 +114,7 @@ try {
   await pgc.query(`INSERT INTO coffee (user_id, day, cups) VALUES ($1, '2026-12-20', 2)`, [herId]);
   const del = await g('DELETE', `/api/users/${herId}`);
   assert.equal(del.status, 409, 'حذف حساب ليه بيانات مرفوض');
-  assert.match((await del.json()).error, /اقفله بدل ما تحذفه/, 'وبيقول اقفله بدل ما تحذفه');
+  assert.match((await del.json()).error, /اقفليه بدل ما تحذفه/, 'وبيقول اقفليه بدل ما تحذفه');
   const clean = await g('DELETE', `/api/users/${added.id}`);
   assert.equal(clean.status, 200, 'والحساب اللي مالوش بيانات بيتحذف');
   ok('الحذف: مابيخليش بيانات يتيمة — الحساب اللي ليه صفوف بيترفض، والمالك مابيحذفش نفسه');

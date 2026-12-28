@@ -36,7 +36,7 @@ export async function rotationsView() {
       <div><div class="n">${nf.format(d.totals.remaining)}</div><div class="l">فاضل أدفعه</div></div>
       <div><div class="n">${nf.format(d.rotations.reduce((s, r) => s + r.collect_total, 0))}</div><div class="l">هستلمه</div></div></div></section>` : ''}
   <section class="card"><h2>جمعياتي</h2>
-    ${d.rotations.length ? d.rotations.map(rotationCard).join('') : '<div class="empty">ضيف جمعيتك: الشريك وعدد المشاركين ودوري أنا، والباقي بيتحسب لوحده</div>'}
+    ${d.rotations.length ? d.rotations.map(rotationCard).join('') : '<div class="empty">ضيفي جمعيتك: الشريك وعدد المشاركين ودوري أنا، والباقي بيتحسب لوحده</div>'}
   </section>
   <div class="sub note2">التنبيه بييجي الساعة ٩ صباحًا: يوم الشريك كل دور، و«دورك تستلم» في الدور اللي أنت بتستلم فيه.</div>`);
   document.getElementById('addrot').onclick = () => rotationForm();
@@ -45,7 +45,7 @@ export async function rotationsView() {
 
 function rotationForm(r = null) {
   formSheet({
-    title: r ? 'تعديل الجمعية' : 'جمعية جديدة', submit: r ? 'احفظ' : 'ضيف',
+    title: r ? 'تعديل الجمعية' : 'جمعية جديدة', submit: r ? 'احفظي' : 'ضيفي',
     fields: [
       { name: 'name', placeholder: 'اسم الجمعية (جمعية الشغل، جمعية العيلة…)', required: true, max: 80, wide: true, value: r ? r.name : '' },
       { name: 'share', placeholder: 'الشريك في الشهر', inputmode: 'decimal', value: r ? r.share : '' },
@@ -84,7 +84,7 @@ function rotationSheet(r) {
     ${r.note ? `<div class="sub">${esc(r.note)}</div>` : ''}
     <div class="cycs">${rows}</div>
     <div class="f two"><button class="btn alt" id="redit">تعديل</button><button class="btn ghost" id="rdel">مسح</button></div>
-    <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
+    <button class="btn ghost" id="cancelsheet" type="button">اقفلي</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#redit').onclick = () => { closeSheet(); rotationForm(r); };
   s.querySelector('#rdel').onclick = () => { if (!confirm('تمسح الجمعية وكل أدوارها؟')) return; act(async () => { await api('DELETE', `/api/rotations/${r.id}`); closeSheet(); toast('اتمسحت'); render(); }); };

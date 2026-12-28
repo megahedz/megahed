@@ -35,7 +35,7 @@ export function openGuide() {
         if (k === 'exact') sn.askExact();
         else if (k === 'service') sn.enable();
         else sn.settings(k === 'notif' ? 'notif' : k === 'channel' ? 'channel' : k === 'battery' ? 'battery' : 'app');
-      } catch { toast('افتح الإعدادات بالإيد من إعدادات الموبايل'); }
+      } catch { toast('افتحي الإعدادات بالإيد من إعدادات الموبايل'); }
     };
   });
 }
@@ -104,9 +104,9 @@ export async function shellDiag() {
   //   allowed = areNotificationsEnabled() — مفتاح إشعارات التطبيق في إعدادات النظام
   // الشل القديم مابيبعتش perm أصلاً، و«مش عارف» مش معناها «ممنوع».
   if (d.perm === undefined || d.perm === null) {
-    lines.push('الإذن: الشل ده مابيبعتش حالة الإذن — حدّث التطبيق عشان السطر ده يبان صح');
+    lines.push('الإذن: الشل ده مابيبعتش حالة الإذن — حدّثي التطبيق عشان السطر ده يبان صح');
   } else if (!d.perm) {
-    lines.push('الإذن: مرفوض من أندرويد — من غير إذن مفيش إشعار بيطلع، دوس «افتح إعدادات إشعارات التطبيق» تحت');
+    lines.push('الإذن: مرفوض من أندرويد — من غير إذن مفيش إشعار بيطلع، دوسي «افتحي إعدادات إشعارات التطبيق» تحت');
   } else if (d.allowed === false) {
     lines.push('الإذن: ممنوح للتطبيق، بس إشعارات التطبيق مقفولة من إعدادات النظام');
   } else {
@@ -141,7 +141,7 @@ export async function shellDiag() {
   };
   if (al && Array.isArray(al.booked) && al.booked.length) {
     const three = al.booked.slice(0, 3).map((b) => `${nameOf(b.key)} ${whenOf(b.key, b.at)}`).join(' · ');
-    lines.push(`المنبّهات المحجوزة على الفون (${al.n}): ${three}${al.exact ? '' : ' — مش دقيقة، اسمح بالمنبّهات الدقيقة'}`);
+    lines.push(`المنبّهات المحجوزة على الفون (${al.n}): ${three}${al.exact ? '' : ' — مش دقيقة، اسمحي بالمنبّهات الدقيقة'}`);
   } else if (al) lines.push('مفيش منبّه محجوز على الفون دلوقتي');
   for (const f of (Array.isArray(d.fires) ? d.fires : []).slice(0, 3)) {
     const late = Math.round((Number(f.fired) - Number(f.at)) / 60000);
@@ -169,13 +169,13 @@ export const urlB64 = (s) => { const pad = '='.repeat((4 - (s.length % 4)) % 4);
  */
 export function pushHeadline(d, ps) {
   if (!d || d.run === undefined) return null;
-  if (d.perm === false) return { on: false, title: 'مقفولة', sub: 'أندرويد مرفّض إذن الإشعارات للتطبيق. افتح إعدادات إشعارات التطبيق من تحت واسمح.' };
+  if (d.perm === false) return { on: false, title: 'مقفولة', sub: 'أندرويد مرفّض إذن الإشعارات للتطبيق. افتحي إعدادات إشعارات التطبيق من تحت واسمح.' };
   if (d.allowed === false) return { on: false, title: 'مقفولة', sub: 'الإذن ممنوح، بس إشعارات التطبيق مقفولة من إعدادات النظام.' };
   if (Number(d.ch) === 0) return { on: false, title: 'مقفولة', sub: 'قناة التذكيرات نفسها مقفولة في إعدادات الإشعارات.' };
-  if (d.run === false) return { on: false, title: 'واقفة', sub: 'مفيش حاجة بتسأل السيرفر دلوقتي. دوس «شغّل» وترجع تسأل كل دقيقة.' };
-  if (d.exact === false && d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة، والبطارية محسّنة. اسمح بالاتنين تحت عشان تيجي في وقتها.' };
-  if (d.exact === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة. اسمح له تحت عشان تيجي في وقتها.' };
-  if (d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'تحسين البطارية ممكن يقفل الخدمة. اسمح بالبطارية تحت.' };
+  if (d.run === false) return { on: false, title: 'واقفة', sub: 'مفيش حاجة بتسأل السيرفر دلوقتي. دوسي «شغّلي» وترجعي تسألي كل دقيقة.' };
+  if (d.exact === false && d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة، والبطارية محسّنة. اسمحي بالاتنين تحت عشان تيجي في وقتها.' };
+  if (d.exact === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'أندرويد مش مدّي إذن المنبّهات الدقيقة. اسمحي له تحت عشان تيجي في وقتها.' };
+  if (d.batt === false) return { on: true, title: 'شغالة، بس ممكن تتأخر', sub: 'تحسين البطارية ممكن يقفل الخدمة. اسمحي بالبطارية تحت.' };
   // الخدمة نفسها بتبعت رسالة الوقفة بالعربي (توكن مرفوض / مقفول / اتشال) — دي أدق من أي تخمين هنا
   if (d.auth) return { on: false, title: 'واقفة', sub: String(d.auth) };
   const code = Number(d.code) || 0;
@@ -186,7 +186,7 @@ export function pushHeadline(d, ps) {
     if (d.net === false && !onlineNow()) return { on: false, title: 'مفيش نت', sub: 'الموبايل مش على شبكة دلوقتي. أول ما ترجع، التذكيرات ترجع لوحدها.' };
     return { on: false, title: 'السيرفر مش رادّ', sub: 'الموبايل عليه نت، بس مفيش رد من السيرفر. بيحاول تاني كل دقيقة — والشبكة اللي اتجربت تحت.' };
   }
-  if (!d.ok) return { on: true, title: 'شغالة، بس السيرفر مش رادّ', sub: 'الخدمة شغالة وآخر سؤال للسيرفر فشل. شوف السطر اللي تحت.' };
+  if (!d.ok) return { on: true, title: 'شغالة، بس السيرفر مش رادّ', sub: 'الخدمة شغالة وآخر سؤال للسيرفر فشل. شوفي السطر اللي تحت.' };
   return { on: true, title: 'شغالة في وقتها', sub: 'بتوصل والبرنامج مقفول، والمنبّهات مسموحة.' };
 }
 
@@ -195,16 +195,16 @@ export async function pushState() {
   if (sn) {
     const st = String(sn.state());
     if (st === 'on') return { on: true, why: 'شغالة في التطبيق، وبتوصل والبرنامج مقفول.' };
-    if (st === 'blocked') return { on: false, why: 'مفعّلة في التطبيق، بس أندرويد رافض إشعاراته. افتح إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' };
+    if (st === 'blocked') return { on: false, why: 'مفعّلة في التطبيق، بس أندرويد رافض إشعاراته. افتحي إعدادات الموبايل ← التطبيقات ← Megahed\'s Home ← الإشعارات واسمح بها.' };
     // مفعّلة، بس الخدمة نفسها مش شغالة: مفيش حاجة بتسأل السيرفر، فمفيش تذكير بيوصل
-    if (st === 'stalled') return { on: false, why: 'مفعّلة، بس خدمة التذكيرات واقفة دلوقتي. دوس «شغّل» وهترجع تسأل السيرفر كل دقيقة.' };
+    if (st === 'stalled') return { on: false, why: 'مفعّلة، بس خدمة التذكيرات واقفة دلوقتي. دوسي «شغّلي» وهترجعي تسألي السيرفر كل دقيقة.' };
     return { on: false, why: 'لسه متفعّلتش في التطبيق.' };
   }
   // a plain http address on the home network is not a secure context: no service worker, no push,
   // no install. Say that plainly instead of blaming the browser.
-  if (!window.isSecureContext) return { on: false, why: 'الإشعارات والتركيب محتاجين https. من الشبكة البرنامج بيفتح عادي، بس عشان التنبيهات توصلك افتحه من لينك تيلسكيل.' };
+  if (!window.isSecureContext) return { on: false, why: 'الإشعارات والتركيب محتاجين https. من الشبكة البرنامج بيفتح عادي، بس عشان التنبيهات توصلك افتحيه من لينك تيلسكيل.' };
   if (!pushSupported()) return { on: false, why: 'المتصفح ده مش بيدعم الإشعارات.' };
-  if (Notification.permission === 'denied') return { on: false, why: 'الإشعارات مرفوضة من إعدادات الموبايل. افتح إعدادات الموقع وفعّلها.' };
+  if (Notification.permission === 'denied') return { on: false, why: 'الإشعارات مرفوضة من إعدادات الموبايل. افتحي إعدادات الموقع وفعّلها.' };
   try {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
@@ -217,7 +217,7 @@ export async function enablePush() {
   if (sn) { await handTokenToShell(); sn.enable(); toast('التنبيهات اتفعّلت'); return; }
   if (!pushSupported()) throw new Error('المتصفح ده مش بيدعم الإشعارات');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error('محتاج توافق على الإشعارات');
+  if (perm !== 'granted') throw new Error('محتاجة موافقة على الإشعارات');
   const { key } = await api('GET', '/api/push/key');
   if (!key) throw new Error('الإشعارات مش متظبطة على السيرفر');
   const reg = await navigator.serviceWorker.ready;

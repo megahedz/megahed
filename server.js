@@ -4407,7 +4407,7 @@ route('DELETE', '/api/users/:id', { owner: true }, async ({ req, user, params, i
   }
   if (has.length) {
     await audit(user, 'user_delete', target.name, 'مرفوض: عنده بيانات', ip);
-    throw new HttpError(409, `الحساب ده عنده بيانات في البيت: ${has.join('، ')}. اقفله بدل ما تحذفه — القفل بيوقف الدخول ومابيضيّعش حاجة.`);
+    throw new HttpError(409, `الحساب ده عنده بيانات في البيت: ${has.join('، ')}. اقفليه بدل ما تحذفه — القفل بيوقف الدخول ومابيضيّعش حاجة.`);
   }
   await q('DELETE FROM device_tokens WHERE user_id=$1', id);
   await q('DELETE FROM users WHERE id=$1', id);

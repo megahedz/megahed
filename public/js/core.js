@@ -224,7 +224,7 @@ export function shell(active, inner, { wide } = {}) {
     </div></header>
   <main>${inner}</main>
   <nav class="tabs">${bar}</nav>  <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-label="القائمة">
-    <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفل">${ICON.x}</button></div>
+    <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفلي">${ICON.x}</button></div>
     <div class="dlist">${screens.map(([k, l]) => `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}"><span class="itile hue-${SCREEN_HUE[k] || 'blue'}">${ICON[k] || ICON.today}</span><span>${l}</span></a>`).join('')}</div>
     <button class="drow" id="theme">${THEME_ICON[themePref()]}<span>${THEME_LABEL[themePref()]}</span></button>
   </div></div>`;
@@ -275,7 +275,7 @@ export function downloadFile(url, name = '') {
   if (d) {
     let r = '';
     try { r = String(d.save(url, name) || ''); } catch (e) { r = 'error:' + e.message; }
-    if (r.startsWith('queued:')) { toast('بينزل في مجلد التنزيلات — تقدر تقفل البرنامج'); return true; }
+    if (r.startsWith('queued:')) { toast('بينزل في مجلد التنزيلات — تقدري تقفلي البرنامج'); return true; }
     toast('التنزيل ماحصلش: ' + r.replace(/^error:/, ''));
     return false;
   }

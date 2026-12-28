@@ -81,7 +81,7 @@ export async function docsView() {
     <div class="sub">${esc(d.key_warning || '')}</div>
     <button class="btn alt sm mt10" id="copykey">انسخ المفتاح</button>
     <div class="sub mt8" id="keyout"></div>
-  </section>` : `<div class="sub note2">مفتاح التشفير في <span class="iso" dir="ltr">.env</span> (بره السيرفر). خد نسخة منه في مدير باسوردات.</div>`;
+  </section>` : `<div class="sub note2">مفتاح التشفير في <span class="iso" dir="ltr">.env</span> (بره السيرفر). خدي نسخة منه في مدير باسوردات.</div>`;
   shell('docs', `
   <div class="mnav"><b>ورق البيت</b><span class="sub">${d.documents.length ? `${nf.format(d.documents.length)} مستند · ${kb(d.documents.reduce((s, x) => s + x.size, 0))}` : ''}</span></div>
   <button class="btn addbtn" id="adddoc">+ ورق جديد</button>
@@ -131,9 +131,9 @@ export async function docsView() {
 // صفحة صفحة. في التطبيق الاتنين بيفتحوا منتقي أندرويد الحقيقي (الشيل بيعمل onShowFileChooser).
 function newDocSheet(meta) {
   const s = sheet(`<div class="f"><h2>ورق جديد</h2>
-    <div class="sub">صوّر الورقة بالموبايل، أو اختار ملف جاهز من الجهاز (صورة أو PDF).</div>
+    <div class="sub">صوّر الورقة بالموبايل، أو اختاري ملف جاهز من الجهاز (صورة أو PDF).</div>
     <button class="btn" id="ndcam">صوّر بالموبايل</button>
-    <button class="btn alt" id="ndfile">اختار من الجهاز</button>
+    <button class="btn alt" id="ndfile">اختاري من الجهاز</button>
     <button class="btn ghost" id="ndlater" type="button">بعدين</button></div>`);
   s.querySelector('#ndcam').onclick = () => { closeSheet(); pickFiles(meta, { capture: true }); };
   s.querySelector('#ndfile').onclick = () => { closeSheet(); pickFiles(meta); };
@@ -158,7 +158,7 @@ function pickFiles(meta, { capture = false } = {}) {
 
 function docMetaSheet(files, meta) {
   formSheet({
-    title: `ورق جديد (${nf.format(files.length)} ملف)`, submit: 'ارفع',
+    title: `ورق جديد (${nf.format(files.length)} ملف)`, submit: 'ارفعي',
     fields: [
       { name: 'title', placeholder: 'اسم المستند (ضمان الغسالة، عقد الشقة…)', required: true, max: 120, wide: true },
       { name: 'type', options: meta.types.map((t) => [t, t]), value: meta.types[0] },
@@ -216,8 +216,8 @@ function docSheet(doc) {
       : `<div class="f two"><a class="btn alt btnlink" href="/api/docs/${doc.id}/file/${first ? first.position : 1}" target="_blank" rel="noopener">افتح الملف</a>
          <button class="btn ghost" id="dget" type="button" data-url="/api/docs/${doc.id}/file/${first ? first.position : 1}">نزّل على الموبايل</button></div>`}
     ${doc.links && doc.links.length ? `<div class="sub">مربوط بـ: ${doc.links.map((l) => l.kind === 'bill' ? `فاتورة #${l.ref_id}` : `احتياج #${l.ref_id}`).join(' · ')}</div>` : ''}
-    <div class="f two"><button class="btn alt" id="dlink">اربطه بفاتورة</button><button class="btn ghost" id="ddel">امسح</button></div>
-    <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
+    <div class="f two"><button class="btn alt" id="dlink">اربطه بفاتورة</button><button class="btn ghost" id="ddel">امسحي</button></div>
+    <button class="btn ghost" id="cancelsheet" type="button">اقفلي</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   // التنزيل بنفس مسار الملف اللي العارض بيقرا منه، والاسم من عنوان المستند
   const dg = s.querySelector('#dget');

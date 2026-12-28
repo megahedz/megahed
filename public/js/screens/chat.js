@@ -14,7 +14,7 @@ export async function chatView() {
     if (near) window.scrollTo(0, document.body.scrollHeight);
   };
   shell('chat', `<div class="chat" id="msgs"></div>
-  <form class="composer" id="cf">${state.chatAbout ? `<div class="tag">عن: ${esc(state.chatAbout.title)} <button type="button" class="link tiny" id="untag">شيل</button></div>` : ''}<input name="body" placeholder="اكتب رسالة" autocomplete="off" required maxlength="1000"><button class="btn" type="submit">إرسال</button></form>`);
+  <form class="composer" id="cf">${state.chatAbout ? `<div class="tag">عن: ${esc(state.chatAbout.title)} <button type="button" class="link tiny" id="untag">شيل</button></div>` : ''}<input name="body" placeholder="اكتبي رسالة" autocomplete="off" required maxlength="1000"><button class="btn" type="submit">إرسال</button></form>`);
   const first = await api('GET', '/api/messages'); if (!first.messages.length) document.getElementById('msgs').innerHTML = '<div class="empty" id="none">ابدأ المحادثة</div>';
   draw(first, true);
   const ut = document.getElementById('untag'); if (ut) ut.onclick = () => { state.chatAbout = null; render(); };

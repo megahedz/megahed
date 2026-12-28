@@ -19,13 +19,13 @@ export function appointmentForm(a) {
     <input name="title" placeholder="اسم الموعد" required maxlength="120" value="${a ? esc(a.title) : ''}">
     <div class="f two"><select name="kind">${KIND_OPTS.map(([k, l]) => `<option value="${k}" ${a && a.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input name="place" placeholder="المكان (اختياري)" maxlength="80" value="${a ? esc(a.place) : ''}"></div>
     <div class="reprow"><button class="repchip" type="button" id="aponce">مرة واحدة</button>
-      <span class="sub mt6" id="aponcehint">دوس لو الموعد بيحصل مرة واحدة بس، مش كل أسبوع</span></div>
+      <span class="sub mt6" id="aponcehint">دوسي لو الموعد بيحصل مرة واحدة بس، مش كل أسبوع</span></div>
     <div id="apdays">${dayChips()}</div>
     <label id="apdatewrap" hidden><span class="sub">تاريخ اليوم اللي هيحصل فيه</span>
       <input name="on_date" type="date" value="${a && a.on_date ? esc(a.on_date) : cairoNow()}">
       <span class="sub" id="apdatear"></span></label>
     <div class="f two"><input name="start" type="time" required value="${a ? a.start : '08:00'}"><input name="end" type="time" value="${a && a.end ? a.end : ''}"></div>
-    <div class="f two"><button class="btn" type="submit">${a ? 'احفظ' : 'ضيف'}</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div>
+    <div class="f two"><button class="btn" type="submit">${a ? 'احفظي' : 'ضيفي'}</button><button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div>
   </form>`);
   if (a) for (const d of a.days || []) { const b = s.querySelector(`input[name=days][value=${d}]`); if (b) b.checked = true; }
   wireDays(s);
@@ -35,7 +35,7 @@ export function appointmentForm(a) {
     chip.classList.toggle('once', once);
     daysBox.hidden = once;
     dateWrap.hidden = !once;
-    hint.textContent = once ? 'بيحصل مرة واحدة — الأيام مش هتتسأل' : 'دوس لو الموعد بيحصل مرة واحدة بس، مش كل أسبوع';
+    hint.textContent = once ? 'بيحصل مرة واحدة — الأيام مش هتتسأل' : 'دوسي لو الموعد بيحصل مرة واحدة بس، مش كل أسبوع';
   };
   // التاريخ بيتكتب تحت بالعربي كمان، عشان «12/29/2026» لوحدها مش واضحة
   const apDateIn = s.querySelector('input[name=on_date]'), apDateAr = s.querySelector('#apdatear');
@@ -54,8 +54,8 @@ export function appointmentForm(a) {
     e.preventDefault(); const f = new FormData(s.querySelector('#apf'));
     const days = pickedDays(s.querySelector('#apf'));
     const date = String(f.get('on_date') || '');
-    if (once && !date) return toast('اختار تاريخ الموعد');
-    if (!once && !days.length) return toast('اختار يوم واحد على الأقل');
+    if (once && !date) return toast('اختاري تاريخ الموعد');
+    if (!once && !days.length) return toast('اختاري يوم واحد على الأقل');
     const body = { title: f.get('title'), kind: f.get('kind'), place: f.get('place'),
       days: once ? [] : days, on_date: once ? date : null,
       start: f.get('start'), end: f.get('end') || null };
@@ -73,7 +73,7 @@ export async function appointmentsView() {
     const notes = a.notes || [];
     return `<div class="notes">
       ${notes.map((n) => `<div class="note-item"><span class="who">${esc(n.author)}</span> ${esc(n.body)}<span class="seen">${n.mine ? (n.seen ? 'شافها' : 'لسه ما شافهاش') : ''}</span></div>`).join('')}
-      <div class="notewrite"><input data-note="${a.id}" placeholder="اكتب ملاحظة" maxlength="300"><button class="btn sm" data-send="${a.id}" aria-label="ابعت الملاحظة">${ICON.check}</button></div>
+      <div class="notewrite"><input data-note="${a.id}" placeholder="اكتبي ملاحظة" maxlength="300"><button class="btn sm" data-send="${a.id}" aria-label="ابعت الملاحظة">${ICON.check}</button></div>
     </div>`;
   };
   shell('habits', `
@@ -95,11 +95,11 @@ export async function appointmentsView() {
   $app.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => appointmentForm(active.find((x) => String(x.id) === b.dataset.edit)); });
   $app.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => { if (confirm('تلغي الموعد ده؟')) act(async () => { await api('DELETE', `/api/appointments/${b.dataset.cancel}`); render(); }); }; });
   $app.querySelectorAll('[data-restore]').forEach((b) => { b.onclick = () => act(async () => { await api('PATCH', `/api/appointments/${b.dataset.restore}`, { active: true }); render(); }); });
-  $app.querySelectorAll('[data-purge]').forEach((b) => { b.onclick = () => { if (confirm('تمسح الموعد الملغي نهائي؟ مش هيرجع.')) act(async () => { await api('DELETE', `/api/appointments/${b.dataset.purge}?purge=1`); toast('اتمسح'); render(); }); }; });
+  $app.querySelectorAll('[data-purge]').forEach((b) => { b.onclick = () => { if (confirm('تمسحي الموعد الملغي نهائي؟ مش هيرجع.')) act(async () => { await api('DELETE', `/api/appointments/${b.dataset.purge}?purge=1`); toast('اتمسح'); render(); }); }; });
   $app.querySelectorAll('[data-send]').forEach((b) => {
     b.onclick = () => act(async () => {
       const box = b.parentElement.querySelector('input'); const text = box.value.trim();
-      if (!text) return toast('اكتب الملاحظة الأول');
+      if (!text) return toast('اكتبي الملاحظة الأول');
       const r = await api('POST', `/api/appointments/${b.dataset.send}/notes`, { body: text });
       if (r.devices > 0) toast('اتبعتت على موبايله');
       else if (r.told > 0) toast('اتسجلت، بس مفيش إشعارات متفعّلة عنده');

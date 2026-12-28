@@ -64,7 +64,7 @@ export async function render() {
     if (name.startsWith('recipes/cat/')) { await categoryView(decodeURIComponent(name.slice(12))); handTokenToShell(); return; }
     await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, news: newsView, server: serverView, control: serverView, users: accountView, bills: billsView, docs: docsView, rotations: rotationsView, car: carView, meals: mealsView, recipes: recipesView, reports: reportsView }[name] || todayView)();
     handTokenToShell();
-  } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
+  } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّبي تاني</button></div>`; }
 }
 window.addEventListener('hashchange', render);
 

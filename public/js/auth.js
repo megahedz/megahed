@@ -58,7 +58,7 @@ function totpStep(ticket) {
   $app.innerHTML = `<form class="auth" id="tf"><img class="logo" src="/icon.svg" alt=""><div class="dots" id="tdots" hidden><i></i><i></i><i></i></div><h1>Megahed's Home</h1>
     <div class="sub">كود التحقق</div>
     <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="٦ أرقام من أبليكيشن المصادقة" dir="ltr" required autofocus>
-    <div class="sub mt6">مش معاك الموبايل؟ اكتب كود استرجاع بدل الأرقام (زي ABCDE-12345).</div>
+    <div class="sub mt6">مش معاك الموبايل؟ اكتبي كود استرجاع بدل الأرقام (زي ABCDE-12345).</div>
     <div class="err" id="err"></div>
     <button class="btn" type="submit">دخول</button>
     <button class="btn ghost" type="button" id="back">رجوع</button></form>`;

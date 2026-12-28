@@ -6,10 +6,10 @@ import { ICON, act, api, closeSheet, esc, nf, sheet, shell, state, toast } from 
 // اللي بيحصل: إما مفيش نت، أو السيرفر مش رادّ، أو الشاشة مش لحسابك. خلاص.
 export const calmError = (e) => {
   const m = String((e && e.message) || '');
-  if (/مفيش نت/.test(m)) return 'مفيش نت دلوقتي — جرّب تاني لما الشبكة ترجع.';
+  if (/مفيش نت/.test(m)) return 'مفيش نت دلوقتي — جرّبي تاني لما الشبكة ترجع.';
   if (/مش متاح لحسابك/.test(m)) return 'الشاشة دي للمالك بس.';
   if (/الباسورد/.test(m)) return m;
-  return 'السيرفر مش بيرد دلوقتي — جرّب تاني بعد شوية.';
+  return 'السيرفر مش بيرد دلوقتي — جرّبي تاني بعد شوية.';
 };
 
 export const srvGB = (n) => nf.format(Math.round((Number(n || 0) / 1e9) * 10) / 10);
@@ -110,7 +110,7 @@ export function alertsHtml(a) {
     <label class="asrow"><span class="lbl">الهدوء من<span class="hint">بتوقيت القاهرة</span></span>
       <input type="time" data-a="quiet_from" value="${esc(s.quiet_from || '23:00')}" aria-label="الهدوء من">
       <input type="time" data-a="quiet_to" value="${esc(s.quiet_to || '07:00')}" aria-label="الهدوء لحد"></label>
-    <div class="assave"><button class="btn alt sm" id="asave">احفظ</button><button class="link fs13" id="acheck">افحص دلوقتي</button></div>
+    <div class="assave"><button class="btn alt sm" id="asave">احفظي</button><button class="link fs13" id="acheck">افحص دلوقتي</button></div>
     <div class="sub mt8" id="acheckout"></div>
     ${a.backup_reported === false ? `<div class="sub mt8 goldmt4">تنبيه الباكاب لسه مش شغال: الجزء اللي على السيرفر لسه بيبعت الشكل القديم. محتاج يتحدّث عشان الشاشة تعرف عمر آخر باكاب.</div>` : ''}
     <div class="sub mt8">لو السيرفر نفسه فاصل، مفيش حاجة عليه تقدر تنبّه — ده حد حقيقي مش عيب في البرنامج.</div>
@@ -148,7 +148,7 @@ export async function serverView() {
       <a class="btn alt sm mt10" href="#/today">رجوع للرئيسية</a></section>`);
     return;
   }
-  shell('server', `<div class="mnav"><a class="link fs14" href="#/today">${ICON.chevron} الرئيسية</a><b>السيرفر</b><button class="link fs13" id="srvrefresh">حدّث</button></div>
+  shell('server', `<div class="mnav"><a class="link fs14" href="#/today">${ICON.chevron} الرئيسية</a><b>السيرفر</b><button class="link fs13" id="srvrefresh">حدّثي</button></div>
   <div id="srvstat"></div>
   <div id="srvctl"></div>
   <div id="srvmon"></div>
@@ -205,7 +205,7 @@ export async function serverView() {
       ctlBox.innerHTML = `<section class="card"><h2>التحكم</h2>
         <div class="sub">التحكم في الحاويات مش متاح دلوقتي — البرنامج مش شايف محرك دوكر على السيرفر.
           الأرقام اللي فوق حقيقية وبتتقرا من الجهاز نفسه، واللي مش متاح بيقول «مش متاح».</div>
-        <button class="btn alt sm mt10" id="sretry">جرّب تاني</button>
+        <button class="btn alt sm mt10" id="sretry">جرّبي تاني</button>
       </section>`;
       ctlBox.querySelector('#sretry').onclick = () => act(async () => {
         ctlBox.innerHTML = `<section class="card"><h2>التحكم</h2><div class="sub">بجرّب أوصل تاني…</div></section>`;
@@ -313,7 +313,7 @@ export async function serverView() {
         if (!r) return;
         const s = sheet(`<div class="f"><h2>لوجز ${esc(b.dataset.logs)}</h2>
           <pre class="logbox" dir="ltr">${esc((r.text || '').slice(-4000) || 'مفيش لوجز')}</pre>
-          <button class="btn ghost" type="button" id="lclose">اقفل</button></div>`);
+          <button class="btn ghost" type="button" id="lclose">اقفلي</button></div>`);
         s.querySelector('#lclose').onclick = closeSheet;
       });
     });
@@ -345,7 +345,7 @@ export async function serverView() {
   const loadAlerts = async () => {
     if (!abox) return;
     try { const a = await api('GET', '/api/alerts'); abox.innerHTML = alertsHtml(a); wireAlerts(abox); }
-    catch (e) { abox.innerHTML = `<section class="card"><h2>تنبيهات السيرفر</h2><div class="sub">${esc(calmError(e))}</div><button class="btn alt sm mt10" id="aretry">جرّب تاني</button></section>`; const rb = abox.querySelector('#aretry'); if (rb) rb.onclick = () => act(loadAlerts); }
+    catch (e) { abox.innerHTML = `<section class="card"><h2>تنبيهات السيرفر</h2><div class="sub">${esc(calmError(e))}</div><button class="btn alt sm mt10" id="aretry">جرّبي تاني</button></section>`; const rb = abox.querySelector('#aretry'); if (rb) rb.onclick = () => act(loadAlerts); }
   };
 
   const load = async () => {
@@ -354,7 +354,7 @@ export async function serverView() {
     catch (e) {
       const msg = calmError(e);
       statBox.innerHTML = `<section class="card"><h2>الحالة</h2><div class="sub">${esc(msg)}</div>
-        <button class="btn alt sm mt10" id="slretry">جرّب تاني</button></section>`;
+        <button class="btn alt sm mt10" id="slretry">جرّبي تاني</button></section>`;
       ctlBox.innerHTML = ''; monBox.innerHTML = '';
       const rb = statBox.querySelector('#slretry');
       if (rb) rb.onclick = () => act(load);

@@ -611,7 +611,7 @@ try {
     ON CONFLICT (key) DO UPDATE SET body=COALESCE(excluded.body, live_cache.body), ok=excluded.ok, error=excluded.error`,
     [body == null ? null : JSON.stringify(body), ok, ok ? null : 'HTTP 500']);
   await put(true, { value: 17, unit: '°', text: 'غائم جزئيًا', at: '2026-12-17T09:00',
-    wash: { verdict: 'اوعي تنشر', reason: 'في مطر متوقع الساعة 4 بعد الضهر (60%)', lines: ['الزرع مش محتاج ميه النهارده، في مطر جاي.', 'التراب هيرجع تاني، سيح المكنسة لبكرة.'],
+    wash: { verdict: 'اوعي تنشري', reason: 'في مطر متوقع الساعة 4 بعد الضهر (60%)', lines: ['الزرع مش محتاج ميه النهارده، في مطر جاي.', 'التراب هيرجع تاني، سيحي المكنسة لبكرة.'],
       temp_min: 15, temp_max: 18, humidity: 58, wind: 16, rain_pct: 60, rain_at: 16 } });
   // والدهب بيوصل للمتصفح بأرقامه كلها جاهزة، من غير أي حساب في المتصفح
   const goldDb = new pg.Client({ connectionString: db.url, ssl: false }); await goldDb.connect();
@@ -623,7 +623,7 @@ try {
   await goldDb.query("DELETE FROM live_cache WHERE key='gold'"); await goldDb.end();
   let w = (await him('GET', '/api/live')).body.items.find((i) => i.key === 'weather');
   assert.equal(w.value, 17); assert.equal(w.text, 'غائم جزئيًا');
-  assert.equal(w.extra.wash.verdict, 'اوعي تنشر', 'قرار الغسيل بيوصل للمتصفح جاهز، مش بيتحسب في المتصفح');
+  assert.equal(w.extra.wash.verdict, 'اوعي تنشري', 'قرار الغسيل بيوصل للمتصفح جاهز، مش بيتحسب في المتصفح');
   assert.equal(w.extra.wash.rain_at, 16, 'ومعاه الساعة اللي المطر جاي فيها');
   assert.ok(w.age_minutes >= 129, 'الشريط بيقول القيمة دي من امتى');
   assert.equal(w.stale, true, 'وأقدم من ساعة وربع بتبان قديمة');

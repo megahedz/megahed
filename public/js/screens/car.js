@@ -37,7 +37,7 @@ export function carCard(v) {
   return `<section class="card ccard">
     <div class="chead"><h2>${esc(v.name)}</h2><button class="link fs13" data-editv="${v.id}">تعديل</button></div>
     <div class="sub">${v.plate ? esc(v.plate) + ' · ' : ''}العداد <b>${num2(v.km)}</b> كم${v.km_per_day ? ` · بمعدل ${nf.format(v.km_per_day)} كم/يوم` : ''}</div>
-    <div class="cbtns"><button class="btn alt sm" data-km="${v.id}">حدّث العداد</button><button class="btn alt sm" data-fuel="${v.id}">سجّل تعبئة</button><button class="btn alt sm" data-gps="${v.id}">استورد تقرير المتتبع</button></div>
+    <div class="cbtns"><button class="btn alt sm" data-km="${v.id}">حدّثي العداد</button><button class="btn alt sm" data-fuel="${v.id}">سجّل تعبئة</button><button class="btn alt sm" data-gps="${v.id}">استورد تقرير المتتبع</button></div>
     <div class="citems">
       ${v.items.length ? v.items.map((it) => `<div class="citem ${it.overdue ? 'bad' : it.soon ? 'warn' : ''}">
         <div class="cihead"><span class="cit">${esc(it.title)}</span>
@@ -45,7 +45,7 @@ export function carCard(v) {
         <div class="cisub">${esc(leftLine(it))}</div>
         ${carBar(it)}
         <div class="ciacts"><button class="link fs13" data-done="${it.id}">اتعملت</button><button class="link fs13" data-edi="${it.id}">تعديل</button><button class="link red13" data-deli="${it.id}">مسح</button></div>
-      </div>`).join('') : '<div class="empty">ضيف حاجة بتتغير: زيت كل ٥٠٠٠ كم، ترخيص كل سنة…</div>'}
+      </div>`).join('') : '<div class="empty">ضيفي حاجة بتتغير: زيت كل ٥٠٠٠ كم، ترخيص كل سنة…</div>'}
     </div>
     <button class="btn alt sm mt8" data-additem="${v.id}">+ حاجة جديدة</button>
     <div class="cfuel">
@@ -60,7 +60,7 @@ export async function carView() {
   shell('car', `
   <div class="mnav"><b>العربية</b><span class="sub">${d.vehicles.length ? `${nf.format(d.vehicles.length)} عربية` : ''}</span></div>
   <button class="btn addbtn" id="addcar">+ عربية جديدة</button>
-  ${d.vehicles.length ? d.vehicles.map(carCard).join('') : '<section class="card"><div class="empty">ضيف عربيتك: الاسم والعداد، وبعدها الحاجات اللي بتتغير والبنزين</div></section>'}
+  ${d.vehicles.length ? d.vehicles.map(carCard).join('') : '<section class="card"><div class="empty">ضيفي عربيتك: الاسم والعداد، وبعدها الحاجات اللي بتتغير والبنزين</div></section>'}
   <div class="sub note2">التنبيه بييجي الساعة ٩ صباحًا: قبل الترخيص والتأمين بـ٣٠ و٧ ويوم ويومهم، ولما المسافة تقرب من الزيت أو الفلتر (٥٠٠ كم قبلها).</div>`);
   document.getElementById('addcar').onclick = () => carForm();
   d.vehicles.forEach((v) => {
@@ -92,7 +92,7 @@ function gpsSheet(v) {
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#gpssend').onclick = () => act(async () => {
     const f = s.querySelector('#gpsfile').files[0];
-    if (!f) throw new Error('اختار ملف التقرير الأول');
+    if (!f) throw new Error('اختاري ملف التقرير الأول');
     const qs = new URLSearchParams({ vehicle_id: String(v.id), name: f.name });
     const r = await fetch('/api/car/gps?' + qs.toString(), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: f });
     const j = await r.json().catch(() => ({}));
@@ -106,7 +106,7 @@ function gpsSheet(v) {
 
 function carForm(v = null) {
   formSheet({
-    title: v ? 'تعديل العربية' : 'عربية جديدة', submit: v ? 'احفظ' : 'ضيف',
+    title: v ? 'تعديل العربية' : 'عربية جديدة', submit: v ? 'احفظي' : 'ضيفي',
     fields: [
       { name: 'name', placeholder: 'اسم العربية (اللانسر، عربية المدام…)', required: true, max: 60, wide: true, value: v ? v.name : '' },
       { name: 'plate', placeholder: 'النمرة (اختياري)', value: v ? v.plate : '' },
@@ -144,7 +144,7 @@ function fuelSheet(v) {
 
 function itemForm(v, it = null, kinds = ['زيت', 'فلتر', 'كاوتش', 'بطارية', 'فحص', 'ترخيص', 'تأمين', 'أخرى']) {
   formSheet({
-    title: it ? 'تعديل الحاجة' : `حاجة جديدة في ${v.name}`, submit: it ? 'احفظ' : 'ضيف',
+    title: it ? 'تعديل الحاجة' : `حاجة جديدة في ${v.name}`, submit: it ? 'احفظي' : 'ضيفي',
     fields: [
       { name: 'kind', options: kinds.map((k) => [k, k]), value: it ? it.kind : kinds[0] },
       { name: 'title', placeholder: 'اسم زيادة لو تحب (زيت موتور)', value: it ? it.title : '' },

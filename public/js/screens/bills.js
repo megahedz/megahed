@@ -61,7 +61,7 @@ export async function billsView() {
     <div class="sub mt8">${total.count ? `${nf.format(total.unpaid)} من ${nf.format(total.count)} لسه مادفعوش` : 'مفيش فواتير الشهر ده'}</div>
   </section>
   <section class="card"><h2>الفواتير</h2>
-    ${d.bills.length ? d.bills.map(billRow).join('') : '<div class="empty">ضيف أول فاتورة، والميعاد هيفضل يتفكرك لوحده</div>'}
+    ${d.bills.length ? d.bills.map(billRow).join('') : '<div class="empty">ضيفي أول فاتورة، والميعاد هيفضل يتفكرك لوحده</div>'}
   </section>
   <div class="sub note2">التنبيه بييجي الساعة ٩ صباحًا: قبل المعاد بـ${nf.format(2)} أيام (أو اللي تحدده)، ويوم المعاد، وصباح اليوم اللي بعده لو لسه مادفعتهاش.</div>`);
 
@@ -88,7 +88,7 @@ export async function billsView() {
 export function billForm(bill = null, presets = null) {
   const cats = presets || ['كهرباء', 'غاز', 'مياه', 'إنترنت', 'موبايل', 'مصاريف المدرسة', 'إيجار', 'قسط', 'تأمين', 'اشتراك', 'تاني'];
   formSheet({
-    title: bill ? 'تعديل الفاتورة' : 'فاتورة جديدة', submit: bill ? 'احفظ' : 'ضيف',
+    title: bill ? 'تعديل الفاتورة' : 'فاتورة جديدة', submit: bill ? 'احفظي' : 'ضيفي',
     fields: [
       { name: 'title', placeholder: 'اسم الفاتورة (مثلًا: كهرباء البيت)', required: true, max: 80, wide: true, value: bill ? bill.title : '' },
       { name: 'category', options: cats.map((c) => [c, c]), value: bill ? bill.category : cats[0] },
@@ -135,7 +135,7 @@ function billDetail(b) {
     ${billTrend(hist)}
     ${hist.length ? hist.map((h) => `<div class="row flat"><div><div class="t">${esc(h.period)}</div><div class="m">${egp(h.amount)}</div></div></div>`).join('') : '<div class="empty">لسه مفيش دفعات مسجلة</div>'}
     <div class="f two"><button class="btn alt" id="bedit">تعديل</button><button class="btn ghost" id="bdel">مسح الفاتورة</button></div>
-    <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
+    <button class="btn ghost" id="cancelsheet" type="button">اقفلي</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#bedit').onclick = () => { closeSheet(); billForm(b); };
   s.querySelector('#bdel').onclick = () => { if (!confirm('تمسح الفاتورة وسجلها كله؟')) return; act(async () => { await api('DELETE', `/api/bills/${b.id}`); closeSheet(); toast('اتمسحت'); render(); }); };
@@ -185,7 +185,7 @@ function accountsCard(accounts) {
   if (!accounts.length) return '';
   const fresh = accounts.filter((a) => a.fetched_at).sort((x, y) => String(y.fetched_at).localeCompare(String(x.fetched_at)))[0];
   return `<section class="card"><h2>الفواتير أونلاين
-      <button class="link fs13" id="refreshall">حدّث الكل</button></h2>
+      <button class="link fs13" id="refreshall">حدّثي الكل</button></h2>
     ${(() => { const owed = accounts.filter((a) => a.due != null && !a.settled).reduce((t, a) => t + Number(a.due), 0);
       return owed > 0 ? `<div class="owedline">المطلوب سداده: <b>${billsMoney(owed)}</b></div>` : ''; })()}
 
@@ -195,7 +195,7 @@ function accountsCard(accounts) {
       return `<div class="acct${a.settled ? ' done' : ''}" data-acct="${a.id}">
       <div class="ahead"><div class="t">${esc(a.label)}</div><div class="chip ${cls}">${txt}</div></div>
       ${acctBody(a)}
-      ${a.mismatch ? '<div class="amis">قلت سددت، بس البوابة لسه بتقول فيه مبلغ — بص عليه</div>' : ''}
+      ${a.mismatch ? '<div class="amis">قلتي سددتي، بس البوابة لسه بتقول فيه مبلغ — بصي عليه</div>' : ''}
       ${owed ? `<button class="btn alt sm asettle" data-settle="${a.id}">سددت</button>` : ''}
     </div>`; }).join('')}</div>
     <div class="sub note2">${fresh ? `آخر استعلام من بوابة حقيقية: ${esc(new Date(fresh.fetched_at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'لسه مفيش استعلام'}</div>
@@ -213,9 +213,9 @@ function accountSheet(a) {
     <div class="sub note2">${a.fetched_at ? `آخر استعلام: ${esc(new Date(a.fetched_at).toLocaleString('ar-EG'))}` : 'لسه ماستعلمتش'}</div>
     ${a.due != null && Number(a.due) > 0 && !a.settled ? '<button class="btn" id="asettle">سددت</button>' : ''}
     ${a.settled || a.mismatch ? '<button class="btn alt" id="aundo">رجّع «مسددة»</button>' : ''}
-    <button class="btn${a.amount != null && !a.settled ? ' alt' : ''}" id="arefresh">${a.has_ref ? 'استعلم دلوقتي' : 'حط رقم الحساب'}</button>
+    <button class="btn${a.amount != null && !a.settled ? ' alt' : ''}" id="arefresh">${a.has_ref ? 'استعلم دلوقتي' : 'حطي رقم الحساب'}</button>
     ${a.has_ref ? '<button class="btn alt" id="achange">غيّر الرقم</button>' : ''}
-    <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
+    <button class="btn ghost" id="cancelsheet" type="button">اقفلي</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   s.querySelector('#arefresh').onclick = () => { if (a.has_ref) { act(async () => { closeSheet(); const r = await api('POST', `/api/bills/accounts/${a.id}/refresh`); toast(r.account.state === 'ok' ? 'وصلت الفاتورة' : (r.account.error || 'البوابة مارجعتش حاجة')); render(); }); } else refSheet(a); };
   if (a.has_ref) s.querySelector('#achange').onclick = () => refSheet(a);
@@ -227,7 +227,7 @@ function accountSheet(a) {
 
 function refSheet(a) {
   formSheet({
-    title: `رقم ${a.label}`, submit: 'احفظ واستعلم',
+    title: `رقم ${a.label}`, submit: 'احفظي واستعلم',
     fields: [{ name: 'ref', placeholder: a.provider === 'gas' ? 'رقم المشترك (١٦ رقم)' : 'رقم الحساب زي ما هو على الفاتورة', required: true, inputmode: 'numeric', wide: true }],
     onSubmit: (v) => api('POST', `/api/bills/accounts/${a.id}/ref`, { ref: v.ref }),
   });

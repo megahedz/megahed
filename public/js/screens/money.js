@@ -32,7 +32,7 @@ export async function moneyView() {
           <div class="m">${r.kind === 'instalment' ? `ناقص ${nf.format(r.remaining_count ?? 0)} قسط · الباقي ${egp(r.remaining_amount)}` : r.kind === 'group' ? 'مربعات تحت' : ''}</div></div>
         <div class="amt"><b>${egp(r.amount)}</b><button class="link" data-pedit="${r.id}">تعديل</button><button class="link red" data-pcancel="${r.id}">${r.cancelled ? 'رجّع' : 'إلغاء'}</button></div>
       </div>
-      <div class="reprow"><button class="repchip${r.once_only ? ' once' : ''}" data-prec="${r.id}" title="دوس تغيّر">${r.once_only ? 'مرة واحدة' : 'كل شهر'}</button>
+      <div class="reprow"><button class="repchip${r.once_only ? ' once' : ''}" data-prec="${r.id}" title="دوسي تغيّر">${r.once_only ? 'مرة واحدة' : 'كل شهر'}</button>
       </div>
       ${r.boxes.length ? `<div class="boxes">${r.boxes.map((b) => `<label class="box"><span>${esc(b.label)}</span><input inputmode="decimal" data-box="${b.id}" value="${b.paid ?? ''}" placeholder="${b.amount ? nf.format(b.amount) : '0'}"></label>`).join('')}</div>` : ''}
     </div>`);
@@ -41,7 +41,7 @@ export async function moneyView() {
   const secCard = (s) => `<button type="button" class="card sec sec-${HUE[s.key] || 'blue'}" data-open="${esc(s.key)}">
     <div class="sec-h"><h2><span class="secdot"></span>${esc(s.label)}</h2><b class="sectot">${egp(s.total)}</b></div>
     <div class="seclines">${s.rows.length ? s.rows.slice(0, 3).map((r) => `<div class="secline"><span>${esc(r.label)}</span><b>${egp(r.amount)}</b></div>`).join('') : '<div class="secline muted13">مفيش بنود</div>'}</div>
-    <div class="secfoot"><span>${s.rows.length > 3 ? `+${nf.format(s.rows.length - 3)} كمان` : `${nf.format(s.rows.length)} ${s.rows.length === 1 ? 'بند' : 'بنود'}`}</span><span class="link">افتح</span></div>
+    <div class="secfoot"><span>${s.rows.length > 3 ? `+${nf.format(s.rows.length - 3)} كمان` : `${nf.format(s.rows.length)} ${s.rows.length === 1 ? 'بند' : 'بنود'}`}</span><span class="link">افتحي</span></div>
   </button>`;
   // الشيت: البنود كاملة بتعديلها وإلغائها ومربعاتها، وزرار الإضافة
   const openSec = (s) => {

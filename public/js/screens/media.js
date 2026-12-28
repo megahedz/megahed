@@ -69,7 +69,7 @@ export async function mediaView() {
     sheet(`<div class="player"><h2>تقرير الفولدرات</h2>
       <div class="sub">${nf.format(r.files)} ملف في ${nf.format(r.rows.length)} فولدر${r.truncated ? ' (التقرير طويل، وقف عند حد)' : ''}</div>
       <div class="scroll52">${r.rows.map((x) => `<div class="row"><div><div class="t">${esc(x.path)}</div><div class="m">${x.error ? 'خطأ: ' + esc(x.error) : `${nf.format(x.files)} ملف · ${sizeAr(x.bytes) || '—'}${x.newest ? ' · أحدث ' + esc(x.newest) : ''}`}</div></div></div>`).join('')}</div>
-      <button class="btn ghost mt12" id="cancelsheet" type="button">اقفل</button></div>`).querySelector('#cancelsheet').onclick = closeSheet;
+      <button class="btn ghost mt12" id="cancelsheet" type="button">اقفلي</button></div>`).querySelector('#cancelsheet').onclick = closeSheet;
   });
   $app.querySelectorAll('[data-open]').forEach((r) => {
     r.onclick = () => {
@@ -114,7 +114,7 @@ export function openPlayer(files, it) {
     <div class="plstage" id="plstage">
       <${tag} class="plmedia" id="plmedia" src="${esc(it.url)}" playsinline preload="metadata" ${isImg ? 'alt=""' : 'autoplay'}></${tag}>
       <div class="pltop">
-        <button class="plbtn" id="plclose" type="button" aria-label="اقفل">${pi('x')}</button>
+        <button class="plbtn" id="plclose" type="button" aria-label="اقفلي">${pi('x')}</button>
         <span class="pltitle">${esc(it.title)}</span>
         <button class="plbtn" id="plfs" type="button" aria-label="ملء الشاشة">${pi('arrows-out')}</button>
       </div>

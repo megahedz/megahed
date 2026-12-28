@@ -33,7 +33,7 @@ export async function mealsView() {
       <button class="ghadabig${lunch ? ' filled' : ''}" id="gtoday" type="button">
         <b>${lunch ? esc(splitMeal(lunch.title).main) : 'لسه مفيش غدا'}</b>
         ${lunch && splitMeal(lunch.title).sweet ? `<b class="sweet">حلو · ${esc(splitMeal(lunch.title).sweet)}</b>` : ''}
-        <span>${lunch ? 'دوس تغيّره' : 'اختار من الاستوك'}</span>
+        <span>${lunch ? 'دوسي تغيّره' : 'اختاري من الاستوك'}</span>
       </button>
     </section>`;
   })()}
@@ -43,13 +43,13 @@ export async function mealsView() {
     ${fr.items.length ? `<div class="fridgegrid">${fr.items.map((x) => `<div class="fridge" data-frow="${x.id}">
       <span class="fn">${esc(x.name)}</span>
       <span class="fq">${x.qty > 0 ? `${nf.format(x.qty)} ${esc(x.unit)}` : 'خلص'}</span>
-      <button class="fpen" data-fedit="${x.id}">تعديل</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيف اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
-    <button class="btn alt sm mt10" id="addfridge">+ ضيف حاجة للتلاجة</button>
+      <button class="fpen" data-fedit="${x.id}">تعديل</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيفي اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
+    <button class="btn alt sm mt10" id="addfridge">+ ضيفي حاجة للتلاجة</button>
   </section>
   <section class="card"><h2>مكتبة الأطباق (${nf.format(d.dishes.length)})</h2>
     ${d.dishes.length ? d.dishes.map((x) => `<div class="dishrow"><span class="dn">${x.favourite ? ICON.star + ' ' : ''}${esc(x.name)}</span>
       <span class="dm">${x.ingredients.length ? esc(x.ingredients.join('، ')) : 'من غير مكونات'}</span>
-      <button class="link fs13" data-editd="${x.id}">تعديل</button></div>`).join('') : '<div class="empty">ضيف أطباق البيت: الاسم والمكونات</div>'}
+      <button class="link fs13" data-editd="${x.id}">تعديل</button></div>`).join('') : '<div class="empty">ضيفي أطباق البيت: الاسم والمكونات</div>'}
     <button class="btn alt sm mt10" id="adddish">+ طبق جديد</button>
   </section>
   <div class="sub note2">مكتبة الأطباق دي اللي البيت بيكتبه بإيده.</div>`);
@@ -78,8 +78,8 @@ export async function mealsView() {
     const el = sheet(`<h2>استوك الشهر</h2>
       <div class="sub">عدّل الكميات اللي عندك دلوقتي، والحفظ بيخصم الفرق من الاستوك.</div>
       <div class="mrlist">${rows}</div>
-      <button class="btn mt12" id="rsave" type="button">احفظ الاستوك</button>
-      <button class="btn ghost mt8" id="rcancel" type="button">اقفل</button>`);
+      <button class="btn mt12" id="rsave" type="button">احفظي الاستوك</button>
+      <button class="btn ghost mt8" id="rcancel" type="button">اقفلي</button>`);
     el.querySelector('#rcancel').onclick = closeSheet;
     el.querySelectorAll('[data-rinc]').forEach((b) => { b.onclick = () => { const i = el.querySelector(`[data-rq="${b.dataset.rinc}"]`); i.value = String((Number(i.value) || 0) + 1); }; });
     el.querySelectorAll('[data-rdec]').forEach((b) => { b.onclick = () => { const i = el.querySelector(`[data-rq="${b.dataset.rdec}"]`); i.value = String(Math.max(0, (Number(i.value) || 0) - 1)); }; });
@@ -127,7 +127,7 @@ function slotSheet(day, slot, d, fr) {
     </div>
     <div id="bquick"></div>
     <div class="sub mt8">هطبخ أنا — اسم الطبق</div>
-    <input class="mtitle" id="btitle" maxlength="80" placeholder="اكتب اسم الأكل اللي هتعمله">
+    <input class="mtitle" id="btitle" maxlength="80" placeholder="اكتبي اسم الأكل اللي هتعمله">
     <input class="mtitle" id="bsweet" maxlength="60" placeholder="الحلو (اختياري)">
     <button class="btn" id="bsave" type="button">هطبخ أنا — حطها في ${esc(d.slots[slot])}</button>
     <button class="btn ghost sm mt8" id="bweb" type="button">اقترح من النت</button>
@@ -149,12 +149,12 @@ function slotSheet(day, slot, d, fr) {
   // من الاستوك: أصناف التلاجة نفسها، كل صنف بدايرة اختيار وكمية تزيد/تقل أو تتكتب
   const drawStock = () => {
     const items = stockItems();
-    if (!items.length) { toast('التلاجة فاضية — ضيف اللي عندك الأول'); return; }
-    quickBox.innerHTML = `<div class="sub mt8">اختار الصنف وحدد الكمية</div>
+    if (!items.length) { toast('التلاجة فاضية — ضيفي اللي عندك الأول'); return; }
+    quickBox.innerHTML = `<div class="sub mt8">اختاري الصنف وحدد الكمية</div>
       <div class="mrlist">${items.map((x) => {
         const chosen = picks.find((z) => z.name === x.name);
         return `<div class="mrrow">
-          <button type="button" class="tickbtn${chosen ? ' on' : ''}" data-sadd="${x.id}" aria-label="اختار">${chosen ? ICON.check : ''}</button>
+          <button type="button" class="tickbtn${chosen ? ' on' : ''}" data-sadd="${x.id}" aria-label="اختاري">${chosen ? ICON.check : ''}</button>
           <span class="mrname">${esc(x.name)}<span class="mrun">${esc(x.unit || '')}</span></span>
           <span class="mrctl"><button type="button" class="mrbtn" data-sdec="${x.id}">−</button><input class="mrq" data-sq="${x.id}" inputmode="decimal" value="${chosen ? chosen.qty : 1}"><button type="button" class="mrbtn" data-sinc="${x.id}">+</button></span>
         </div>`;
@@ -188,13 +188,13 @@ function slotSheet(day, slot, d, fr) {
   // الاقتراح: من النت وقت الطلب بس. حالة تحميل واضحة، ورسالة لو مفيش نت، ومفيش نسخة محلية احتياطية.
   view.querySelector('#bweb').onclick = async () => {
     const words = picks.map((p) => p.name);
-    if (!words.length && !ready) { toast('اختار من الاستوك أو أرديحي الأول عشان أدوّر بيه'); return; }
+    if (!words.length && !ready) { toast('اختاري من الاستوك أو أرديحي الأول عشان أدوّر بيه'); return; }
     webBox.innerHTML = '<div class="sub mt8" id="bwait">بدوّر في النت…</div>';
     let answer;
     try {
       answer = await api('GET', `/api/meals/web?q=${encodeURIComponent(words.join(' '))}`);
     } catch (err) {
-      webBox.innerHTML = '<div class="sub mt8">مفيش نت دلوقتي — جرّب تاني لما النت يرجع.</div>';
+      webBox.innerHTML = '<div class="sub mt8">مفيش نت دلوقتي — جرّبي تاني لما النت يرجع.</div>';
       return;
     }
     if (!answer || answer.ok === false) {
@@ -202,7 +202,7 @@ function slotSheet(day, slot, d, fr) {
       return;
     }
     const items = answer.items || [];
-    if (!items.length) { webBox.innerHTML = '<div class="sub mt8">النت مجابش وصفة على اللي اختارته. جرّب اختيار تاني.</div>'; return; }
+    if (!items.length) { webBox.innerHTML = '<div class="sub mt8">النت مجابش وصفة على اللي اختارته. جرّبي اختيار تاني.</div>'; return; }
     webBox.innerHTML = `<div class="sub mt8">من النت</div>${items.map((it, i) => `<button class="sug" type="button" data-web="${i}">
       <b>${esc(it.title)}</b>
       <span>${[it.minutes ? `${nf.format(it.minutes)} دقيقة` : '', it.video ? 'فيديو' : ''].filter(Boolean).join(' · ') || 'وصفة'}</span></button>`).join('')}`;
@@ -219,7 +219,7 @@ function slotSheet(day, slot, d, fr) {
   view.querySelector('#bsave').onclick = () => act(async () => {
     const used = picks.filter((p) => p.qty > 0 && inFridge(p.name)).map((p) => ({ name: p.name, qty: p.qty, unit: p.unit }));
     const main = String(titleBox.value || '').trim() || ready || picks.map((p) => p.name).join('، ');
-    if (!main) { toast('اختار من الاستوك أو اكتب اسم الأكل'); return; }
+    if (!main) { toast('اختاري من الاستوك أو اكتبي اسم الأكل'); return; }
     const sweet = String(sweetBox.value || '').trim();
     const title = sweet ? `${main}${SWEET_SEP}${sweet}` : main;
     const r = await api('POST', '/api/meals', { day, slot, title, used });
@@ -233,7 +233,7 @@ function fridgeForm(item, fr) {
   if (!cats.length) cats.push(['protein', 'بروتين']);
   cats.push(['other', 'حاجة تانية']);
   const fs = formSheet({
-    title: item ? 'تعديل حاجة في التلاجة' : 'حاجة جديدة في التلاجة', submit: item ? 'احفظ' : 'ضيف',
+    title: item ? 'تعديل حاجة في التلاجة' : 'حاجة جديدة في التلاجة', submit: item ? 'احفظي' : 'ضيفي',
     fields: [
       { name: 'name', placeholder: 'الاسم (فراخ، لحمة، بانيه…)', required: true, max: 60, wide: true, value: item ? item.name : '' },
       { name: 'qty', placeholder: 'الكمية', inputmode: 'decimal', value: item ? String(item.qty) : '1' },
@@ -260,10 +260,10 @@ function mealSheet(day, slot, d, meal, head) {
     <div class="mealbig"><b>${esc(splitMeal(meal.title).main)}</b>
       ${splitMeal(meal.title).sweet ? `<b class="sweet">حلو · ${esc(splitMeal(meal.title).sweet)}</b>` : ''}
       <span>${[meal.minutes ? `${nf.format(meal.minutes)} دقيقة` : '', meal.source || '', meal.video ? 'فيديو' : ''].filter(Boolean).join(' · ')}</span></div>
-    ${meal.url ? `<button class="btn" id="recipe">${meal.video ? 'شوف الفيديو' : 'شوف الوصفة'}</button>` : '<div class="sub">الطبق ده مكتوب بالإيد، مفيش وصفة أو فيديو مربوطين بيه.</div>'}
+    ${meal.url ? `<button class="btn" id="recipe">${meal.video ? 'شوفي الفيديو' : 'شوفي الوصفة'}</button>` : '<div class="sub">الطبق ده مكتوب بالإيد، مفيش وصفة أو فيديو مربوطين بيه.</div>'}
     <button class="btn alt" id="change">غيّر الوجبة</button>
     <button class="btn ghost" id="clearmeal">شيل الوجبة</button>
-    <button class="btn ghost" id="cancelsheet" type="button">اقفل</button></div>`);
+    <button class="btn ghost" id="cancelsheet" type="button">اقفلي</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
   const rc = s.querySelector('#recipe');
   if (rc) rc.onclick = () => { window.open(meal.url, '_blank', 'noopener'); };
@@ -273,7 +273,7 @@ function mealSheet(day, slot, d, meal, head) {
 
 function dishForm(dish, d) {
   formSheet({
-    title: dish ? 'تعديل الطبق' : 'طبق جديد', submit: dish ? 'احفظ' : 'ضيف',
+    title: dish ? 'تعديل الطبق' : 'طبق جديد', submit: dish ? 'احفظي' : 'ضيفي',
     fields: [
       { name: 'name', placeholder: 'اسم الطبق (كفتة، مسقعة…)', required: true, max: 80, wide: true, value: dish ? dish.name : '' },
       { name: 'ingredients', placeholder: 'المكونات مفصولة بفاصلة (لحمة، بصل، طماطم)', wide: true, value: dish ? dish.ingredients.join('، ') : '' },

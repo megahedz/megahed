@@ -36,13 +36,13 @@ const passed = day({ rain: { '2026-12-17T06:00': { p: 53, mm: 0.4 }, '2026-12-17
 assert.equal(passed.verdict, 'انشري براحتك', 'مطر الصبح اللي فات مش سبب تمنع النشر');
 // مطر جاي بعد الضهر
 const later = day({ rain: { '2026-12-17T16:00': { p: 60, mm: 0.4 } } });
-assert.equal(later.verdict, 'اوعي تنشر', 'مطر متوقع: متعرضهاش');
+assert.equal(later.verdict, 'اوعي تنشري', 'مطر متوقع: متعرضهاش');
 assert.match(later.reason, /الساعة 4 بعد الضهر/, 'والسبب بيقول إمتى بالظبط: ' + later.reason);
 assert.equal(later.rain_at, 16);
 assert.match(later.lines.join(' '), /الزرع/, 'وفي سطر عن الزرع');
 // احتمال مطر بس، مش مضمون
 const maybe = day({ rain: { '2026-12-17T14:00': { p: 30 } } });
-assert.equal(maybe.verdict, 'الأحسن تستنى', 'الاحتمال بيقول إنه مش مضمون، مش بيطمن ولا بيرعب');
+assert.equal(maybe.verdict, 'الأحسن تستني', 'الاحتمال بيقول إنه مش مضمون، مش بيطمن ولا بيرعب');
 assert.match(maybe.reason, /30%/, 'والنسبة مكتوبة');
 // رطوبة عالية: تنشف بطيء
 const wet = day({ hum: 85 });
@@ -96,7 +96,9 @@ const local = parseGoldLocal({
 assert.equal(local.gram21_sell, 5695, 'جرام ٢١ بيع الصاغة زي ما الفيد رجّعه');
 assert.equal(local.pound_sell, 45560, 'والجنيه الذهب من الفيد مباشرة، مش محسوب');
 assert.equal(local.gram18_sell, 4882, 'وجرام ١٨ كمان من الفيد');
-assert.equal(local.sagha_usd, 55.24, 'دولار الصاغة = ٦٥٠٨ ÷ ١١٧.٨١');
+assert.equal(local.sagha_usd, 55.44, 'دولار الصاغة = ٦٥٣١ (سعر بيع المحل، الأعلى) ÷ ١١٧.٨١');
+assert.equal(local.gram24_ask, 6531, 'والأعلى هو اللي المحل بيبيع بيه');
+assert.equal(local.gram24_bid, 6508, 'والأقل هو اللي بيشتري بيه');
 assert.equal(local.checked_at, '2026-12-21T21:59:03Z', 'ومعاه وقت آخر تحديث');
 assert.throws(() => parseGoldLocal({ prices: {} }, { price: 3600 }), /gold/i, 'فيد من غير عيارات بيفشل');
 const noSpot = parseGoldLocal({ prices: { '24': { sell: 6508 }, '21': { sell: 5695 } } }, {});
@@ -135,7 +137,7 @@ assert.throws(() => parseRss('<rss><channel><title>x</title></channel></rss>'), 
 console.log('ok أخبار الوزارة: العنوان واللينك والتاريخ، والقايمة الفاضية بتفشل');
 
 // --- الكروت والأخبار: تلات أرقام + ستة مواضيع، كل واحد ليه مصدره ---
-assert.deepEqual(LIVE_KEYS.slice(0, 3), ['weather', 'fx', 'gold'], 'التلات أرقام الأول');
+assert.deepEqual(LIVE_KEYS.slice(0, 4), ['weather', 'fx', 'bank', 'gold'], 'الأرقام الأربعة الأول: حرارة، سوق، بنك، دهب');
 for (const key of LIVE_KEYS) {
   assert.ok(SOURCES[key].title && SOURCES[key].source, `${key}: لازم يكون ليه اسم ومصدر`);
   assert.equal(typeof SOURCES[key].fetch, 'function');
