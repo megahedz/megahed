@@ -103,7 +103,7 @@ try {
   assert.ok(sheetTxt.includes('دولار الصاغة') && sheetTxt.includes('55.49'), 'ودولار الصاغة من سعر الشارع (٦٤٣٤ ÷ ١١٥.٩٤ = ٥٥.٤٩) · ' + sheetTxt.slice(0, 300));
   assert.ok(sheetTxt.includes('دولار السوق') && sheetTxt.includes('53.83'), 'ودولار السوق رقم تاني · ' + sheetTxt.slice(0, 300));
   assert.ok(sheetTxt.includes('دولار البنك') && sheetTxt.includes('48.61'), 'ودولار البنك رقم تالت من مصدره · ' + sheetTxt.slice(0, 300));
-  assert.ok(sheetTxt.includes('شراء 48.55') && sheetTxt.includes('البنك المركزي المصري'), 'والشيت بيقول شراء/بيع ومصدره · ' + sheetTxt.slice(0, 300));
+  assert.ok(sheetTxt.includes('48.55 / 48.61') && sheetTxt.includes('البنك المركزي'), 'والشيت بيقول شراء/بيع ومصدره · ' + sheetTxt.slice(0, 300));
   ok('الشيت: دولار البنك ودولار الصاغة موجودين بالاسم والرقم، والصاغة بتتحسب لو الفيد ناقص');
 
   // ٦) كارت الورد وقسم «مواعيد قريبة» اتشالوا من الرئيسية (طلبه ٢٧ ديسمبر):

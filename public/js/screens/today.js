@@ -260,9 +260,9 @@ export function goldSheet(g, f, bankItem) {
   const bSell = Number(bx.sell) > 0 ? Number(bx.sell) : (Number(bx.value) > 0 ? Number(bx.value) : null);
   const bStale = !!(bankItem && bankItem.ok && bankItem.stale);
   const bankSub = bSell == null ? 'مصدر البنك المركزي مش رادّ'
-    : `البنك المركزي المصري${bx.date_text ? ` · سعر ${esc(bx.date_text)}` : ''}${bStale ? ' · آخر سعر معروف' : ''}`;
+    : `البنك المركزي · شراء/بيع${bx.date_text ? ` · ${esc(bx.date_text)}` : ''}${bStale ? ' · آخر سعر معروف' : ''}`;
   const bankVal = bSell;
-  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankSub}</span></div><b>${bankVal != null ? `${bBuy != null ? `شراء ${nf.format(bBuy)} / ` : ''}بيع ${nf.format(bankVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
+  const bankRow = `<div class="row flat"><div class="t">دولار البنك<br><span class="muted13">${bankSub}</span></div><b>${bankVal != null ? `${bBuy != null ? `${nf.format(bBuy)} / ` : ''}${nf.format(bankVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
   // السوق (الموازي) = سعر الـAPI اللي بنجيبه؛ البنك = مصدر بنك حقيقي، ولو مش موصول بيقول «—»
   const marketVal = f && f.ok ? Math.round(Number(f.value) * 100) / 100 : null;
   const marketRow = `<div class="row flat"><div class="t">دولار السوق<br><span class="muted13">سعر السوق الحر (مش سعر بنك)</span></div><b>${marketVal != null ? `${nf.format(marketVal)} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
