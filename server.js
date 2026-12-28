@@ -572,7 +572,9 @@ async function openBuzz(user) {
     WHERE b.household_id=$1 AND b.user_id<>$2 AND b.acked_at IS NULL ORDER BY b.id DESC LIMIT 1`,
   user.household_id, user.id);
 }
-const buzzOut = (b) => ({ id: b.id, at: b.created_at, from: b.who || '', message_id: b.message_id });
+// age_seconds بيخلي الموبايل يقرر: رنة جديدة ترن، ورنة قديمة بقت إشعار من غير صوت
+const buzzOut = (b) => ({ id: b.id, at: b.created_at, from: b.who || '', message_id: b.message_id,
+  age_seconds: Math.max(0, Math.round((Date.now() - new Date(b.created_at).getTime()) / 1000)) });
 
 route('POST', '/api/buzz', {}, async ({ user }) => {
   const hid = user.household_id;

@@ -69,6 +69,8 @@ public class ReminderService extends Service {
     private static StringBuilder ROUND_DEAD = new StringBuilder();
 
     private Handler handler;
+    private Handler buzzHandler;    // خيط الرنة: بيستنى على السيرفر بدل ما يسأل كل ثانية
+    private Runnable buzzTick;
     private HandlerThread worker;   // اللفة على خيط خلفي — على الخيط الرئيسي أندرويد بيرفض أي اتصال
     private final Runnable tick = new Runnable() { @Override public void run() { poll(ReminderService.this); handler.postDelayed(this, EVERY_MS); } };
 
@@ -112,6 +114,9 @@ public class ReminderService extends Service {
         worker.start();
         handler = new Handler(worker.getLooper());
         handler.post(tick);                                   // ask straight away, not a minute after launch
+        // الرنة ليها خيطها: السيرفر بيستنى عليها لحد ٤٠ ثانية، فالرنة توصل في اللحظة تقريبًا
+        // بدل ما تستنى لفة التذكيرات اللي كل دقيقة — ومفيش سؤال كل ثانية يفضّي البطارية.
+        startBuzzLoop();
     }
 
     /** the permanent line that keeps the service alive; the real reminders come through separately */
@@ -433,10 +438,86 @@ public class ReminderService extends Service {
         if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         return START_STICKY;
     }
+    private void startBuzzLoop() {
+        try {
+            HandlerThread t = new HandlerThread("mh-buzz");
+            t.start();
+            buzzHandler = new Handler(t.getLooper());
+            buzzTick = new Runnable() { @Override public void run() {
+                try { buzzRound(ReminderService.this); } catch (Throwable e) { Crash.note(ReminderService.this, "buzz round: " + e); }
+                if (buzzHandler != null) buzzHandler.postDelayed(this, 1200);
+            } };
+            buzzHandler.post(buzzTick);
+        } catch (Throwable t) { Crash.note(this, "buzz loop: " + t); }
+    }
+
+    /**
+     * لفة الرنة: «فيه رنة مستنية عليّ؟» — السيرفر بيمسك الطلب لحد ٤٠ ثانية أو لحد ما رنة
+     * جديدة تيجي، فالرد بيوصل فورًا. الرنة اللي عدّت ١٥ دقيقة بقت إشعار من غير صوت (مش
+     * معقول تليفون يرن الساعة ٦ الصبح على رنة اتبعتت بدري)، وأي رنة واحدة بترن مرة واحدة بس.
+     */
+    static void buzzRound(Context ctx) {
+        SharedPreferences p = Prefs.of(ctx);
+        String token = p.getString("token", "");
+        if (token.isEmpty()) return;                  // الخدمة لسه ماصكّتش توكن
+        String base = p.getString("base", "");
+        if (base.isEmpty()) base = Shell.OUT;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/buzz/pending?wait=40").openConnection();
+            c.setConnectTimeout(5000); c.setReadTimeout(48000);
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            c.setRequestProperty("Accept", "application/json");
+            if (c.getResponseCode() != 200) return;
+            InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[2048]; int n;
+            while ((n = in.read(buf)) > 0 && out.size() < 16384) out.write(buf, 0, n);
+            in.close();
+            JSONObject j = new JSONObject(new String(out.toByteArray(), "UTF-8"));
+            JSONObject b = j.optJSONObject("buzz");
+            if (b == null) {
+                // مفيش رنة مفتوحة: يعني اتقفلت (الشات اتفتح أو «إيقاف» اتداس) — الصوت يقف
+                if (Buzz.ringing()) Buzz.stop(ctx, false);
+                return;
+            }
+            int id = b.optInt("id");
+            String from = b.optString("from", "");
+            long age = b.optLong("age_seconds", 0);
+            if (Buzz.ringingId() == id) return;        // نفس الرنة شغالة خلاص
+            if (Buzz.alreadyRang(ctx, id)) return;     // رنّت قبل كده: مش بنعيدها
+            if (age <= 900) Buzz.start(ctx, id, from); // ١٥ دقيقة: رنة جديدة
+            else Buzz.quiet(ctx, id, from);            // قديمة: إشعار بالسطر، من غير صوت
+        } catch (Throwable ignored) {
+            // الشبكة قطعت أو السيرفر مش رادّ: اللفة اللي بعدها بتحاول تاني
+        } finally { if (c != null) c.disconnect(); }
+    }
+
+    /** قفل الرنة على السيرفر: بيتبعت لما هو يدوس «إيقاف» أو الشات يتفتح */
+    static void ackBuzz(Context ctx, int id) {
+        SharedPreferences p = Prefs.of(ctx);
+        String token = p.getString("token", "");
+        String base = p.getString("base", "");
+        if (base.isEmpty()) base = Shell.OUT;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/buzz/ack").openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(4000); c.setReadTimeout(4000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            c.getOutputStream().write(("{\"id\":" + id + "}").getBytes("UTF-8"));
+            c.getResponseCode();
+        } catch (Throwable ignored) { } finally { if (c != null) c.disconnect(); }
+    }
+
     @Override public void onDestroy() {
         RUNNING = false;
         if (handler != null) handler.removeCallbacks(tick);
         if (worker != null) { try { worker.quitSafely(); } catch (Throwable ignored) { } worker = null; }
+        try { if (buzzHandler != null) { buzzHandler.removeCallbacks(buzzTick); buzzHandler.getLooper().quit(); } } catch (Throwable ignored) { }
+        buzzHandler = null;
+        try { Buzz.stop(this, false); } catch (Throwable ignored) { }
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }

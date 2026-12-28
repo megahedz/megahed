@@ -25,6 +25,11 @@
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <!-- التحديث من جوّه التطبيق: أندرويد بيسأله إذن مرة واحدة، وبعد كده بينزّل ويسلّم للمسطّب -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <!-- الرنة: اهتزاز مع الصوت، وشاشة كاملة زي رنة مكالمة، وصلاحية عدم الإزعاج
+       (الصلاحية دي بيدّيها صاحب التليفون بنفسه من الإعدادات، ومفيش طريقة تخترق الوضع الصامت من غيرها) -->
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
   <!-- أندرويد ١١+ مابيشوفش التطبيقات التانية غير لو عرّفنا إحنا بندوّر على إيه:
        الكاميرا (ورق البيت بيصوّر) ومنتقي الملفات (صورة أو PDF) -->
@@ -71,6 +76,8 @@
       android:foregroundServiceType="dataSync" />
 
     <receiver android:name=".AlarmReceiver" android:exported="false" />
+    <!-- زرار «إيقاف» في إشعار الرنة -->
+    <receiver android:name=".Buzz$Stop" android:exported="false" />
     <receiver android:name=".BootReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

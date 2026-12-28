@@ -25,4 +25,9 @@
   <string name="lock_failed">مفتحش. جرّبي البصمة تاني، أو اكتبي باسورد حسابك.</string>
   <string name="lock_setting">افتحي البرنامج بالبصمة</string>
   <string name="lock_setting_sub">البصمة بتحرس فتح البرنامج على الجهاز ده. البصمة نفسها مابتتخزنش في البرنامج، ولو شيلتها من الموبايل بيرجع يطلب باسورد حسابك.</string>
+  <string name="buzz_channel">الرنة</string>
+  <string name="buzz_title">رنة من %1$s</string>
+  <string name="buzz_body">دوسي على الإشعار تفتحي الشات، أو «إيقاف» توقفيه</string>
+  <string name="buzz_quiet">الرنة وصلت — الصوت مش متاح على الجهاز ده، افتحي الشات</string>
+  <string name="buzz_stop">إيقاف</string>
 </resources>
