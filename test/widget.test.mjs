@@ -26,6 +26,17 @@ assert.match(provider, /onEnabled/, 'الويدجت بيتظبط كمان أول
 assert.match(provider, /WidgetUpdate\.fallback/, 'ولو الرسم وقع، بيتعرض شكل بسيط بدل مساحة فاضية');
 ok('الويدجت بيتضاف بشكل مضمون: layout بسيط في الأول، معاينة صورة، وكل الدوال مأمّنة');
 
+// <View> العادي مش من الكلاسات المسموحة في RemoteViews، واللانشر بيرفض الودجت كله بسببه
+// («Error inflating class android.view.View») — الفحص البرمجي القديم كان بيعدّيه.
+for (const f of ['widget_safe.xml', 'widget_mini.xml', 'widget_1x4.xml', 'widget_1x5.xml', 'widget_2x5.xml']) {
+  const x = fs.readFileSync('android/app/src/main/res/layout/' + f, 'utf8');
+  assert.ok(!/<View[\s/>]/.test(x), `${f}: فيه <View> عادي — لازم كلاس مسموح في RemoteViews`);
+}
+const checker = fs.readFileSync('scripts/check-widget-layout.mjs', 'utf8');
+assert.ok(!/'View',/.test(checker) && !/\b'View'\b/.test(checker), 'فاحص الـAPK مايعتبرش <View> مسموح');
+assert.match(checker, /كلاس مش مسموح في RemoteViews/, 'وبيقول السبب بصراحة');
+ok('مفيش <View> عادي في أي layout ودجت، والفاحص بيرفضه لو رجع');
+
 // ---------- خطة ب + الفحص اللي بيتشغّل من الشاشة ----------
 // الودجت البسيط: TextView واحد هو الجذر — مفيش حاوية ولا Chronometer ولا drawable.
 const mini = fs.readFileSync('android/app/src/main/res/layout/widget_mini.xml', 'utf8');

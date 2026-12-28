@@ -54,10 +54,15 @@ export function checkLayout(apkPath, entry) {
   if (!raw) throw new Error('الملف مش موجود في الـAPK: ' + entry);
   const { elements } = parseAxml(raw);
   const problems = [];
-  const VIEWS = new Set(['LinearLayout', 'TextView', 'ImageView', 'FrameLayout', 'RelativeLayout', 'Chronometer', 'Button', 'ProgressBar', 'View', 'GridLayout', 'TextClock']);
+  // قايمة RemoteViews المسموحة بالحرف. <View> العادي مش منها — وهو اللي كان بيوقّع
+  // «Error inflating class android.view.View» في اللانشر على شاشة محمد، والفحص القديم
+  // كان بيعدّيه لأنه حاطه في القايمة.
+  const VIEWS = new Set(['LinearLayout', 'TextView', 'ImageView', 'FrameLayout', 'RelativeLayout', 'GridLayout',
+    'Chronometer', 'Button', 'ProgressBar', 'ImageButton', 'AdapterViewFlipper', 'ViewFlipper', 'GridView',
+    'ListView', 'StackView', 'AnalogClock', 'TextClock', 'ViewStub']);
   const byName = {};
   for (const el of elements) {
-    if (!VIEWS.has(el.name)) problems.push('كلاس مش من views النظام: ' + el.name);
+    if (!VIEWS.has(el.name)) problems.push('كلاس مش مسموح في RemoteViews: ' + el.name);
     byName[el.name] = (byName[el.name] || 0) + 1;
     for (const a of el.attrs) {
       if (a.ns && a.ns !== 'http://schemas.android.com/apk/res/android') problems.push(`${el.name}: سمة من namespace تاني (${a.ns}).${a.name}`);

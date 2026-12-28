@@ -26,7 +26,9 @@
             android:textStyle="bold"
             android:textColor="@color/w_ink"
             android:text="@string/widget_dash" />
-        <View
+        <!-- فاصل مرن: لازم يكون كلاس مسموح في RemoteViews — عنصر View العادي (من غير
+             FrameLayout) بيوقّع «Error inflating class android.view.View» في اللانشر -->
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
