@@ -318,7 +318,7 @@ export function goldSheet(g, f, bankItem, btcItem) {
   const btcX = (btcItem && btcItem.ok && btcItem.extra) || {};
   const btcUsd = Number(btcX.usd) > 0 ? Number(btcX.usd) : (btcItem && Number(btcItem.value) > 0 ? Number(btcItem.value) : null);
   const btcWhen = btcX.checked_at || btcX.at ? goldWhen(btcX.checked_at || btcX.at, { withDate: true }) : '';
-  const btcSrc = btcX.source === 'coingecko' ? 'CoinGecko' : btcX.source === 'coinbase' ? 'Coinbase' : btcX.source === 'kraken' ? 'Kraken' : '';
+  const btcSrc = btcX.source === 'coingecko' ? 'كوين جيكو' : btcX.source === 'coinbase' ? 'كوين بيز' : btcX.source === 'kraken' ? 'كراكن' : '';
   const fxVal = f && f.ok && Number(f.value) > 0 ? Number(f.value) : null;
   const btcEgp = btcUsd != null && fxVal ? Math.round(btcUsd * fxVal) : null;
   const btcStale = !!(btcItem && btcItem.stale);
