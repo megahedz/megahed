@@ -64,21 +64,46 @@ function isGoldStale(iso) {
   return Date.now() - t > 90 * 60e3;
 }
 
-export function nowCell(id, label, value, sub, { tone = '' } = {}) {
+export function nowCell(id, label, value, sub, { tone = '', art = '' } = {}) {
   const el = document.getElementById(id);
   if (!el) return;
   el.className = 'ncard' + (id === 'now-gold' ? ' gold' : '') + (tone ? ' ' + tone : '');
-  el.innerHTML = `<span class="nl">${esc(label)}</span><b class="nv">${value}</b><span class="ns">${sub}</span>`;
+  // الرسمة خلفية بس: مابتلمسش النص ولا بتاخد مكانه، والنص فوقها عشان الحكم يفضل مقروء
+  el.innerHTML = `${art}<span class="nl">${esc(label)}</span><b class="nv">${value}</b><span class="ns">${sub}</span>`;
 }
+
+// ---------- خلفيات الكارتين: شمس بتتحرك حسب الجو، وهدوم على الحبل --------------
+// كلها عناصر عادية بتتلوّن وتتحرك بالـCSS (مفيش SVG مرسوم بالإيد ولا صور ولا JS بيعدّل
+// حاجة كل إطار). الحركة على transform وopacity بس، فمابتكلّفش الشاشة حاجة.
+
+/** نوع الجو من نص البوابة: مطر / سحاب / صافي — والليل لو الساعة بره النهار */
+export function weatherKind(text, hour = new Date().getHours()) {
+  const t = String(text || '');
+  if (/مطر|أمطار|امطار|رذاذ|عاصف|شابورة/.test(t)) return 'rain';
+  if (/سحاب|غيوم|غائم|مغيم|ملبد/.test(t)) return 'cloud';
+  return hour >= 19 || hour < 6 ? 'night' : 'clear';
+}
+
+const weatherArt = (kind) => `<span class="nart art-${kind}" aria-hidden="true">
+  <i class="sun"></i><i class="cloud"></i><i class="drizzle"></i><i class="moon"></i><i class="stars"></i>
+</span>`;
+
+const laundryArt = (wet) => `<span class="nart art-wash-${wet ? 'wet' : 'dry'}" aria-hidden="true">
+  <i class="line"></i><i class="cloth c1"></i><i class="cloth c2"></i><i class="cloth c3"></i>
+  <i class="drip d1"></i><i class="drip d2"></i><i class="wind"></i>
+</span>`;
 
 export function liveNow(d) {
   const by = Object.fromEntries(((d && d.items) || []).map((i) => [i.key, i]));
   const w = by.weather, f = by.fx, g = by.gold;
   nowCell('now-weather', 'الحرارة · إسكندرية', w && w.ok ? `${nf.format(w.value)}°` : '—',
-    w && w.ok ? esc(w.text || '') : 'مش متاح');
+    w && w.ok ? esc(w.text || '') : 'مش متاح',
+    { art: w && w.ok ? weatherArt(weatherKind(w.text)) : '' });
   const wash = w && w.ok && w.extra ? w.extra.wash : null;
+  // «مبلولة» = الجو هيبلّها: مطر متوقع أو نسبة مطر عالية. غير كده بتتنشر وتنشف.
+  const wet = !!(wash && (wash.rain_at != null || wash.rain_pct >= 40));
   nowCell('now-wash', 'الغسيل', wash ? esc(wash.verdict) : '—', wash ? esc(wash.reason) : 'مش متاح',
-    { tone: wash ? (wash.rain_at != null || wash.rain_pct >= 40 ? 'no' : wash.rain_pct >= 25 ? 'maybe' : 'yes') : '' });
+    { tone: wash ? (wet ? 'no' : wash.rain_pct >= 25 ? 'maybe' : 'yes') : '', art: wash ? laundryArt(wet) : '' });
   // الصاغة: الجرام عيار ٢١ + دولار الصاغة (محسوب) + دولار البنك، ووقت تحديث واحد
   const x = (g && g.ok && g.extra) || {};
   const updHM = goldWhen(x.checked_at || x.at);

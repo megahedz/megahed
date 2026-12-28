@@ -393,6 +393,23 @@ public class ReminderService extends Service {
         if (nm != null) nm.notify((title + url).hashCode(), b.build());
     }
 
+    /**
+     * سجل آخر المنبّهات: المفتاح، وقته المحجوز، ووقت وصوله الفعلي. بيتكتب من المنبّه نفسه
+     * (AlarmReceiver) قبل أي حاجة تانية، وعمره ما بيوقف الإشعار: لو الكتابة فشلت بنكمل.
+     */
+    static void logFire(Context ctx, String key, long at, long fired) {
+        try {
+            if (key == null || key.isEmpty() || at <= 0) return;
+            SharedPreferences p = Prefs.of(ctx);
+            JSONArray arr;
+            try { arr = new JSONArray(p.getString("fire_log", "[]")); } catch (Throwable t) { arr = new JSONArray(); }
+            JSONArray out = new JSONArray();
+            out.put(new JSONObject().put("key", key).put("at", at).put("fired", fired));
+            for (int i = 0; i < arr.length() && i < 11; i++) out.put(arr.optJSONObject(i));
+            p.edit().putString("fire_log", out.toString()).apply();
+        } catch (Throwable ignored) { }
+    }
+
     /** علامة «ده اتقال النهارده» — بيكتبها المنبّه كمان عشان مفيش تذكير يتكرر */
     static void markShown(Context ctx, String mark) {
         try {

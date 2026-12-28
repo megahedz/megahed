@@ -27,6 +27,7 @@ import java.util.Set;
 final class AlarmScheduler {
     static final String CACHE = "upcoming";        // آخر قايمة من السيرفر، عشان الإقلاع يلاقي حاجة
     private static final String SET = "alarms_set"; // اللي محجوز دلوقتي، عشان يتشال اللي مابقاش له لازمة
+    static final String MAP = "alarms_map";         // رقم الطلب → المفتاح ووقته (للشاشة ولعدم الإلغاء الغلط)
 
     private AlarmScheduler() {}
 
@@ -91,6 +92,11 @@ final class AlarmScheduler {
         SharedPreferences p = Prefs.of(c);
         Set<String> before = new HashSet<>(p.getStringSet(SET, new HashSet<>()));
         Set<String> now = new HashSet<>();
+        // خريطة اللي محجوز فعلًا: رقم الطلب → (المفتاح، وقته). منها الشاشة بتقول المنبّه الجاي
+        // إمتى، ومنها بنعرف مانلغيش منبّه وقته لسه بيحصل في اللحظة دي.
+        JSONObject booked = new JSONObject();
+        JSONObject wasBooked = new JSONObject();
+        try { wasBooked = new JSONObject(p.getString(MAP, "{}")); } catch (Throwable ignored) { }
         long earliest = 0;
         boolean exact = exactAllowed(c);
         JSONArray combined = new JSONArray();
@@ -130,7 +136,14 @@ final class AlarmScheduler {
             if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
             PendingIntent pi = PendingIntent.getBroadcast(c, rc, fire, flags);
             try {
-                if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                // تذكير الصلاة والأذكار بيحجز «ساعة منبّه»: أندرويد بيعتبرها استثناء من وضع
+                // النوم العميق، فبتوصل في وقتها بدل ما تتأخر. الباقي منبّه دقيق عادي.
+                if (key.startsWith("prayer:") || key.startsWith("adhkar:")) {
+                    Intent show = new Intent(c, MainActivity.class);
+                    PendingIntent showPi = PendingIntent.getActivity(c, rc, show,
+                        PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, showPi), pi);
+                } else if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
             } catch (SecurityException e) {
                 // الإذن اتشال من تحت إيدينا: بنكمل بمنبّه عادي بدل ما الشل يسكت
@@ -138,11 +151,19 @@ final class AlarmScheduler {
                 try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); } catch (Throwable ignored) { }
             }
             now.add(String.valueOf(rc));
+            try { booked.put(String.valueOf(rc), new JSONObject().put("key", key).put("at", at)); } catch (Throwable ignored) { }
             if (earliest == 0 || at < earliest) earliest = at;
         }
         // اللي كان محجوز ومابقاش في القايمة (اتنفّذ أو اتشال من السيرفر): بيتلغي
+        long justNow = System.currentTimeMillis() - 10 * 60_000L;
         for (String old : before) {
             if (now.contains(old)) continue;
+            // منبّه وقته عدّى في آخر ١٠ دقايق ومحصلش إنه اتلغى؟ بنسيبه: ممكن يكون أندرويد لسه
+            // بيصحّي الجهاز وهو بيوصل، وإلغاؤه في اللحظة دي هو اللي بيخلي التذكير «يتأخر».
+            try {
+                JSONObject o = wasBooked.optJSONObject(old);
+                if (o != null && o.optLong("at", 0) > justNow) continue;
+            } catch (Throwable ignored) { }
             try {
                 Intent fire = new Intent(c, AlarmReceiver.class).setAction(AlarmReceiver.ACTION);
                 int flags = PendingIntent.FLAG_NO_CREATE;
@@ -151,7 +172,8 @@ final class AlarmScheduler {
                 if (pi != null) { am.cancel(pi); pi.cancel(); }
             } catch (Throwable ignored) { }
         }
-        p.edit().putStringSet(SET, now)
+        p.edit().putString(MAP, booked.toString())
+            .putStringSet(SET, now)
             .putInt("alarms_n", now.size())
             .putLong("alarms_next", earliest)
             .putBoolean("alarms_exact", exact)
@@ -170,6 +192,20 @@ final class AlarmScheduler {
             o.put("exact_allowed", exactAllowed(c));
             o.put("battery_ok", ReminderService.batteryOk(c));
             o.put("at", p.getLong("alarms_at", 0));
+            // اللي محجوز فعلًا في أندرويد دلوقتي: أقرب ٦ بالاسم والوقت — عشان الشاشة تثبت إن
+            // المنبّه اتحجز مش بس اتحسب.
+            JSONArray arr = new JSONArray();
+            try {
+                JSONObject map = new JSONObject(p.getString(MAP, "{}"));
+                java.util.List<JSONObject> all = new java.util.ArrayList<>();
+                for (java.util.Iterator<String> it = map.keys(); it.hasNext(); ) {
+                    JSONObject e = map.optJSONObject(it.next());
+                    if (e != null && e.optLong("at", 0) > System.currentTimeMillis()) all.add(e);
+                }
+                all.sort((a, b) -> Long.compare(a.optLong("at"), b.optLong("at")));
+                for (int i = 0; i < all.size() && i < 6; i++) arr.put(all.get(i));
+            } catch (Throwable ignored) { }
+            o.put("booked", arr);
         } catch (Exception ignored) { }
         return o.toString();
     }

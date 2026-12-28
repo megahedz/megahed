@@ -4534,7 +4534,23 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+/**
+ * محمد طلب (٢٨ ديسمبر): «تذكير قبل كل صلاة بربع ساعة». الإعداد ده بيتحفظ في prefs، والموبايل
+ * بيحجز المنبّهات منه محليًا. بنفعّله مرة واحدة لحساب المالك بس (مش للمدام ولا لأي حد تاني)،
+ * وبعد كده زرار شاشة الصلاة هو اللي بيتحكم — مش بنلمس أي إعداد هو ظبطه بنفسه بعد كده.
+ */
+async function enablePrayerLeadOnce() {
+  const owner = await one("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1");
+  if (!owner) return;
+  const done = 'prayer_lead_setup_20261228';
+  if (await one('SELECT 1 x FROM prefs WHERE user_id=$1 AND key=$2', owner.id, done)) return;
+  await setPref(owner.id, 'prayer_remind', '1');
+  await setPref(owner.id, 'prayer_lead', '15');
+  await setPref(owner.id, done, '1');
+}
+
 migrate()
+  .then(() => enablePrayerLeadOnce().catch((e) => console.error('prayer lead setup failed:', e.message)))
   .then(() => moneyCleanup().catch((e) => console.error('money cleanup failed:', e.message)))
   .then(() => setupPush())
   // تنضيف تذكيرات الاختبار اللي اتسابت: الـsetTimeout بيموت مع أي إعادة تشغيل (وأحنا بنعمل

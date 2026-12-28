@@ -1006,6 +1006,12 @@ public class MainActivity extends Activity {
                     }
                 } catch (Throwable ignored) { }
                 o.put("ch", imp);
+                // سجل آخر المنبّهات: المحجوز ووقت وصوله الفعلي — ده اللي بيخلي «وصل متأخر»
+                // يتقاس بالدقيقة بدل التخمين
+                try { o.put("fires", new JSONArray(p.getString("fire_log", "[]"))); }
+                catch (Throwable ignored) { o.put("fires", new JSONArray()); }
+                try { o.put("alarms", new JSONObject(AlarmScheduler.state(MainActivity.this))); }
+                catch (Throwable ignored) { }
                 o.put("exact", AlarmScheduler.exactAllowed(MainActivity.this));
                 o.put("batt", ReminderService.batteryOk(MainActivity.this));
                 // الشركة المصنّعة بتحدد خطوات إعدادات البطارية والتشغيل التلقائي في دليل أول تشغيل

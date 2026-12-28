@@ -30,6 +30,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         String key = i.getStringExtra("key");
         if (title == null || title.isEmpty()) return;
         ReminderService.post(c, title, body == null ? "" : body, url == null ? "/" : url);
+        // سجل الوصول الحقيقي: وقت الحجز ووقت الوصول. من غيره أي شكوى «وصل متأخر» بتفضل تخمين،
+        // والشاشة مابتعرفش تقول الفرق بالدقيقة.
+        try { ReminderService.logFire(c, key, i.getLongExtra("at", 0), System.currentTimeMillis()); }
+        catch (Throwable ignored) { }
         // بعد كل منبّه بنعيد حجز القايمة (المحلية + آخر قايمة من السيرفر): الأفق بيتقدّم لوحده
         // حتى لو البرنامج ما اتفتحش ولا مرة والخدمة واقفة — ده اللي بيمنع إن التذكيرات تخلص
         // بعد يومين وتسكت للأبد.
