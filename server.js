@@ -1120,7 +1120,7 @@ async function liveRefresh(only) {
   return got;
 }
 
-const LIVE_NUMBERS = ['weather', 'fx', 'bank', 'gold'];
+const LIVE_NUMBERS = ['weather', 'fx', 'bank', 'gold', 'btc'];
 const NEWS_KEYS = NEWS_TOPICS.map((t) => 'news:' + t.key);
 
 async function liveRows() {
@@ -4596,6 +4596,8 @@ migrate()
     if (!LIVE_OFF) {
       setTimeout(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), 5000).unref();
       setInterval(() => liveRefresh().catch((e) => console.error('live refresh failed:', e.message)), LIVE_EVERY_MS).unref();
+      // البيتكوين بيتحرك بسرعة، فبنسحبه لوحده كل ٥ دقايق — ده أقصى معدل مسموح، والباقي بيفضل ساعة
+      setInterval(() => liveRefresh(['btc']).catch((e) => console.error('btc refresh failed:', e.message)), 5 * 60e3).unref();
     }
     // وقفات الشبكة اللي خلص وقتها بترجع لوحدها، كل دقيقة
     if (net.configured() && process.env.NET_RESTORE_INTERVAL_MINUTES !== '0') {

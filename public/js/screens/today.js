@@ -182,7 +182,7 @@ export function liveNow(d) {
       + `<span class="ns">${sub}</span>`
       + (rows.length ? `<span class="urows">${rows.join('')}</span>` : '');
     goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — والجنيه الذهب ٨ جرام عيار ٢١';
-    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g, f, bk); }
+    if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g, f, bk, by.btc); }
   }
 }
 
@@ -281,7 +281,7 @@ export function askBid(a, b) {
   return [Math.max(v1, v2), Math.min(v1, v2)];
 }
 
-export function goldSheet(g, f, bankItem) {
+export function goldSheet(g, f, bankItem, btcItem) {
   const x = (g && g.extra) || {};
   const when = goldWhen(x.checked_at || x.at, { withDate: true });
   // دولار البنك: من مصدر البنك المركزي لوحده (شراء وبيع + تاريخ السعر). لو المصدر مش رادّ
@@ -313,6 +313,19 @@ export function goldSheet(g, f, bankItem) {
     : 'محسوب: جرام ٢٤ بالجنيه ÷ الجرام العالمي بالدولار';
   const saghaRow = `<div class="row flat"><div class="t">دولار الصاغة<br><span class="muted13">${saghaSub}</span></div><b>${saghaVal != null ? `${esc(String(saghaVal))} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
   const row = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}</div><b>${nf.format(val)} <small>ج</small></b></div>`);
+  // البيتكوين: سعر المصدر بالدولار، وبالجنيه محسوب من سعر السوق اللي في نفس الشيت.
+  // لو المصدر وقع: «مش متاح» مع وقت آخر قراءة سليمة — مفيش رقم محسوب يتقدم كأنه سعر حقيقي.
+  const btcX = (btcItem && btcItem.ok && btcItem.extra) || {};
+  const btcUsd = Number(btcX.usd) > 0 ? Number(btcX.usd) : (btcItem && Number(btcItem.value) > 0 ? Number(btcItem.value) : null);
+  const btcWhen = btcX.checked_at || btcX.at ? goldWhen(btcX.checked_at || btcX.at, { withDate: true }) : '';
+  const btcSrc = btcX.source === 'coingecko' ? 'CoinGecko' : btcX.source === 'coinbase' ? 'Coinbase' : btcX.source === 'kraken' ? 'Kraken' : '';
+  const fxVal = f && f.ok && Number(f.value) > 0 ? Number(f.value) : null;
+  const btcEgp = btcUsd != null && fxVal ? Math.round(btcUsd * fxVal) : null;
+  const btcStale = !!(btcItem && btcItem.stale);
+  const btcSub = btcUsd == null ? 'مصدر البيتكوين مش رادّ'
+    : `${btcSrc ? btcSrc + ' · ' : ''}${btcStale ? 'آخر قراءة سليمة' : 'آخر تحديث'}${btcWhen ? ' · ' + esc(btcWhen) : ''}`;
+  const btcRow = `<div class="row flat"><div class="t">البيتكوين بالدولار<br><span class="muted13">${btcSub}</span></div><b>${btcUsd != null ? '$' + nf.format(btcUsd) : '<span class="muted13">مش متاح</span>'}</b></div>`;
+  const btcEgpRow = `<div class="row flat"><div class="t">البيتكوين بالجنيه<br><span class="muted13">${btcEgp != null ? `محسوب من سعر السوق ${nf.format(fxVal)}` : 'محتاج سعر الدولار'}</span></div><b>${btcEgp != null ? `${nf.format(btcEgp)} <small>ج</small>` : '<span class="muted13">مش متاح</span>'}</b></div>`;
   // سعر المحل: «بيبيع» هو الأعلى دايمًا (اللي بتدفعه)، و«بيشتري» هو الأقل (اللي بتقبضه).
   // كل رقم جنبه كلمته، مفيش «/» يتقرا بالعكس.
   // سعر محسوب من الأونصة: رقم واحد بلابل واضح — مفيش بيبيع/بيشتري لأن مفيش محل.
@@ -336,6 +349,11 @@ export function goldSheet(g, f, bankItem) {
       ${row('جرام 21', x.gram21)}
       ${row('جرام 18', x.gram18)}
       ${row('الجنيه الذهب (٨ جرام عيار ٢١)', x.pound)}
+    </div>
+    <h3 class="mt10">البيتكوين</h3>
+    <div>
+      ${btcRow}
+      ${btcEgpRow}
     </div>
     <h3 class="mt10">الأونصة والدولار</h3>
     <div>

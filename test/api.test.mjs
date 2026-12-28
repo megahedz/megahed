@@ -598,7 +598,7 @@ try {
 
   // --- شريط «دلوقتي»: مفيش رقم مخترع، والقيمة القديمة بتفضل بوقتها لو المصدر وقع ---
   const live = (await him('GET', '/api/live')).body;
-  assert.deepEqual(live.items.map((i) => i.key), ['weather', 'fx', 'bank', 'gold'], 'الحرارة والدولار والسوق والبنك والدهب، كل واحدة لوحدها');
+  assert.deepEqual(live.items.map((i) => i.key), ['weather', 'fx', 'bank', 'gold', 'btc'], 'الحرارة والدولار والسوق والبنك والدهب والبيتكوين، كل واحدة لوحدها');
   assert.equal(live.top_news, null, 'ومفيش خبر مخترع لما مفيش أخبار متسحبة');
   for (const i of live.items) {
     assert.equal(i.ok, false, `${i.key}: لسه ما اتسحبتش`);
