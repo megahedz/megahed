@@ -1072,6 +1072,10 @@ const LIVE_STALE_MIN = 75;            // أقدم من كده معناها إن 
 // المصدر اللي فشل بيتجرّب تاني بعد ٢ و٥ و١٠ دقايق بدل ما يستنى الساعة الجاية،
 // والمصادر الناجحة مابتتلمسش. اللي بينجح بيرجّع عدّاده صفر.
 const LIVE_RETRY_MIN = [2, 5, 10];
+// الدهب بيفصل كتير وبيتغيّر كل دقيقة عند المصدر، فبنجرّبه تاني أسرع (كل دقيقة أول دقيقتين)
+// بدل ما الكارت يفضل محسوب نص ساعة. العدد محدود فمفيش حمل زيادة على السيرفر أو على المصدر.
+const LIVE_RETRY_FAST = { gold: [1, 1, 2, 2, 5, 10] };
+const retryPlan = (key) => LIVE_RETRY_FAST[key] || LIVE_RETRY_MIN;
 const liveRetry = new Map();   // key -> { n, timer }
 
 async function liveRefresh(only) {
@@ -1091,6 +1095,7 @@ async function liveRefresh(only) {
             gram24_ask: b.gram24_ask ?? null, gram24_bid: b.gram24_bid ?? null,
             pound_ask: b.pound_ask ?? null, pound_bid: b.pound_bid ?? null,
             checked_at: b.checked_at || b.at || '',
+            shop_factor: b.shop_factor ?? null,
           };
         }
       }
@@ -1103,8 +1108,9 @@ async function liveRefresh(only) {
     // جدولة المحاولة الجاية: نجاح = تصفير، فشل = ٢ ثم ٥ ثم ١٠ دقايق وبعدها استسلام للساعة الجاية
     const st = liveRetry.get(key) || { n: 0, timer: null };
     if (r.ok) { if (st.timer) clearTimeout(st.timer); liveRetry.delete(key); continue; }
-    if (st.n >= LIVE_RETRY_MIN.length) continue;
-    const wait = LIVE_RETRY_MIN[st.n] * 60e3;
+    const plan = retryPlan(key);
+    if (st.n >= plan.length) continue;
+    const wait = plan[st.n] * 60e3;
     if (st.timer) clearTimeout(st.timer);
     st.n += 1;
     st.timer = setTimeout(() => { liveRefresh([key]).catch((e) => console.error('live retry failed:', e.message)); }, wait);

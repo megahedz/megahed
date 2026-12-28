@@ -1,7 +1,7 @@
 // شريط «دلوقتي»: التحويل من ردّ المصدر للي الشريط بيرسمه. الردود دي اتسحبت فعلًا من المصادر
 // الأربعة ليلة ١٦ ديسمبر ٢٠٢٦، فالتست بيمشي على نفس الشكل اللي رجع، من غير أي طلب لبره.
 import assert from 'node:assert/strict';
-import { parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseGoldLocal, parseGoldComputed, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
+import { parseGoldenCircle, parseWeather, laundry, parseFx, parseGold, parseGoldSpot, parseGoldLocal, parseGoldComputed, parseRss, SOURCES, LIVE_KEYS, NEWS_TOPICS, newsUrl } from '../lib/live.js';
 
 // --- الحرارة: open-meteo، إسكندرية، ١٧.٤ في يوم ١٧ ديسمبر ---
 // رد open-meteo بشكل حقيقي (نفس الحقول اللي بيرجعها)، عشان التست يمشي على الشكل اللي جاي مش على اختراع
@@ -135,6 +135,21 @@ assert.equal(n.items[1].link, 'https://news.google.com/rss/articles/BBB');
 assert.equal(n.feed, 'https://news.google.com/search?q=x&hl=ar&gl=EG&ceid=EG:ar', 'ولينك القايمة كلها');
 assert.throws(() => parseRss('<rss><channel><title>x</title></channel></rss>'), /no items/, 'قايمة فاضية بتفشل، مش بتطلع فاضي');
 console.log('ok أخبار الوزارة: العنوان واللينك والتاريخ، والقايمة الفاضية بتفشل');
+
+// --- جولدن سيركل: المصدر اللي محمد بيقارن بيه (sell_/buy_ لكل عيار) ---
+const gc = parseGoldenCircle({ code: 200, success: true, timestamp: '2026-12-28T17:17:00+02:00',
+  prices: { sell_24: 6366.39, buy_24: 6386.39, sell_21: 5568.09, buy_21: 5588.09, sell_18: 4769.79, buy_18: 4789.79,
+            sell_14: 3705.39, buy_14: 3725.39, ounce: 198894.45, dollar: 53.79, pound: 44544.72, screen: 3591.55 } });
+assert.equal(gc.gram21_ask, 5588.09, 'الأعلى = اللي المحل بيبيع بيه (زي ما الصفحة بتعرضه)');
+assert.equal(gc.gram21_bid, 5568.09, 'والأقل = اللي بيشتري بيه');
+assert.equal(gc.gram24_ask, 6386.39); assert.equal(gc.gram18_bid, 4769.79);
+assert.equal(gc.source, 'shop'); assert.equal(gc.shop, 'golden-circle');
+assert.equal(gc.checked_at, '2026-12-28T17:17:00+02:00', 'ومعاه وقت تحديث المصدر');
+assert.equal(gc.ounce_usd, 3592, 'والأونصة بالدولار');
+assert.ok(Math.abs(gc.sagha_usd - 55.3) < 0.2, 'دولار الصاغة من سعر المحل: ' + gc.sagha_usd);
+assert.ok(gc.shop_factor > 1.02 && gc.shop_factor < 1.05, 'وفرق المحل عن قيمة المعدن محسوب: ' + gc.shop_factor);
+assert.throws(() => parseGoldenCircle({}), /prices/, 'رد من غير أسعار بيفشل');
+console.log('ok جولدن سيركل: بيع/شراء كل عيار + وقت التحديث + فرق المحل، والرد الناقص بيفشل');
 
 // --- الكروت والأخبار: تلات أرقام + ستة مواضيع، كل واحد ليه مصدره ---
 assert.deepEqual(LIVE_KEYS.slice(0, 4), ['weather', 'fx', 'bank', 'gold'], 'الأرقام الأربعة الأول: حرارة، سوق، بنك، دهب');
