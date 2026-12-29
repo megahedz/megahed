@@ -48,67 +48,70 @@ final class LocalPrayerTimes {
     }
 
     // Output order: fajr, dhuhr, asr, maghrib, isha, sunrise.
+    // نفس معادلات lib/prayer.js بالحرف (Meeus/NOAA): من غير أي هامش مضاف، والنتيجة أقرب دقيقة.
+    private static final double J2000 = 2451545.0;
+
     private static String[] times(String iso) {
         String[] p = iso.split("-");
         int y = Integer.parseInt(p[0]), m = Integer.parseInt(p[1]), d = Integer.parseInt(p[2]);
         Calendar utcDay = new GregorianCalendar(UTC, Locale.US);
         utcDay.clear(); utcDay.set(y, m - 1, d);
-        long julian0 = (long) Math.floor(utcDay.getTimeInMillis() / 86400000.0) + 2440588L;
-        double n = julian0 - 2451545 + 0.0008;
-        double jStar = n - LON / 360.0;
-        double mean = norm(357.5291 + 0.98560028 * jStar);
-        double c = 1.9148 * sin(mean) + 0.02 * sin(2 * mean) + 0.0003 * sin(3 * mean);
-        double lambda = norm(mean + c + 180 + 102.9372);
-        double transit = 2451545 + jStar + 0.0053 * sin(mean) - 0.0069 * sin(2 * lambda);
-        double dec = asin(sin(lambda) * sin(23.44));
-        String fajr = at(transit, dec, -FAJR_ANGLE, -1, 1);
-        String sunrise = at(transit, dec, -0.833, -1, 0);
-        String dhuhr = clock(toDate(transit), 1);
-        String asr = atAsr(transit, dec);
-        String maghrib = at(transit, dec, -0.833, 1, 1);
-        String isha = at(transit, dec, -ISHA_ANGLE, 1, 1);
+        long baseMs = utcDay.getTimeInMillis();
+        double jd0 = baseMs / 86400000.0 + 2440587.5;
+        double c = century(jd0 + 0.5);
+        double asrAltitude = 90 - atan(1.0 / (1.0 + tan(Math.abs(LAT - declAt(c)))));
+        double dhuhrMinutes = 720 - LON * 4 - eqOfTime(c);
+        String fajr = atMinutes(baseMs, eventUTC(jd0, 90 + FAJR_ANGLE, true));
+        String sunrise = atMinutes(baseMs, eventUTC(jd0, 90.833, true));
+        String dhuhr = atMinutes(baseMs, dhuhrMinutes);
+        String asr = atMinutes(baseMs, eventUTC(jd0, asrAltitude, false));
+        String maghrib = atMinutes(baseMs, eventUTC(jd0, 90.833, false));
+        String isha = atMinutes(baseMs, eventUTC(jd0, 90 + ISHA_ANGLE, false));
         if (fajr == null || sunrise == null || dhuhr == null || asr == null || maghrib == null || isha == null) return null;
         return new String[]{fajr, dhuhr, asr, maghrib, isha, sunrise};
     }
 
-    private static String at(double transit, double dec, double altitude, int sign, int extra) {
-        double currentDec = dec;
-        double jd = transit;
+    private static double century(double jd) { return (jd - J2000) / 36525.0; }
+    private static double l0(double c) { return norm(280.46646 + c * (36000.76983 + 0.0003032 * c)); }
+    private static double meanAnomaly(double c) { return 357.52911 + c * (35999.05029 - 0.0001537 * c); }
+    private static double eccEarth(double c) { return 0.016708634 - c * (0.000042037 + 0.0000001267 * c); }
+    private static double eqCenter(double c) {
+        double m = meanAnomaly(c);
+        return sin(m) * (1.914602 - c * (0.004817 + 0.000014 * c))
+            + sin(2 * m) * (0.019993 - 0.000101 * c) + sin(3 * m) * 0.000289;
+    }
+    private static double appLong(double c) { return l0(c) + eqCenter(c) - 0.00569 - 0.00478 * sin(125.04 - 1934.136 * c); }
+    private static double obliquity(double c) {
+        double sec = 21.448 - c * (46.815 + c * (0.00059 - c * 0.001813));
+        return 23 + (26 + sec / 60) / 60 + 0.00256 * cos(125.04 - 1934.136 * c);
+    }
+    private static double declAt(double c) { return asin(sin(obliquity(c)) * sin(appLong(c))); }
+    /** معادلة الزمن بالدقايق: سالبة معناها الظهر بييجي بعد ١٢:٠٠ */
+    private static double eqOfTime(double c) {
+        double l = l0(c), e = eccEarth(c), m = meanAnomaly(c);
+        double y = Math.pow(tan(obliquity(c) / 2), 2);
+        double e0 = y * sin(2 * l) - 2 * e * sin(m) + 4 * e * y * sin(m) * cos(2 * l)
+            - 0.5 * y * y * sin(4 * l) - 1.25 * e * e * sin(2 * m);
+        return (e0 / (Math.PI / 180)) * 4;
+    }
+    /** الدقايق من ٠٠:٠٠ UT لوقت صلاة بارتفاع معين (zenith بالدرجات) */
+    private static double eventUTC(double jd0, double zenith, boolean rising) {
+        double adjust = 0, minutes = 0;
         for (int i = 0; i < 2; i++) {
-            double h = hourAngle(altitude, currentDec);
-            if (Double.isNaN(h)) return null;
-            jd = transit + sign * h / 360.0;
-            currentDec = declinationAt(jd);
+            double c = century(jd0 + adjust);
+            double h = acos((cos(zenith) - sin(LAT) * sin(declAt(c))) / (cos(LAT) * cos(declAt(c))));
+            if (!rising) h = -h;
+            double delta = -LON - h;
+            double off = delta * 4 - eqOfTime(c);
+            if (off < -720) off += 1440;
+            minutes = 720 + off;
+            adjust = minutes / 1440;
         }
-        return clock(toDate(jd), extra);
+        return minutes;
     }
-
-    private static String atAsr(double transit, double dec) {
-        double currentDec = dec;
-        double jd = transit;
-        for (int i = 0; i < 2; i++) {
-            double altitude = atan(1.0 / (1.0 + tan(Math.abs(LAT - currentDec))));
-            double h = hourAngle(altitude, currentDec);
-            if (Double.isNaN(h)) return null;
-            jd = transit + h / 360.0;
-            currentDec = declinationAt(jd);
-        }
-        return clock(toDate(jd), 1);
-    }
-
-    private static double declinationAt(double jd) {
-        double n = jd - 2451545 + 0.0008;
-        double jStar = n - LON / 360.0;
-        double mean = norm(357.5291 + 0.98560028 * jStar);
-        double c = 1.9148 * sin(mean) + 0.02 * sin(2 * mean) + 0.0003 * sin(3 * mean);
-        double lambda = norm(mean + c + 180 + 102.9372);
-        return asin(sin(lambda) * sin(23.44));
-    }
-
-    private static double hourAngle(double altitude, double dec) {
-        double v = (sin(altitude) - sin(LAT) * sin(dec)) / (cos(LAT) * cos(dec));
-        if (v > 1 || v < -1) return Double.NaN;
-        return acos(v);
+    /** أقرب دقيقة، زي التقويمات — والوقت نفسه بيتعرض بتوقيت القاهرة (بالتوقيت الصيفي) */
+    private static String atMinutes(long baseMs, double minutes) {
+        return clock(new Date(baseMs + Math.round(minutes * 60000) + 30000), 0);
     }
 
     private static void add(JSONArray out, String key, long at, String title, String body, String url) {

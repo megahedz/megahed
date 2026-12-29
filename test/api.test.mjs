@@ -240,9 +240,8 @@ try {
   ok('cross-site writes are refused (403) and the public address behind the funnel is accepted');
 
   // adhkar: the whole حصن المسلم chapter with its own counts, and the day's solar times for Alexandria
-  // المغرب بقى من lib/prayer.js نفسه (١٧:٠١ بدل ١٦:٥٩): وقت بداية الصلاة بيتقرب لفوق دقيقة
-  // احتياطًا، والشروق بيتقرب لتحت، فالبرنامج مايقولش «دخل الوقت» قبل ما يدخل.
-  assert.deepEqual(prayerDay('2026-12-16'), { sunrise: '06:53', maghrib: '17:01', morning: '06:23', evening: '16:31' }, 'a winter day in Alexandria');
+  // المغرب والشروق من lib/prayer.js نفسه (نفس الهيئة المصرية، من غير هامش مضاف)
+  assert.deepEqual(prayerDay('2026-12-16'), { sunrise: '06:52', maghrib: '17:00', morning: '06:22', evening: '16:30' }, 'a winter day in Alexandria');
   assert.ok(prayerDay('2026-06-21').maghrib > '20:00', 'a summer maghrib is late, so nothing here is a fixed clock time');
   const am = (await him('GET', '/api/adhkar?part=morning')).body;
   const pm = (await him('GET', '/api/adhkar?part=evening')).body;
