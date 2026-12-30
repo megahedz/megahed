@@ -228,12 +228,12 @@ export async function accountView() {
   // من أنهي عنوان التطبيق فاتح دلوقتي: شبكة البيت، تيلسكيل، ولا الفانل العام — واللي اترد منه
   const so = document.getElementById('shellorigin');
   if (so) {
-    let origin = '', codes = '';
-    try { origin = window.MHShell && window.MHShell.origin ? String(window.MHShell.origin() || '') : ''; codes = window.MHShell && window.MHShell.codes ? String(window.MHShell.codes() || '') : ''; } catch { /* a browser has no shell */ }
+    let origin = '', codes = '', build = '';
+    try { origin = window.MHShell && window.MHShell.origin ? String(window.MHShell.origin() || '') : ''; codes = window.MHShell && window.MHShell.codes ? String(window.MHShell.codes() || '') : ''; build = window.MHShell && window.MHShell.build ? String(window.MHShell.build() || '') : ''; } catch { /* a browser has no shell */ }
     if (!origin) so.textContent = 'مفتوح في المتصفح، مش في التطبيق.';
     else {
       const kind = origin.includes('192.168.') ? 'شبكة البيت' : origin.includes('100.') ? 'تيلسكيل' : origin.includes('ts.net') ? 'الفانل العام (من أي شبكة)' : 'عنوان مخصص';
-      so.innerHTML = `متصل من: <b>${esc(kind)}</b><div class="iso" dir="ltr">${esc(origin)}</div>${codes ? `<div class="iso" dir="ltr">${esc(codes)}</div>` : ''}`;
+      so.innerHTML = `متصل من: <b>${esc(kind)}</b><div class="iso" dir="ltr">${esc(origin)}</div>${codes ? `<div class="iso" dir="ltr">${esc(codes)}</div>` : ''}${build ? `<div class="muted13">نسخة التطبيق: <span dir="ltr">${esc(build)}</span></div>` : ''}`;
     }
   }
   api('GET', '/api/devices').then((d) => {

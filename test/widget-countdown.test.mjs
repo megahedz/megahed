@@ -127,3 +127,33 @@ const out2 = execFileSync(jdk + 'java', ['-cp', dir, 'Main'], { encoding: 'utf8'
 assert.equal(out2, '5:00:00', 'الفجر بعد ٥ ساعات = 5:00:00');
 ok('الفجر بعد نص الليل: ٥ ساعات، مش رقم مستحيل');
 console.log(`\n${n} حالات عدّت`);
+
+// ٢ج) الحالة اللي محمد شافها بالظبط: ٥:١٥ م، المغرب ٥:٠٧، العشاء ٦:٣١.
+// العدّاد لازم يكون للصلاة الجاية (العشاء) = فاضل ١:١٦، مش الوقت اللي فات من المغرب (٠:٠٩).
+const java3 = join(dir, 'Case.java');
+writeFileSync(java3, `import eg.megahed.home.Countdown;
+public class Case {
+  public static void main(String[] a) {
+    long base = 1_000_000_000L;                       // أي لحظة، الفرق هو اللي بيفرق
+    long m = 60_000L;
+    // فجر ٥:٢٥، ظهر ١٢:٠٣، عصر ٢:٤٩، مغرب ٥:٠٧، عشاء ٦:٣١ — و"دلوقتي" ٥:١٥
+    long[] day = { base, base + 2*m, base + 3*m, base + 4*m, base + 4*m + 84*m };
+    long now = base + 4*m + 8*m;                      // ٨ دقايق بعد المغرب
+    int next = Countdown.nextIndex(day, now);
+    System.out.println(next);                          // ٤ = العشاء
+    System.out.println(Countdown.label(Countdown.remainingMs(Countdown.nextMs(day, now), now)));  // 1:16
+    System.out.println(Countdown.label(45*m));         // أقل من ساعة: 0:45 مش 45
+    System.out.println(Countdown.label(9*m));          // 0:09
+    System.out.println(Countdown.label(-5*m));         // مفيش سالب
+    System.out.println(Countdown.nextMs(day, base + 200*m) - (base + 200*m)); // بعد العشاء = فجر بكرة
+  }
+}`);
+execFileSync(jdk + 'javac', ['-encoding', 'UTF-8', '-d', dir, `${SRC}/Countdown.java`, java3], { stdio: 'pipe' });
+const out3 = execFileSync(jdk + 'java', ['-cp', dir, 'Case'], { encoding: 'utf8' }).trim().split('\n').map((x) => x.trim());
+assert.equal(out3[0], '4', 'الصلاة الجاية بعد المغرب هي العشاء (مش المغرب نفسه)');
+assert.equal(out3[1], '1:16', 'والعدّاد «1:16» — مش 0:09 اللي فات من المغرب');
+assert.equal(out3[2], '0:45', 'أقل من ساعة بيبان 0:45 مش 45');
+assert.equal(out3[3], '0:09', 'وتسع دقايق 0:09');
+assert.equal(out3[4], '0:00', 'ومفيش عدّاد سالب');
+assert.equal(out3[5], String(86400000 - 200 * 60000), 'وبعد العشاء بيرجع لفجر بكرة (مش صفر)');
+ok('حالة ٥:١٥ بالظبط: العدّاد للصلاة الجاية ١:١٦، وأقل من ساعة ٠:٤٥');

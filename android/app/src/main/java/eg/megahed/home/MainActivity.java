@@ -1228,6 +1228,8 @@ public class MainActivity extends Activity {
     private class ShellInfo {
         @JavascriptInterface public String origin() { return base == null ? "" : base; }
         @JavascriptInterface public String codes() { return lastCodes == null ? "" : lastCodes; }
+        /** أنهي نسخة من التطبيق شغالة دلوقتي: رقم البناء والكوميت — عشان أي شكوى تبقى على نسخة معروفة */
+        @JavascriptInterface public String build() { return BuildInfo.CODE + " · " + BuildInfo.ID; }
     }
 
     /**
