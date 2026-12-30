@@ -29,7 +29,14 @@ public class AlarmReceiver extends BroadcastReceiver {
         String url = i.getStringExtra("url");
         String key = i.getStringExtra("key");
         if (title == null || title.isEmpty()) return;
-        ReminderService.post(c, title, body == null ? "" : body, url == null ? "/" : url);
+        // نفس التذكير اللي الخدمة قالته قبل كده (أو المنبّه اتنادى مرتين): مايتقالش تاني.
+        // العلامة هي هي اللي الخدمة بتستخدمها (key@day)، والـid من المفتاح، فالإشعار بيتستبدل.
+        String day0 = key != null && key.matches(".*:\\d{4}-\\d{2}-\\d{2}$")
+            ? key.substring(key.length() - 10)
+            : new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(i.getLongExtra("at", System.currentTimeMillis())));
+        String base0 = key == null ? "" : key.replaceAll(":\\d{4}-\\d{2}-\\d{2}$", "");
+        if (!base0.isEmpty() && ReminderService.alreadyShown(c, base0 + "@" + day0)) return;
+        ReminderService.post(c, key, title, body == null ? "" : body, url == null ? "/" : url);
         // سجل الوصول الحقيقي: وقت الحجز ووقت الوصول. من غيره أي شكوى «وصل متأخر» بتفضل تخمين،
         // والشاشة مابتعرفش تقول الفرق بالدقيقة.
         try { ReminderService.logFire(c, key, i.getLongExtra("at", 0), System.currentTimeMillis()); }

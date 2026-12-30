@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -258,15 +259,25 @@ public class ReminderService extends Service {
             String day = p.getString("day", "");
             Set<String> shown = new HashSet<>(p.getStringSet("shown", new HashSet<>()));
             boolean changed = false;
+            // العلامة فيها اليوم (key@day)، فمفيش داعي نمسح المجموعة لما اليوم يتغيّر — وكان ده
+            // سبب التكرار: البايلود فيه عناصر بأيام مختلفة (القهوة والفواتير بتحسب يومها لوحدها)،
+            // فأي عنصر «امبارح» كان بيمسح كل العلامات، والتذكير اللي بعده بيتقال تاني في نفس الدقيقة
+            // وكل لفة. دلوقتي بنشيل بس العلامات القديمة (أيام سابقة) وبنسيب علامات النهارده.
+            for (String mark : new ArrayList<>(shown)) {
+                int at = mark.lastIndexOf('@');
+                if (at < 0) { shown.remove(mark); changed = true; continue; }
+                String md = mark.substring(at + 1);
+                if (!md.isEmpty() && md.compareTo(day) < 0) { shown.remove(mark); changed = true; }
+            }
             for (int i = 0; i < items.length(); i++) {
                 JSONObject it = items.getJSONObject(i);
                 String key = it.optString("key"); String d = it.optString("day");
                 if (key.isEmpty()) continue;
-                if (!d.equals(day)) { shown.clear(); day = d; changed = true; }   // a new day starts clean
-                String mark = key + "@" + d;
+                String mark = key + "@" + (d.isEmpty() ? day : d);
                 if (shown.contains(mark)) continue;                                // already shown today
-                post(ctx, it.optString("title"), it.optString("body"), it.optString("url", "/"));
+                post(ctx, key, it.optString("title"), it.optString("body"), it.optString("url", "/"));
                 shown.add(mark); changed = true;
+                if (!d.isEmpty() && d.compareTo(day) > 0) day = d;                 // يوم جديد: العلامة بتفضل
             }
             if (changed) p.edit().putStringSet("shown", shown).putString("day", day).apply();
             save(ctx);
@@ -384,18 +395,29 @@ public class ReminderService extends Service {
     }
 
     /** نفس الإشعار من الخدمة ومن المنبّه: مكان واحد، عشان الشكل مايختلفش حسب مين بعته */
-    static void post(Context ctx, String title, String body, String url) {
+    /** إشعار بمفتاح ثابت: نفس التذكير = نفس الـid = يستبدل اللي قبله، مش إشعار جديد */
+    static void post(Context ctx, String key, String title, String body, String url) {
+        notifyId(ctx, key == null || key.isEmpty() ? (title + url) : key, title, body, url);
+    }
+
+    static void post(Context ctx, String title, String body, String url) { post(ctx, null, title, body, url); }
+
+    /** الـid من المفتاح: مفتاح واحد لكل تذكير، فالإشعار بيتستبدل بدل ما يتكرر */
+    static int idFor(String key) { return key == null ? 0 : key.hashCode(); }
+
+    private static void notifyId(Context ctx, String idKey, String title, String body, String url) {
         Intent open = new Intent(ctx, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         open.putExtra("url", url);
-        PendingIntent pi = PendingIntent.getActivity(ctx, (title + url).hashCode(), open,
+        int id = idFor(idKey);
+        PendingIntent pi = PendingIntent.getActivity(ctx, id, open,
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26) ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
         b.setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
             .setSmallIcon(R.drawable.ic_stat_reminder).setColor(ACCENT).setAutoCancel(true)
             .setContentIntent(pi).setPriority(Notification.PRIORITY_HIGH);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.notify((title + url).hashCode(), b.build());
+        if (nm != null) nm.notify(id, b.build());
     }
 
     /**
@@ -413,6 +435,12 @@ public class ReminderService extends Service {
             for (int i = 0; i < arr.length() && i < 11; i++) out.put(arr.optJSONObject(i));
             p.edit().putString("fire_log", out.toString()).apply();
         } catch (Throwable ignored) { }
+    }
+
+    /** اتقال خلاص النهارده؟ (الخدمة والمنبّه بيسألوا نفس السؤال قبل أي إشعار) */
+    static boolean alreadyShown(Context ctx, String mark) {
+        try { return Prefs.of(ctx).getStringSet("shown", new HashSet<>()).contains(mark); }
+        catch (Throwable t) { return false; }
     }
 
     /** علامة «ده اتقال النهارده» — بيكتبها المنبّه كمان عشان مفيش تذكير يتكرر */

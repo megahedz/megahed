@@ -2562,6 +2562,35 @@ route('POST', '/api/rotations/:id/pay', {}, async ({ user, params, body }) => {
 // ---------- الويدجت: قراءة صغيرة وسريعة للشاشة الرئيسية ----------
 // الشل بيسألها كل نص ساعة ويخزّنها، والعداد بيتحسب على الجهاز من وقت الصلاة نفسه، فالشاشة
 // بتفضل صح بين السؤالين. أي حاجة مش معروفة بتتحط null، والشاشة بتقول «آخر تحديث» بدل رقم مخترع.
+// التقويم الهجري: تقويم أم القرى (اللي جوجل والهيئة المصرية بيستخدموه فعليًا) محسوب بتوقيت
+// القاهرة، وجدول لأربعين يوم جاي — عشان الودجت يقلب التاريخ لوحده عند منتصف الليل من غير ما
+// يحتاج نت أو يفتح البرنامج. الشهر بالاسم العربي، والأرقام عربية-هندية زي باقي الشاشة.
+const HIJRI_MONTHS = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة',
+  'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'];
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const arNum = (n) => String(n).replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]);
+function hijriOf(dayISO) {
+  try {
+    const d = new Date(`${dayISO}T12:00:00Z`);
+    const fmt = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'numeric', year: 'numeric' });
+    const parts = Object.fromEntries(fmt.formatToParts(d).filter((x) => x.type !== 'literal').map((x) => [x.type, x.value]));
+    const mo = Number(parts.month), day = Number(parts.day), yr = Number(String(parts.year).replace(/\D/g, ''));
+    if (!mo || !day || !yr) return null;
+    return `${arNum(day)} ${HIJRI_MONTHS[mo - 1]} ${arNum(yr)}`;
+  } catch { return null; }
+}
+function hijriTable(fromDay, days) {
+  const out = {};
+  const base = new Date(`${fromDay}T12:00:00Z`);
+  for (let i = 0; i < days; i++) {
+    const d = new Date(base.getTime() + i * 86400e3);
+    const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    const h = hijriOf(iso);
+    if (h) out[iso] = h;
+  }
+  return out;
+}
+
 route('GET', '/api/widget', {}, async ({ user }) => {
   const day = cairo();
   const now = Date.now();
@@ -2573,7 +2602,7 @@ route('GET', '/api/widget', {}, async ({ user }) => {
   }));
   const next = p.next ? { name: p.next.name, at: p.next.at, at_ms: p.next.day === 'tomorrow'
     ? cairoMs(day, p.next.at) + 86400e3 : cairoMs(day, p.next.at) } : null;
-  return { v: 2, ts: now, day, prayer: next, prayers };
+  return { v: 3, ts: now, day, prayer: next, prayers, hijri: hijriTable(day, 45) };
 });
 
 // ---------- ورق البيت: مستندات مشفّرة على السيرفر ----------

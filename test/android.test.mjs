@@ -34,7 +34,8 @@ assert.ok(man.includes('android.permission.POST_NOTIFICATIONS'), 'إذن الإ�
 assert.ok(svc.includes('/api/reminders/due'), 'الخدمة بتسأل /api/reminders/due');
 assert.ok(svc.includes('Authorization", "Bearer '), 'وبتوكن الجهاز، من غير كوكي');
 assert.match(svc, /EVERY_MS = 60_000/, 'وكل دقيقة');
-assert.ok(svc.includes('key + "@" + d'), 'وكل تذكير بيتسجّل مرة واحدة في اليوم');
+assert.ok(/String mark = key \+ "@" \+ \(d\.isEmpty\(\) \? day : d\)/.test(svc), 'وكل تذكير بيتسجّل مرة واحدة في اليوم');
+assert.ok(!/shown\.clear\(\)/.test(svc), 'والعلامات مابتتمسحش في نص اللفة (سبب تكرار الإشعارات)');
 
 // 3. الخدمة بترجع لوحدها: مع كل فتحة للبرنامج، ومع إقلاع الموبايل، ومع تفعيل التنبيهات
 assert.ok(main.includes('if (!Prefs.of(this).getString("token", "").isEmpty()) startReminders();'),

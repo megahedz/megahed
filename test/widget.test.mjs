@@ -92,7 +92,7 @@ try {
   const r = await fetch(base + '/api/widget', { headers: { Authorization: 'Bearer ' + tok } });
   assert.equal(r.status, 200, 'بتوكن الجهاز بتشتغل');
   const w = await r.json();
-  assert.equal(w.v, 2);
+  assert.equal(w.v, 3, 'نسخة البايلود ٣: فيها جدول التاريخ الهجري');
   assert.equal(w.day, TODAY, 'اليوم بتوقيت القاهرة');
   assert.ok(Array.isArray(w.prayers) && w.prayers.length === 5, 'الخمس مواقيت كلهم في الرد');
   assert.deepEqual(w.prayers.map((p) => p.name), ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'], 'بالترتيب');

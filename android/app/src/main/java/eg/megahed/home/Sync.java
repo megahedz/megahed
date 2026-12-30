@@ -147,7 +147,7 @@ final class Sync {
             String body = names.length() > 0
                 ? names + " — السيرفر كان أحدث، والتعديل اللي على الفون اتحفظ ومتقدر ترجعه"
                 : "تعديل اترجع لأن السيرفر كان أحدث. التعديل اللي على الفون اتحفظ ومتقدر ترجعه";
-            ReminderService.post(ctx, "تعديل اترجع", body, "#/habits");
+            ReminderService.post(ctx, "sync:undo", "تعديل اترجع", body, "#/habits");
         } catch (Throwable t) { Crash.note(ctx, "sync conflict notify: " + t); }
     }
 }

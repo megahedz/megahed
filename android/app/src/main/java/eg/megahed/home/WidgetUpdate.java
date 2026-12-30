@@ -68,6 +68,18 @@ final class WidgetUpdate {
         return new JSONArray();
     }
 
+    /** تاريخ النهارده الهجري من الجدول اللي السيرفر بيبعته (بيقلب لوحده عند منتصف الليل) */
+    static String hijriToday(Context ctx) {
+        try {
+            JSONObject d = new JSONObject(Prefs.of(ctx).getString(KEY, "{}"));
+            JSONObject h = d.optJSONObject("hijri");
+            if (h == null) return "";
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("Africa/Cairo"));
+            return h.optString(f.format(new java.util.Date()), "");
+        } catch (Throwable t) { return ""; }
+    }
+
     /** أول وقت صلاة لسه جاي؛ ولو كله فات، فجر بكرة (نفس اللي السيرفر بيقول عليه) */
     static long nextAt(Context ctx) {
         JSONArray ps = prayers(ctx);
@@ -193,6 +205,14 @@ final class WidgetUpdate {
         // وبينسى إن الصلاة عدّت، وكان بيطلع «فاضل -06:50» بعد المغرب. النص بيتحسب من الفاضل
         // الحقيقي للصلاة الجاية، ومستحيل يبقى سالب.
         String countText = "فاضل " + Countdown.label(Countdown.remainingMs(nextMs, now));
+        // التاريخ الهجري: سطر صغير في الهيدر. في ١×٤ (أصغر مقاس) مفيش هيدر، فبيلزق جنب العدّاد.
+        String hijri = hijriToday(ctx);
+        if (size != 4) {
+            try {
+                if (hijri.isEmpty()) v.setViewVisibility(R.id.w_hijri, View.GONE);
+                else { v.setViewVisibility(R.id.w_hijri, View.VISIBLE); v.setTextViewText(R.id.w_hijri, hijri); }
+            } catch (Throwable ignored) { }
+        }
         boolean ticking = nextMs > now;
         if (size == 4) {
             // العداد جوّه خانة الصلاة الجاية نفسها: أضيق حاجة ممكنة، وباقي الخانات زي ما هي
@@ -200,7 +220,8 @@ final class WidgetUpdate {
             for (int i = 0; i < 5; i++) v.setViewVisibility(cId[i], View.GONE);
             if (ticking) {
                 v.setViewVisibility(cId[next], View.VISIBLE);
-                v.setTextViewText(cId[next], Countdown.label(Countdown.remainingMs(nextMs, now)));
+                String cd = Countdown.label(Countdown.remainingMs(nextMs, now));
+                v.setTextViewText(cId[next], hijri.isEmpty() ? cd : cd + " · " + hijri);
             }
         } else {
             if (size == 5) {
