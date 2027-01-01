@@ -14,8 +14,7 @@ export async function wantsView() {
     <div class="acts">${w.status === 'open' ? `<button class="link" data-edit="${w.id}">تعديل</button>` : `<button class="link" data-reopen="${w.id}">رجّع</button>`}<button class="link red" data-del="${w.id}">مسح</button></div>
   </div>`;
   shell('wants', `
-  <div class="mnav"><b>الاحتياجات</b><span></span></div>
-  <button class="btn addbtn" id="addwant">+ حاجة جديدة</button>
+  <div class="mnav"><b>الاحتياجات</b><button class="addbtn" id="addwant" aria-label="حاجة جديدة" title="حاجة جديدة">+</button></div>
   <section class="card"><h2>مطلوبة (${nf.format(d.open.length)})</h2>${d.open.length ? d.open.map(row).join('') : '<div class="empty">مفيش حاجة مطلوبة</div>'}</section>
   <section class="card"><h2>احتياجات اتنفذت (${nf.format(d.done.length)})</h2>${d.done.length ? d.done.map(row).join('') : '<div class="empty">لسه مفيش</div>'}</section>`);
   document.getElementById('addwant').onclick = () => formSheet({

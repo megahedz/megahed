@@ -51,8 +51,7 @@ export async function billsView() {
   const accounts = acc.accounts || [];
   const total = d.totals;
   shell('bills', `
-  <div class="mnav"><b>الفواتير</b><span class="sub">${esc(monthName(d.month))}</span></div>
-  <button class="btn addbtn" id="addbill">+ فاتورة جديدة</button>
+  <div class="mnav"><b>الفواتير</b><span class="mnavend"><span class="sub">${esc(monthName(d.month))}</span><button class="addbtn" id="addbill" aria-label="فاتورة جديدة" title="فاتورة جديدة">+</button></span></div>
   ${accountsCard(accounts)}
   <section class="card"><h2>الشهر ده</h2>
     <div class="grid3"><div><div class="n">${nf.format(total.expected)}</div><div class="l">المتوقع</div></div>

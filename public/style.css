@@ -477,6 +477,10 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .pushrow{flex-wrap:wrap}
 .pushrow>div:first-child{flex:1 1 100%}
 .addbtn{display:block;width:100%;margin-bottom:14px}
+/* زرار الإضافة بقى في سطر العنوان: مربع ٤٠px على الجهة المقابلة للعنوان، والمحتوى بيبدأ أعلى */
+.mnav .addbtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:0;padding:0;border-radius:12px;border:0;background:var(--accent);color:#fff;font-size:22px;font-weight:700;line-height:1;box-shadow:0 4px 12px rgba(30,111,217,.25)}
+.mnav .addbtn:active{transform:scale(.96)}
+.mnavend{display:inline-flex;align-items:center;gap:10px}
 .card .addbtn{margin:12px 0 2px}
 
 /* ---------- الميديا ---------- */

@@ -83,8 +83,7 @@ export async function docsView() {
     <div class="sub mt8" id="keyout"></div>
   </section>` : `<div class="sub note2">مفتاح التشفير في <span class="iso" dir="ltr">.env</span> (بره السيرفر). خدي نسخة منه في مدير باسوردات.</div>`;
   shell('docs', `
-  <div class="mnav"><b>ورق البيت</b><span class="sub">${d.documents.length ? `${nf.format(d.documents.length)} مستند · ${kb(d.documents.reduce((s, x) => s + x.size, 0))}` : ''}</span></div>
-  <button class="btn addbtn" id="adddoc">+ ورق جديد</button>
+  <div class="mnav"><b>ورق البيت</b><span class="mnavend"><span class="sub">${d.documents.length ? `${nf.format(d.documents.length)} مستند · ${kb(d.documents.reduce((s, x) => s + x.size, 0))}` : ''}</span><button class="addbtn" id="adddoc" aria-label="ورق جديد" title="ورق جديد">+</button></span></div>
   ${keyCard}
   ${full ? `<div class="warnbox">مساحة الورق قربت تتملى (${nf.format(sp.pct)}٪ من ${kb(sp.total)}). نزّل نسخة من المهم وامسح اللي مش محتاجه.</div>` : ''}
   <section class="card">

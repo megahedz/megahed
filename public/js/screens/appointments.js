@@ -77,8 +77,7 @@ export async function appointmentsView() {
     </div>`;
   };
   shell('habits', `
-  <div class="mnav"><b>المواعيد</b><span></span></div>
-  <button class="btn mb12" id="addap">+ ميعاد جديد</button>
+  <div class="mnav"><b>المواعيد</b><button class="addbtn" id="addap" aria-label="ميعاد جديد" title="ميعاد جديد">+</button></div>
   ${d.others === 0 ? '<div class="warnbox">مفيش حد تاني في البيت لسه. الملاحظات هتتسجل عندك، ومش هتوصل لحد.</div>'
     : d.other_devices === 0 ? '<div class="warnbox">الملاحظات بتتسجل، بس مفيش موبايل مفعّل عليه الإشعارات للطرف التاني، فمش هيوصله تنبيه لحد ما يفتح البرنامج.</div>' : ''}
   <section class="card"><h2>المواعيد (${nf.format(active.length)})</h2>

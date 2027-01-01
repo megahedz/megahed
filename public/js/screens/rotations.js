@@ -29,8 +29,7 @@ export function rotationCard(r) {
 export async function rotationsView() {
   const d = await api('GET', '/api/rotations');
   shell('rotations', `
-  <div class="mnav"><b>الجمعية</b><span class="sub">${d.rotations.length ? `${nf.format(d.rotations.length)} جمعية` : ''}</span></div>
-  <button class="btn addbtn" id="addrot">+ جمعية جديدة</button>
+  <div class="mnav"><b>الجمعية</b><span class="mnavend"><span class="sub">${d.rotations.length ? `${nf.format(d.rotations.length)} جمعية` : ''}</span><button class="addbtn" id="addrot" aria-label="جمعية جديدة" title="جمعية جديدة">+</button></span></div>
   ${d.rotations.length ? `<section class="card"><h2>الصافي</h2>
     <div class="grid3"><div><div class="n">${signed(d.totals.net)}</div><div class="l">صافي موقفي</div></div>
       <div><div class="n">${nf.format(d.totals.remaining)}</div><div class="l">فاضل أدفعه</div></div>

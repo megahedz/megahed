@@ -58,8 +58,7 @@ export function carCard(v) {
 export async function carView() {
   const d = await api('GET', '/api/car');
   shell('car', `
-  <div class="mnav"><b>العربية</b><span class="sub">${d.vehicles.length ? `${nf.format(d.vehicles.length)} عربية` : ''}</span></div>
-  <button class="btn addbtn" id="addcar">+ عربية جديدة</button>
+  <div class="mnav"><b>العربية</b><span class="mnavend"><span class="sub">${d.vehicles.length ? `${nf.format(d.vehicles.length)} عربية` : ''}</span><button class="addbtn" id="addcar" aria-label="عربية جديدة" title="عربية جديدة">+</button></span></div>
   ${d.vehicles.length ? d.vehicles.map(carCard).join('') : '<section class="card"><div class="empty">ضيفي عربيتك: الاسم والعداد، وبعدها الحاجات اللي بتتغير والبنزين</div></section>'}
   <div class="sub note2">التنبيه بييجي الساعة ٩ صباحًا: قبل الترخيص والتأمين بـ٣٠ و٧ ويوم ويومهم، ولما المسافة تقرب من الزيت أو الفلتر (٥٠٠ كم قبلها).</div>`);
   document.getElementById('addcar').onclick = () => carForm();
