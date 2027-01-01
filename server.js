@@ -615,7 +615,7 @@ route('GET', '/api/buzz/pending', {}, async ({ user, query }) => {
 route('POST', '/api/buzz/ack', {}, async ({ user, body }) => {
   const id = Number(body.id || 0) || 0;
   if (id > 0) await q('UPDATE buzzes SET acked_at=now(), acked_by=$3 WHERE id=$1 AND household_id=$2 AND user_id<>$3 AND acked_at IS NULL', id, user.household_id, user.id);
-  else await q('UPDATE buzzes SET acked_at=now(), acked_by=$3 WHERE household_id=$1 AND user_id<>$2 AND acked_at IS NULL', user.household_id, user.id);
+  else await q('UPDATE buzzes SET acked_at=now(), acked_by=$2 WHERE household_id=$1 AND user_id<>$2 AND acked_at IS NULL', user.household_id, user.id);
   buzzPoke();
   return { ok: true };
 });

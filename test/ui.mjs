@@ -62,7 +62,17 @@ try {
   await fill(him, '#sheetform [name=name]', 'كريديت CIB'); await him.select('#sheetform [name=kind]', 'card'); await click(him, '#sheetform button[type=submit]');
   await click(him, '#editsal');
   await fill(him, '#sheetform [name=amount]', '٢٠٠٠٠'); await click(him, '#sheetform button[type=submit]'); await sleep(600);
-  const mt = await text(him);
+  // الأقسام بقت ملخصات بتتفتح في شيت («افتحي»)، فبنفتح كل قسم ونلمّ نصه، وبعدها نقفل.
+  // البنود نفسها موجودة زي ما هي — اللي اتغيّر إنها بقت جوه القسم مش على الشاشة الأولى.
+  const seen = [];
+  for (const key of await him.evaluate(() => [...document.querySelectorAll('[data-open]')].map((b) => b.dataset.open))) {
+    await him.evaluate((k) => { const b = document.querySelector(`[data-open="${k}"]`); if (b) b.click(); }, key);
+    await sleep(300);
+    seen.push(await text(him));
+    await him.evaluate(() => { const w = document.getElementById('sheetwrap'); if (w) { w.hidden = true; } });
+    await sleep(150);
+  }
+  const mt = (await text(him)) + ' ' + seen.join(' ');
   assert.ok(mt.includes('مصروفات شهرية') && mt.includes('الصافي'), 'the month screen is مصروفات شهرية with الصافي');
   assert.ok(mt.includes('لحمة') && mt.includes('فراخ') && mt.includes('سمك') && mt.includes('حضانة عبدالله') && mt.includes('أبونيه أحمد'), 'the house lines he listed are all there');
   assert.ok(mt.includes('المرافق') && mt.includes('فلوس الأربع أسابيع') && mt.includes('دار') && mt.includes('صدقة'), 'the sections and the rest of the lines');
@@ -200,8 +210,8 @@ try {
   assert.ok(!tt.includes('التنبيهات'), 'التنبيهات moved out of الرئيسية to the account screen');
   assert.ok(!tt.includes('ضيف موعد') && !tt.includes('اعمل كود دعوة') && !tt.includes('نسخة احتياطية'), 'الرئيسية carries no editors');
   const tabsTxt = await him.evaluate(() => [...document.querySelectorAll('nav.tabs .tab')].map((a) => a.textContent.trim()));
-  // البار الجديد (٢٤ ديسمبر): الرئيسية · المواعيد · [+] · نطبخ إيه · القائمة. «شهري» في الدرج.
-  assert.deepEqual(tabsTxt, ['الرئيسية', 'المواعيد', 'نطبخ إيه', 'القائمة'], 'four named tabs plus the menu slot, and the + sits between المواعيد and نطبخ إيه');
+  // بار المالك فيه «السيرفر» بطلب صريح من محمد؛ بار العضو فيه «نطبخ إيه». «شهري» في الدرج في الحالتين.
+  assert.deepEqual(tabsTxt, ['الرئيسية', 'المواعيد', 'السيرفر', 'القائمة'], 'بار المالك: الرئيسية · المواعيد · [+] · السيرفر · القائمة');
   const lifted = await him.evaluate(() => { const a = document.querySelector('nav.tabs .tabplus svg'); const b = document.querySelector('nav.tabs .tab'); return a.getBoundingClientRect().top < b.getBoundingClientRect().top - 8; });
   assert.ok(lifted, 'the + is lifted above the bar');
   await click(him, '#menu'); await sleep(400);
@@ -394,5 +404,31 @@ try {
   // بيانات الحساب مابتتخزّنش (قرار الخصوصية في sw.js)، فبدون نت الشل بيفتح ويقول «مفيش نت دلوقتي» بدل ما يعرض داتا قديمة
   const off = await text(him); assert.ok(off.includes("Megahed's Home") && off.includes('مفيش نت دلوقتي'), 'app opens offline'); await shot(him, '09-offline', false); await him.setOfflineMode(false);
   console.log('ok installable manifest, service worker, app opens offline');
+  // §1: كل شاشة بتتفتح من غير خطأ — التست اللي كان هيمسك «swipePeriod is not defined».
+  // بنلف على كل شاشة في القائمة (MENU_SCREENS) للمالك وللعضو، وبنفشل على أي pageerror أو
+  // console.error أو كارت خطأ في الصفحة نفسها.
+  const routes = await him.evaluate(async () => (await import('/js/core.js')).MENU_SCREENS.map(([k]) => k));
+  assert.ok(routes.length >= 15, `قايمة الشاشات اتقرأت (${routes.length})`);
+  for (const [p, who] of [[him, 'المالك'], [her, 'العضو']]) {
+    const errs = [];
+    const onErr = (e) => errs.push('pageerror: ' + e.message);
+    const onCon = (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); };
+    p.on('pageerror', onErr); p.on('console', onCon);
+    for (const k of routes) {
+      if (k === 'server' && who === 'العضو') continue;   // شاشة السيرفر للمالك بس (والسيرفر بيرفضها كمان)
+      errs.length = 0;
+      await nav(p, '#/' + k);
+      await sleep(350);
+      const card = await p.evaluate(() => { const e = document.querySelector('#app .err'); return e ? e.textContent.trim() : ''; });
+      assert.equal(card, '', `#/${k} (${who}) بيعرض كارت خطأ: ${card}`);
+      assert.equal(errs.length, 0, `#/${k} (${who}): ${errs.join(' | ')}`);
+      const t = await text(p);
+      assert.ok(t.length > 40, `#/${k} (${who}) طلع فاضي`);
+      assert.ok(!/is not defined|Cannot read propert|undefined is not/.test(t), `#/${k} (${who}): ${t.slice(0, 140)}`);
+    }
+    p.off('pageerror', onErr); p.off('console', onCon);
+  }
+  console.log(`ok كل ${routes.length} شاشة بتتفتح من غير أي خطأ، للمالك وللعضو`);
+
 } catch (e) { console.error('UI FAILED', e); process.exitCode = 1; } finally {
   await dlna.close(); for (const b of browsers) await b.close(); srv.kill(); await db.drop(); }

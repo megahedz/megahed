@@ -1,7 +1,7 @@
 // التقارير: شهر أو مدى، إجماليات وتصنيفات ومقارنة، وتصدير Excel/CSV.
 // الرسوم SVG صغيرة مرسومة هنا، مفيش مكتبة رسم، والخصوصية زي «شهري»: كل واحد بيشوف اللي مسموح له.
 
-import { act, api, egp, esc, monthName, nf, shell, shiftMonth, toast } from '../core.js';
+import { act, api, egp, esc, monthName, nf, shell, shiftMonth, swipePeriod, toast } from '../core.js';
 
 // أعمدة أفقية للتصنيفات: نسبة كل تصنيف لأكبر واحد
 export function catBars(rows) {
