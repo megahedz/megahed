@@ -14,7 +14,11 @@ assert.ok(svc.includes('post(ctx, key, it.optString("title")'), 'الخدمة ب
 assert.ok(rec.includes('ReminderService.post(c, key, title'), 'والمنبّه بيبعت نفس المفتاح');
 assert.ok(rec.includes('ReminderService.alreadyShown(c, base0 + "@" + day0)'), 'والمنبّه بيسأل «اتقال؟» قبل ما ينشر');
 assert.ok(!/shown\.clear\(\)/.test(svc), 'مفيش مسح لمجموعة العلامات في نص اللفة (ده كان سبب التكرار)');
-ok('المفتاح واحد في المسارين، والـid منه، ومفيش مسح للعلامات');
+// العلامة قبل الإشعار: يقفل الشباك اللي كان ممكن يطلع فيه إشعارين في نفس الثانية
+const markAt = rec.indexOf('ReminderService.markShown(c, base0 + "@" + day0)');
+const postAt = rec.indexOf('ReminderService.post(c, key, title');
+assert.ok(markAt > 0 && postAt > 0 && markAt < postAt, 'المنبّه بيسجّل «اتقال» قبل ما ينشر الإشعار');
+ok('المفتاح واحد في المسارين، والـid منه، ومفيش مسح للعلامات، والعلامة قبل النشر');
 const dir = mkdtempSync(join(tmpdir(), 'nf-'));
 writeFileSync(join(dir, 'Main.java'), `import eg.megahed.home.ReminderService;
 public class Main { public static void main(String[] a) {

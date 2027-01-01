@@ -36,6 +36,9 @@ public class AlarmReceiver extends BroadcastReceiver {
             : new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(i.getLongExtra("at", System.currentTimeMillis())));
         String base0 = key == null ? "" : key.replaceAll(":\\d{4}-\\d{2}-\\d{2}$", "");
         if (!base0.isEmpty() && ReminderService.alreadyShown(c, base0 + "@" + day0)) return;
+        // العلامة بتتكتب **قبل** الإشعار: لو الخدمة سألت السيرفر في نفس الثانية، بتلاقي التذكير
+        // متسجّل وماتبعتهوش تاني — من غير كده كان ممكن يطلع إشعارين ورا بعض في نفس اللحظة.
+        if (!base0.isEmpty()) ReminderService.markShown(c, base0 + "@" + day0);
         ReminderService.post(c, key, title, body == null ? "" : body, url == null ? "/" : url);
         // سجل الوصول الحقيقي: وقت الحجز ووقت الوصول. من غيره أي شكوى «وصل متأخر» بتفضل تخمين،
         // والشاشة مابتعرفش تقول الفرق بالدقيقة.
@@ -45,13 +48,6 @@ public class AlarmReceiver extends BroadcastReceiver {
         // حتى لو البرنامج ما اتفتحش ولا مرة والخدمة واقفة — ده اللي بيمنع إن التذكيرات تخلص
         // بعد يومين وتسكت للأبد.
         try { AlarmScheduler.reschedule(c); } catch (Throwable ignored) { }
-        // نفس العلامة اللي الخدمة بتكتبها (key@day)، فالتذكير مابيتكررش في نفس اليوم
-        try {
-            String day = key != null && key.matches(".*:\\d{4}-\\d{2}-\\d{2}$")
-                ? key.substring(key.length() - 10)
-                : new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(i.getLongExtra("at", System.currentTimeMillis())));
-            String base = key == null ? "" : key.replaceAll(":\\d{4}-\\d{2}-\\d{2}$", "");
-            if (!base.isEmpty()) ReminderService.markShown(c, base + "@" + day);
-        } catch (Throwable ignored) { }
+
     }
 }
