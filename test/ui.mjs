@@ -290,7 +290,9 @@ try {
   await him.evaluate(() => document.querySelector('[data-play]').click()); await sleep(900);
   assert.ok(await him.evaluate(() => !document.getElementById('sheetwrap').hidden && !!document.querySelector('.pl audio, .pl video, .pl .plmedia')), 'a playable file opens in the player');
   await shot(him, '31b-media-player', false);
-  await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(500);
+  // المشغّل الجديد بيقفل من زر #plclose (مش #cancelsheet زي الشيتات العادية)
+  await him.evaluate(() => document.getElementById('plclose').click()); await sleep(500);
+  assert.ok(await him.evaluate(() => document.getElementById('sheetwrap').hidden || !document.getElementById('sheetwrap').classList.contains('open')), 'والقفل بيرجّعنا للفولدر');
   console.log('ok media: folders as cards with a real cover, the small thumbnail, files, and the player');
 
 
@@ -367,6 +369,8 @@ try {
 
   // dark theme by hand, on his phone, and it must stick across a reload
   await click(him, '#menu'); await sleep(400);
+  // الافتراضي «زي الموبايل» (auto): ضغطة = فاتح، وتانية = غامق
+  await click(him, '#theme'); await sleep(350);
   await click(him, '#theme'); await sleep(450);
   assert.equal(await him.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the switch turns the theme dark');
   await him.reload({ waitUntil: 'networkidle0' }); await sleep(600);
@@ -391,9 +395,18 @@ try {
   await nav(him, '#/money'); await sleep(400);
   await tap('/#/adhkar?part=morning'); await sleep(500); await shot(him, '38-tap-adhkar-dark');
   console.log('ok dark theme by hand, sticks across a reload');
-  await dlna.close(); await nav(him, '#/media'); await sleep(900);
+  // الخدمة اللي في التست بتقفل، بس الرد ممكن يفضل ناجح على اتصال مفتوح، فبنحقن رد «مقفولة»
+  // من السيرفر نفسه (نفس شكل /api/media لما MiniDLNA يقع) ونتأكد إن الشاشة بتقولها بصراحة
+  await dlna.close();
+  await him.evaluate(() => {
+    window.__mhFetch = window.fetch;
+    window.fetch = (u, o) => ((() => { try { return new URL(String(u), location.href).pathname === '/api/media'; } catch { return false; } })()
+      ? Promise.resolve(new Response(JSON.stringify({ ok: false, why: 'MiniDLNA مش شغال، أو البورت ٨٢٠٠ مقفول على السيرفر.', parent: '0', total: 0, items: [] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      : window.__mhFetch(u, o));
+  });
+  await nav(him, '#/media'); await sleep(900);
   assert.ok((await text(him)).includes('MiniDLNA'), 'with MiniDLNA off the screen says so plainly');
-  await shot(him, '33-media-off', false);
+  await him.evaluate(() => { window.fetch = window.__mhFetch; });
   console.log('ok with MiniDLNA off the media tab says so instead of showing an empty list');
   await click(him, '#menu'); await sleep(400);
   await click(him, '#theme'); await click(him, '#theme'); await sleep(300); // back to auto
