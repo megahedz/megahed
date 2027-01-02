@@ -1,6 +1,6 @@
 // الاحتياجات والاحتياجات الشهرية.
 
-import { $app, act, api, closeSheet, egp, esc, formSheet, go, ICON, monthName, nf, norm, sheet, shell, shiftMonth, state, swipePeriod, toast } from '../core.js';
+import { $app, act, api, closeSheet, egp, emptySection, esc, formSheet, go, ICON, monthName, nf, norm, sheet, shell, shiftMonth, state, swipePeriod, toast } from '../core.js';
 import { render } from '../router.js';
 
 export const VIA_AR = { cash: 'كاش', instalment: 'قسط على الكريديت كارد', invested: 'من المبلغ المستثمر' };
@@ -15,8 +15,8 @@ export async function wantsView() {
   </div>`;
   shell('wants', `
   <div class="mnav"><b>الاحتياجات</b><button class="addbtn" id="addwant" aria-label="حاجة جديدة" title="حاجة جديدة">+</button></div>
-  <section class="card"><h2>مطلوبة (${nf.format(d.open.length)})</h2>${d.open.length ? d.open.map(row).join('') : '<div class="empty">مفيش حاجة مطلوبة</div>'}</section>
-  <section class="card"><h2>احتياجات اتنفذت (${nf.format(d.done.length)})</h2>${d.done.length ? d.done.map(row).join('') : '<div class="empty">لسه مفيش</div>'}</section>`);
+  ${d.open.length ? `<section class="card"><h2>مطلوبة (${nf.format(d.open.length)})</h2>${d.open.map(row).join('')}</section>` : emptySection('مطلوبة', 'مفيش حاجة مطلوبة')}
+  ${d.done.length ? `<section class="card"><h2>احتياجات اتنفذت (${nf.format(d.done.length)})</h2>${d.done.map(row).join('')}</section>` : emptySection('احتياجات اتنفذت', 'لسه مفيش')}`);
   document.getElementById('addwant').onclick = () => formSheet({
     title: 'حاجة جديدة', submit: 'إضافة',
     fields: [{ name: 'title', placeholder: 'إيه الحاجة؟', required: true, max: 120, wide: true }, { name: 'est', placeholder: 'التكلفة المتوقعة', inputmode: 'decimal', wide: true }],

@@ -482,6 +482,12 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .mnav .addbtn:active{transform:scale(.96)}
 .mnavend{display:inline-flex;align-items:center;gap:10px}
 .card .addbtn{margin:12px 0 2px}
+.emptyline{display:flex;align-items:center;gap:8px;padding:12px 2px;border-bottom:1px solid var(--line)}
+.emptyline:last-child{border-bottom:0}
+.emptyline b{font-size:15px;font-weight:700;color:var(--ink)}
+.emptyline span{font-size:13px;color:var(--muted)}
+.emptyline .elact{margin-inline-start:auto}
+.emptyline .btn{margin:0}
 
 /* ---------- الميديا ---------- */
 .mrow{cursor:pointer}

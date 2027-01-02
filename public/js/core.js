@@ -62,6 +62,10 @@ export const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 // ماتتقلبش في وسط الكلام العربي. نفس الحاجة لكل رقم بعلامة (فرق، صافي، رصيد).
 export const egp = (n) => (n == null ? '—' : `<bdi dir="ltr">${nf.format(n)}</bdi> ج`);
 // المبلغ بعلامته: السالب «−» والموجب «+» في الأول، وكل واحد بلونه
+// قسم فاضي = سطر واحد (عنوان + «مفيش» + زرار لو فيه)، مش كارت مبطن فاضي
+export const emptySection = (title, text = 'مفيش', action = '') =>
+  `<div class="emptyline"><b>${esc(title)}</b><span>${esc(text)}</span>${action ? `<span class="elact">${action}</span>` : ''}</div>`;
+
 export const egpSigned = (n) => {
   if (n == null) return '—';
   const v = Number(n) || 0;

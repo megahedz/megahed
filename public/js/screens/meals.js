@@ -1,7 +1,7 @@
 // الغدا إيه: الغدا النهاردة فوق (وجبة واحدة، من الاستوك أو أرديحي أو هطبخ أنا)،
 // وتحتيه خطة الأسبوع وزرار واحد بيحوّل مكونات الأسبوع لمشتريات الشهر.
 
-import { act, api, closeSheet, esc, formSheet, ICON, monthName, nf, sheet, shell, toast } from '../core.js';
+import { act, api, closeSheet, emptySection, esc, formSheet, ICON, monthName, nf, sheet, shell, toast } from '../core.js';
 import { render } from '../router.js';
 
 const DAY_NAME = ['السبت', 'الأحد', 'الاتنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
@@ -46,15 +46,16 @@ export async function mealsView() {
       <button class="fpen" data-fedit="${x.id}">تعديل</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيفي اللي عندك: فراخ 2 فرخة، لحمة 1 كيلو…</div>'}
     <button class="btn alt sm mt10" id="addfridge">+ ضيفي حاجة للتلاجة</button>
   </section>
-  <section class="card"><h2>مكتبة الأطباق (${nf.format(d.dishes.length)})</h2>
-    ${d.dishes.length ? d.dishes.map((x) => `<div class="dishrow"><span class="dn">${x.favourite ? ICON.star + ' ' : ''}${esc(x.name)}</span>
+  ${d.dishes.length ? `<section class="card"><h2>مكتبة الأطباق (${nf.format(d.dishes.length)})</h2>
+    ${d.dishes.map((x) => `<div class="dishrow"><span class="dn">${x.favourite ? ICON.star + ' ' : ''}${esc(x.name)}</span>
       <span class="dm">${x.ingredients.length ? esc(x.ingredients.join('، ')) : 'من غير مكونات'}</span>
-      <button class="link fs13" data-editd="${x.id}">تعديل</button></div>`).join('') : '<div class="empty">ضيفي أطباق البيت: الاسم والمكونات</div>'}
+      <button class="link fs13" data-editd="${x.id}">تعديل</button></div>`).join('')}
     <button class="btn alt sm mt10" id="adddish">+ طبق جديد</button>
   </section>
-  <div class="sub note2">مكتبة الأطباق دي اللي البيت بيكتبه بإيده.</div>`);
+  <div class="sub note2">مكتبة الأطباق دي اللي البيت بيكتبه بإيده.</div>`
+    : emptySection('مكتبة الأطباق', 'ضيفي أطباق البيت: الاسم والمكونات', '<button class="btn alt sm" id="adddish2">+ طبق جديد</button>')}`);
 
-  const ad = document.getElementById('adddish'); if (ad) ad.onclick = () => dishForm(null, d);
+  const ad = document.getElementById('adddish') || document.getElementById('adddish2'); if (ad) ad.onclick = () => dishForm(null, d);
   document.querySelectorAll('[data-editd]').forEach((b) => { b.onclick = () => dishForm(d.dishes.find((x) => String(x.id) === b.dataset.editd), d); });
   // «الغدا النهاردة»: نفس شيت الغدا، على يوم النهاردة
   const gt = document.getElementById('gtoday');
