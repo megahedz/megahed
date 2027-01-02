@@ -96,7 +96,7 @@ export async function docsView() {
     <div class="chips wrap" id="dtypes"><button class="chip on" data-t="">الكل</button>${d.types.map((t) => `<button class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}<button class="chip" id="dexp">بتنتهي قريب</button></div>
   </section>
   <section class="card"><div class="dgrid" id="dgrid">${d.documents.length ? d.documents.map(docCard).join('') : '<div class="empty">لسه مفيش ورق. صوّر الضمان أو الفاتورة وارفعها من هنا.</div>'}</div></section>
-  <div class="sub note2">الملفات مشفّرة على السيرفر. ${d.key_mode === 'file' ? 'المفتاح على نفس السيرفر دلوقتي (فوق)، ولو ضاع مفيش طريقة ترجّع المستندات.' : 'المفتاح في <span class="iso" dir="ltr">.env</span> بره الملفات، وخد نسخة منه في مدير باسوردات.'}</div>`);
+  <div class="sub note2">الملفات مشفّرة على السيرفر، والمفتاح هو اللي بيفتحها.</div>`);
 
   let filterType = '';
   let onlyExpiring = false;

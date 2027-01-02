@@ -57,8 +57,8 @@ export async function moneyView() {
   <section class="card"><h2>${monthName(month)}</h2>
     <div class="grid3"><div><div class="n">${egp(d.salary)}</div><div class="l">المرتب</div></div><div><div class="n ${d.carry < 0 ? 'neg' : ''}">${egpSigned(d.carry)}</div><div class="l">مُرحَّل</div></div><div><div class="n ${d.net < 0 ? 'neg' : 'pos'}">${egpSigned(d.net)}</div><div class="l">الصافي</div></div></div>
     <button class="btn alt sm mt12" id="editsal">${d.salary ? 'تعديل المرتب' : '+ سجّل المرتب'}</button>
-    <div class="sub mt8">${d.carry ? `اللي اترحل من الشهر اللي فات ${egp(d.carry)} وبيتحسب قبل المرتب.` : 'مفيش حاجة اترحلت من الشهر اللي فات.'}</div>
-    ${m.cleanup && m.cleanup.expenses != null ? `<div class="sub mt8">تنضيف قبل ${esc(m.cleanup.cutoff)}: اتمسح ${nf.format(m.cleanup.expenses)} مصروف و${nf.format(m.cleanup.plan_items)} بند في ${nf.format(m.cleanup.plan_months)} شهر. النسخة محفوظة${m.cleanup.file ? ' على السيرفر' : ' في الداتابيز'} لو حبيت ترجّعها.</div>` : ''}
+    <div class="sub mt8">${d.carry ? `مُرحَّل من الشهر اللي فات: ${egp(d.carry)}.` : 'مفيش حاجة اترحلت من الشهر اللي فات.'}</div>
+    ${m.cleanup && m.cleanup.expenses != null ? `<div class="sub mt8">تنضيف قبل ${esc(m.cleanup.cutoff)}: اتمسح ${nf.format(m.cleanup.expenses)} مصروف و${nf.format(m.cleanup.plan_items)} بند، والنسخة محفوظة.</div>` : ''}
   </section>
   <div class="secgrid">${d.sections.map(secCard).join('')}</div>
   <section class="card"><h2>الصافي</h2>
