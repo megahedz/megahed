@@ -408,6 +408,21 @@ export function sheet(inner) {
   return w.querySelector('.sheet');
 }
 
+// منيو صغيرة لسطر واحد: بتفتح شيت، وترجّع مفتاح اللي اتختار (أو null لو اتقفلت).
+// اللينكات الصغيرة جنب بعض («تعديل / مسح») بقت زرار واحد، والمسح بيسأل قبل ما يعمل حاجة.
+export const menuSheet = (title, items) => new Promise((resolve) => {
+  const s = sheet(`<div class="f"><h2>${esc(title)}</h2>
+    ${items.map(([k, label, danger]) => `<button class="btn ${danger ? 'danger' : 'alt'}" data-pick="${esc(k)}">${esc(label)}</button>`).join('')}
+    <button class="btn ghost" id="menucancel" type="button">اقفلي</button></div>`);
+  let done = false;
+  const finish = (v) => { if (done) return; done = true; closeSheet(); resolve(v); };
+  s.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => finish(b.dataset.pick); });
+  s.querySelector('#menucancel').onclick = () => finish(null);
+});
+
+// زرار «⋯» للسطر: 44px، والنقط مرسومة بالـCSS مش حرف
+export const rowMore = (id, label = 'خيارات') => `<button class="rowmore" data-menu="${esc(String(id))}" aria-label="${esc(label)}"></button>`;
+
 export function closeSheet() {
   const w = document.getElementById('sheetwrap'); if (!w) return;
   w.classList.remove('open'); setTimeout(() => { w.hidden = true; }, 180);

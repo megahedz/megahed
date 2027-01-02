@@ -3,7 +3,7 @@
 // الفاتورة قالب بيتكرر، والدفعة بتتسجل لكل شهر لوحده. فالشهر اللي فات بيفضل في سجله «متأخرة»
 // لو مادفعتهوش، والشهر الجديد بيبدأ نضيف. المبلغ اللي بيتسجل هو الحقيقي، مش المتوقع.
 
-import { ICON, act, api, closeSheet, egp, esc, formSheet, monthName, nf, norm, sheet, shell, state, toast } from '../core.js';
+import { ICON, act, api, closeSheet, egp, esc, formSheet, menuSheet, monthName, nf, norm, rowMore, sheet, shell, state, toast } from '../core.js';
 import { render } from '../router.js';
 
 const REC = { monthly: 'كل شهر', yearly: 'كل سنة', months: 'كل كام شهر' };
@@ -35,10 +35,7 @@ export function billRow(b) {
     <div class="m">${esc(sub)}</div>
     <div class="brow"><div><b class="amt">${amount == null ? 'من غير مبلغ' : egp(amount)}</b>
       <span class="sub">${b.status === 'paid' ? 'اتدفعت' : daysLine(daysFrom(b.due_date))}</span></div>
-      <div class="bacts">${b.status === 'paid'
-        ? '<button class="link red13" data-unpay="' + b.id + '">رجّعي</button>'
-        : `<button class="btn alt sm" data-pay="${b.id}">اتدفعت</button>`}
-        <button class="link fs13" data-open="${b.id}">السجل</button></div></div>
+      <div class="bacts">${b.status === 'paid' ? '' : `<button class="btn alt sm" data-pay="${b.id}">اتدفعت</button>`}${rowMore(b.id, `خيارات ${b.title}`)}</div></div>
     ${billTrend(b.history)}
   </div>`;
 }
@@ -77,13 +74,18 @@ export async function billsView() {
     render();
   }); }; });
   document.querySelectorAll('[data-pay]').forEach((btn) => { btn.onclick = () => { const b = d.bills.find((x) => String(x.id) === btn.dataset.pay); paySheet(b); }; });
-  document.querySelectorAll('[data-unpay]').forEach((btn) => { btn.onclick = () => act(async () => {
-    const b = d.bills.find((x) => String(x.id) === btn.dataset.unpay);
-    await api('DELETE', `/api/bills/${b.id}/pay/${b.period}`);
-    toast('اتشالت، ورجعت لسه مادفعتش');
-    render();
-  }); });
-  document.querySelectorAll('[data-open]').forEach((btn) => { btn.onclick = () => { const b = d.bills.find((x) => String(x.id) === btn.dataset.open); billDetail(b); }; });
+  // زرار واحد لكل فاتورة: السجل، و«رجّعي» لو مدفوعة — والرجوع بيسأل الأول
+  document.querySelectorAll('[data-menu]').forEach((btn) => { btn.onclick = async () => {
+    const b = d.bills.find((x) => String(x.id) === btn.dataset.menu);
+    if (!b) return;
+    const items = [['open', 'السجل'], ...(b.status === 'paid' ? [['unpay', 'رجّعي (لسه مادفعتش)', true]] : [])];
+    const pick = await menuSheet(b.title, items);
+    if (pick === 'open') billDetail(b);
+    if (pick === 'unpay') {
+      if (!confirm(`ترجّع «${b.title}» لسه مادفعتش؟`)) return;
+      act(async () => { await api('DELETE', `/api/bills/${b.id}/pay/${b.period}`); toast('اتشالت، ورجعت لسه مادفعتش'); render(); });
+    }
+  }; });
 }
 
 // الإضافة والتعديل على نفس الشيت: نفس الحقول بالظبط، والفرق بس في العنوان

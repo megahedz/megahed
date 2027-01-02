@@ -1,7 +1,7 @@
 // العربية: العداد، والحاجات اللي بتتغير (زيت، فلتر، كاوتش…)، والبنزين.
 // «الجاي» بيتحسب من آخر مرة اتعملت، وتاريخ الحاجة بالكيلو بيتقدّر من متوسط كيلومترات آخر ٦٠ يوم.
 
-import { act, api, closeSheet, egp, esc, formSheet, nf, sheet, shell, toast } from '../core.js';
+import { act, api, closeSheet, egp, esc, formSheet, menuSheet, nf, rowMore, sheet, shell, toast } from '../core.js';
 import { render } from '../router.js';
 
 const num2 = (v) => nf.format(Math.round(Number(v) || 0));
@@ -44,7 +44,7 @@ export function carCard(v) {
           <span class="chip ${it.overdue ? 'bad' : it.soon ? 'warn' : ''}">${it.overdue ? 'فاتت' : it.soon ? 'قربت' : 'تمام'}</span></div>
         <div class="cisub">${esc(leftLine(it))}</div>
         ${carBar(it)}
-        <div class="ciacts"><button class="link fs13" data-done="${it.id}">اتعملت</button><button class="link fs13" data-edi="${it.id}">تعديل</button><button class="link red13" data-deli="${it.id}">مسح</button></div>
+        <div class="ciacts"><button class="btn alt sm" data-done="${it.id}">اتعملت</button>${rowMore(it.id, `خيارات ${it.title}`)}</div>
       </div>`).join('') : '<div class="empty">ضيفي حاجة بتتغير: زيت كل 5000 كم، ترخيص كل سنة…</div>'}
     </div>
     <button class="btn alt sm mt8" data-additem="${v.id}">+ حاجة جديدة</button>
@@ -75,8 +75,18 @@ export async function carView() {
     if (ai) ai.onclick = () => itemForm(v, null, d.kinds);
   });
   document.querySelectorAll('[data-done]').forEach((b) => { b.onclick = () => act(async () => { await api('POST', `/api/car/items/${b.dataset.done}/done`, {}); toast('اتسجلت، والحاجة الجاية بدأت من هنا'); render(); }); });
-  document.querySelectorAll('[data-edi]').forEach((b) => { b.onclick = () => { const v = d.vehicles.find((x) => x.items.some((i) => String(i.id) === b.dataset.edi)); itemForm(v, v.items.find((i) => String(i.id) === b.dataset.edi), d.kinds); }; });
-  document.querySelectorAll('[data-deli]').forEach((b) => { b.onclick = () => { if (!confirm('تمسح الحاجة من العربية؟')) return; act(async () => { await api('DELETE', `/api/car/items/${b.dataset.deli}`); render(); }); }; });
+  // زرار واحد لكل حاجة في العربية: تعديل ومسح جوّه منيو صغيرة، والمسح بيسأل الأول
+  document.querySelectorAll('[data-menu]').forEach((b) => { b.onclick = async () => {
+    const v = d.vehicles.find((x) => x.items.some((i) => String(i.id) === b.dataset.menu));
+    const it = v && v.items.find((i) => String(i.id) === b.dataset.menu);
+    if (!it) return;
+    const pick = await menuSheet(it.title, [['edit', 'تعديل'], ['del', 'مسح', true]]);
+    if (pick === 'edit') itemForm(v, it, d.kinds);
+    if (pick === 'del') {
+      if (!confirm(`تمسح «${it.title}» من العربية؟`)) return;
+      act(async () => { await api('DELETE', `/api/car/items/${it.id}`); toast('اتمسحت'); render(); });
+    }
+  }; });
 }
 
 

@@ -1,6 +1,6 @@
 // حسابك: هويتك، دعوة المدام، النسخة الاحتياطية، والخروج.
 
-import { act, api, cairoNow, closeSheet, esc, go, nf, shell, sheet, state, time12, toast } from '../core.js';
+import { act, api, cairoNow, closeSheet, esc, go, menuSheet, nf, rowMore, shell, sheet, state, time12, toast } from '../core.js';
 import { disablePush, enablePush, missedLine, openGuide, pushHeadline, pushState, shellDiag, shellDiagRaw, shellNotify } from '../push.js';
 import { render } from '../router.js';
 import { usersPanel } from './control.js';
@@ -244,8 +244,16 @@ export async function accountView() {
     if (!box) return;
     box.innerHTML = d.devices.length ? d.devices.map((x) => `<div class="row" data-dev="${x.id}"><div><div class="t">${esc(x.label || 'جهاز')}</div>
         <div class="m">من ${esc(x.since)}${x.seen ? ' · آخر استخدام ' + esc(x.seen) : ''}${x.expired ? ' · منتهي' : ''}</div></div>
-        <button class="link red13" data-devdel="${x.id}">شيله</button></div>`).join('') : 'مفيش أجهزة مسجلة';
-    box.querySelectorAll('[data-devdel]').forEach((b) => { b.onclick = () => act(async () => { await api('DELETE', `/api/devices/${b.dataset.devdel}`); render(); }); });
+        ${rowMore(x.id, `خيارات ${x.label || 'جهاز'}`)}</div>`).join('') : 'مفيش أجهزة مسجلة';
+    // شيل الجهاز بيسأل الأول: ده اللي بيطلّع أي جهاز تاني من الحساب
+    box.querySelectorAll('[data-menu]').forEach((b) => { b.onclick = async () => {
+      const dev = d.devices.find((x) => String(x.id) === b.dataset.menu);
+      if (!dev) return;
+      const pick = await menuSheet(dev.label || 'جهاز', [['del', 'شيله من الحساب', true]]);
+      if (pick !== 'del') return;
+      if (!confirm(`نشيل «${dev.label || 'جهاز'}» من الأجهزة الداخلة؟`)) return;
+      act(async () => { await api('DELETE', `/api/devices/${dev.id}`); toast('اتشال'); render(); });
+    }; });
   }).catch(() => { const box = document.getElementById('devices'); if (box) box.textContent = 'مش متاح دلوقتي'; });
   const iv = document.getElementById('inv');
   if (iv) iv.onclick = () => act(async () => { const r = await api('POST', '/api/invite'); document.getElementById('invbox').innerHTML = `<div class="big big26" dir="ltr">${esc(r.code)}</div>`; });
