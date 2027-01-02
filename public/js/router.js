@@ -2,26 +2,6 @@
 
 import { authView } from './auth.js';
 import { $app, ICON, api, cairoNow, closeSheet, esc, formSheet, go, handTokenToShell, norm, sheet, state, syncClock } from './core.js';
-import { accountView } from './screens/account.js';
-
-import { adhkarView } from './screens/adhkar.js';
-import { appointmentForm, appointmentsView } from './screens/appointments.js';
-import { billsView } from './screens/bills.js';
-import { docsView } from './screens/docs.js';
-import { rotationsView } from './screens/rotations.js';
-import { carView } from './screens/car.js';
-import { mealsView } from './screens/meals.js';
-import { categoryView, recipesView } from './screens/recipes.js';
-import { reportsView } from './screens/reports.js';
-import { chatView } from './screens/chat.js';
-import { mediaView } from './screens/media.js';
-import { moneyView } from './screens/money.js';
-import { newsView } from './screens/news.js';
-import { prayerView } from './screens/prayer.js';
-import { serverView } from './screens/server.js';
-import { routineSheet, todayView } from './screens/today.js';
-import { needsView, wantsView } from './screens/wants.js';
-
 export function quickAdd() {
   const s = sheet(`<div class="f"><h2>تحب تضيف إيه؟</h2>
     <div class="qgrid">
@@ -32,7 +12,7 @@ export function quickAdd() {
     </div>
     <button class="btn ghost" type="button" id="cancelsheet">إلغاء</button></div>`);
   s.querySelector('#cancelsheet').onclick = closeSheet;
-  s.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => {
+  s.querySelectorAll('[data-q]').forEach((b) => b.onclick = async () => {
     const q = b.dataset.q;
     if (q === 'need') {
       const month = state.month || cairoNow().slice(0, 7);
@@ -43,10 +23,36 @@ export function quickAdd() {
       formSheet({ title: 'مصروف', submit: 'تسجيل',
         fields: [{ name: 'amount', placeholder: 'المبلغ', inputmode: 'decimal', required: true, wide: true }, { name: 'note', placeholder: 'على إيه؟ (اختياري)', wide: true }],
         onSubmit: (v) => api('POST', '/api/small-spend', { amount: norm(v.amount), title: v.note }) });
-    } else if (q === 'appt') appointmentForm();
-    else routineSheet();
+    } else if (q === 'appt') (await import('./screens/appointments.js')).appointmentForm();
+    else (await import('./screens/today.js')).routineSheet();
   });
 }
+
+// كل شاشة بتتحمّل لما تتفتح: أول رسم بياخد today بس، والباقي على الطلب (import()).
+// المتصفح بيكاش الموديول بعد أول مرة، والـservice worker بيحفظهم للعمل من غير نت.
+const SCREENS = {
+  today: () => import('./screens/today.js').then((m) => m.todayView),
+  money: () => import('./screens/money.js').then((m) => m.moneyView),
+  needs: () => import('./screens/wants.js').then((m) => m.needsView),
+  wants: () => import('./screens/wants.js').then((m) => m.wantsView),
+  chat: () => import('./screens/chat.js').then((m) => m.chatView),
+  habits: () => import('./screens/appointments.js').then((m) => m.appointmentsView),
+  media: () => import('./screens/media.js').then((m) => m.mediaView),
+  adhkar: () => import('./screens/adhkar.js').then((m) => m.adhkarView),
+  account: () => import('./screens/account.js').then((m) => m.accountView),
+  users: () => import('./screens/account.js').then((m) => m.accountView),
+  prayer: () => import('./screens/prayer.js').then((m) => m.prayerView),
+  news: () => import('./screens/news.js').then((m) => m.newsView),
+  server: () => import('./screens/server.js').then((m) => m.serverView),
+  control: () => import('./screens/server.js').then((m) => m.serverView),
+  bills: () => import('./screens/bills.js').then((m) => m.billsView),
+  docs: () => import('./screens/docs.js').then((m) => m.docsView),
+  rotations: () => import('./screens/rotations.js').then((m) => m.rotationsView),
+  car: () => import('./screens/car.js').then((m) => m.carView),
+  meals: () => import('./screens/meals.js').then((m) => m.mealsView),
+  recipes: () => import('./screens/recipes.js').then((m) => m.recipesView),
+  reports: () => import('./screens/reports.js').then((m) => m.reportsView),
+};
 
 export async function render() {
   clearInterval(state.poll);
@@ -61,8 +67,9 @@ export async function render() {
     if (!state.me) { await authView('login'); return; }
     if (name === 'login' || name === '') return go('#/today');
     // الفئة ليها شاشة لوحدها: #/recipes/cat/chicken
-    if (name.startsWith('recipes/cat/')) { await categoryView(decodeURIComponent(name.slice(12))); handTokenToShell(); return; }
-    await ({ today: todayView, money: moneyView, needs: needsView, chat: chatView, habits: appointmentsView, wants: wantsView, media: mediaView, adhkar: adhkarView, account: accountView, prayer: prayerView, news: newsView, server: serverView, control: serverView, users: accountView, bills: billsView, docs: docsView, rotations: rotationsView, car: carView, meals: mealsView, recipes: recipesView, reports: reportsView }[name] || todayView)();
+    if (name.startsWith('recipes/cat/')) { const m = await import('./screens/recipes.js'); await m.categoryView(decodeURIComponent(name.slice(12))); handTokenToShell(); return; }
+    const load = SCREENS[name] || SCREENS.today;
+    await (await load())();
     handTokenToShell();
   } catch (e) { $app.innerHTML = `<div class="auth"><h1>Megahed's Home</h1><div class="err">${esc(e.message)}</div><button class="btn" onclick="location.reload()">جرّبي تاني</button></div>`; }
 }
