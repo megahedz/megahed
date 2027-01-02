@@ -3,7 +3,7 @@
 // الفاتورة قالب بيتكرر، والدفعة بتتسجل لكل شهر لوحده. فالشهر اللي فات بيفضل في سجله «متأخرة»
 // لو مادفعتهوش، والشهر الجديد بيبدأ نضيف. المبلغ اللي بيتسجل هو الحقيقي، مش المتوقع.
 
-import { act, api, closeSheet, egp, esc, formSheet, monthName, nf, norm, sheet, shell, state, toast } from '../core.js';
+import { ICON, act, api, closeSheet, egp, esc, formSheet, monthName, nf, norm, sheet, shell, state, toast } from '../core.js';
 import { render } from '../router.js';
 
 const REC = { monthly: 'كل شهر', yearly: 'كل سنة', months: 'كل كام شهر' };
@@ -67,6 +67,9 @@ export async function billsView() {
   document.getElementById('addbill').onclick = () => billForm();
   const all = document.getElementById('refreshall');
   if (all) all.onclick = () => act(async () => { await api('POST', '/api/bills/accounts/refresh'); toast('حدّثت اللي عرفت أوصله'); render(); });
+  const refx = document.getElementById('refnotex');
+  if (refx) refx.onclick = () => { try { localStorage.setItem('mh-bills-refnote', '1'); } catch { /* private mode */ } document.getElementById('refnote').remove(); };
+  document.querySelectorAll('[data-ref]').forEach((btn) => { btn.onclick = (e) => { e.stopPropagation(); const a = accounts.find((x) => String(x.id) === btn.dataset.ref); if (a) refSheet(a); }; });
   document.querySelectorAll('[data-acct]').forEach((el) => { el.onclick = () => { const a = accounts.find((x) => String(x.id) === el.dataset.acct); accountSheet(a); }; });
   document.querySelectorAll('[data-settle]').forEach((btn) => { btn.onclick = (e) => { e.stopPropagation(); act(async () => {
     await api('POST', `/api/bills/accounts/${btn.dataset.settle}/settle`, {});
@@ -170,7 +173,8 @@ function acctBody(a) {
     return `<div class="amt">${amount == null ? (d.noAmount ? 'البوابة عرفت الرقم بس مفيش مبلغ معروض' : 'مفيش مبلغ معروض') : billsMoney(amount)}</div>
       ${bits ? `<div class="m">${esc(bits)}</div>` : ''}`;
   }
-  if (a.state === 'need_ref') return '<div class="m">محتاج رقم الحساب مرة واحدة، وبيتحفظ ومابيظهرش تاني</div>';
+  // سطر «محتاج رقم الحساب» بيتقال مرة واحدة فوق المجموعة، مش على كل كارت
+  if (a.state === 'need_ref') return '';
   if (a.state === 'blocked') return `<div class="m">${esc(a.note)}</div>`;
   if (a.state === 'error') return `<div class="m">${esc(a.error || 'البوابة مارجعتش حاجة')}</div>`;
   return '<div class="m">جاهز للاستعلام</div>';
@@ -183,8 +187,12 @@ const STATETXT = { ok: 'من البوابة', ready: 'لسه', need_ref: 'محت
 function accountsCard(accounts) {
   if (!accounts.length) return '';
   const fresh = accounts.filter((a) => a.fetched_at).sort((x, y) => String(y.fetched_at).localeCompare(String(x.fetched_at)))[0];
+  // الشرح الطويل بيتقال مرة واحدة فوق المجموعة، وبيقفل بزرار، ومابيرجعش تاني على الجهاز ده
+  let noteOff = false; try { noteOff = localStorage.getItem('mh-bills-refnote') === '1'; } catch { noteOff = false; }
+  const needRef = accounts.some((a) => a.state === 'need_ref');
   return `<section class="card"><h2>الفواتير أونلاين
       <button class="link fs13" id="refreshall">حدّثي الكل</button></h2>
+    ${needRef && !noteOff ? `<div class="banner" id="refnote"><span>محتاج رقم الحساب مرة واحدة لكل بوابة. بيتحفظ ومابيظهرش تاني.</span><button class="bclose" id="refnotex" aria-label="اقفلي التنبيه">${ICON.x}</button></div>` : ''}
     ${(() => { const owed = accounts.filter((a) => a.due != null && !a.settled).reduce((t, a) => t + Number(a.due), 0);
       return owed > 0 ? `<div class="owedline">المطلوب سداده: <b>${billsMoney(owed)}</b></div>` : ''; })()}
 
@@ -196,6 +204,7 @@ function accountsCard(accounts) {
       ${acctBody(a)}
       ${a.mismatch ? '<div class="amis">قلتي سددتي، بس البوابة لسه بتقول فيه مبلغ — بصي عليه</div>' : ''}
       ${owed ? `<button class="btn alt sm asettle" data-settle="${a.id}">سددت</button>` : ''}
+      ${a.state === 'need_ref' ? `<button class="btn alt sm asettle" data-ref="${a.id}">حطي رقم الحساب</button>` : ''}
     </div>`; }).join('')}</div>
     <div class="sub note2">${fresh ? `آخر استعلام من بوابة حقيقية: ${esc(new Date(fresh.fetched_at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'لسه مفيش استعلام'}</div>
   </section>`;

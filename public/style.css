@@ -482,6 +482,15 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .mnav .addbtn:active{transform:scale(.96)}
 .mnavend{display:inline-flex;align-items:center;gap:10px}
 .card .addbtn{margin:12px 0 2px}
+.banner{display:flex;align-items:center;gap:10px;background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--r-sm);padding:8px 8px 8px 12px;margin-bottom:12px}
+.banner span{font-size:13px;line-height:1.55;color:var(--ink2)}
+.banner .bclose{margin-inline-start:auto;flex:none;width:40px;height:40px;border:0;background:transparent;color:var(--ink2);display:flex;align-items:center;justify-content:center;padding:0}
+.banner .bclose svg{width:16px;height:16px}
+.fold{margin-top:10px;border-top:1px solid var(--line)}
+.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 0;min-height:44px;font-size:13px;font-weight:600;color:var(--ink2)}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"";width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .18s var(--ease);margin-inline-start:auto;margin-top:-3px}
+.fold[open]>summary::after{transform:rotate(-135deg);margin-top:2px}
 .emptyline{display:flex;align-items:center;gap:8px;padding:12px 2px;border-bottom:1px solid var(--line)}
 .emptyline:last-child{border-bottom:0}
 .emptyline b{font-size:15px;font-weight:700;color:var(--ink)}
