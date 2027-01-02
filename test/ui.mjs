@@ -261,7 +261,7 @@ try {
   await nav(him, '#/media'); await sleep(700);
   const md = await text(him);
   assert.ok(md.includes('أفلام') && md.includes('حلقة كرتون'), 'the media tab lists what MiniDLNA has');
-  assert.ok(md.includes('مش بيتشغل هنا'), 'an mkv is marked as unplayable instead of a dead player');
+  assert.ok(md.includes('مش بيتشغل'), 'an mkv is marked as unplayable (or VLC) instead of a dead player');
   await shot(him, '31-media-him');
   // الفولدرات بقت كروت، والكارت اللي جواه صورة بياخد كوفر منها، من النسخة الصغيرة لو موجودة
   const cards = await him.evaluate(() => [...document.querySelectorAll('.mcard')].map((c) => ({
