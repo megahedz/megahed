@@ -2,22 +2,31 @@
 // Only the glyphs the UI uses are written, in three weights: regular, fill, duotone.
 import fs from 'node:fs';
 
-const NAMES = [
-  'house', 'calendar-dots', 'shopping-bag', 'wallet', 'receipt', 'chat-circle-text', 'hard-drives',
-  'newspaper', 'mosque', 'car', 'piggy-bank', 'folder-open', 'list', 'cooking-pot', 'film-strip',
-  'lock-simple', 'user', 'arrow-square-out', 'bell', 'sliders', 'users-three', 'book-open',
-  'moon-stars', 'circle-half', 'moon', 'sun', 'check', 'x', 'star', 'caret-left', 'caret-right',
-  'chart-bar', 'folder', 'music-notes', 'image', 'file', 'film-slate', 'magnifying-glass',
-  'coffee', 'tea-bag', 'clock', 'plus',
-  // المشغّل: تشغيل/وقفة، ملء الشاشة، ومؤشرات الصوت والسطوع
-  'play', 'pause', 'arrows-out', 'arrows-in', 'speaker-high', 'speaker-low',
-  // علامة «اتجابت» في شهري: دايرة فاضية قبل، وصح بعد
-  'circle',
-  // كل مشروب في كارت القهوة له أيقونته: حبة بن للاسبريسو، وكوباية واسعة للماكياتو، وبرطمان للنسكافيه
-  'coffee-bean', 'bowl-steam', 'jar',
-];
+// الأسماء بتتقرا من الكود نفسه: قيم SCREEN_ICON وكل pi('…') في public/js.
+// مفيش قائمة بالإيد، فمفيش أيقونة بتتحمّل ومش مستخدمة.
+const jsFiles = (() => {
+  const out = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const u = new URL(e.name + (e.isDirectory() ? '/' : ''), d); if (e.isDirectory()) walk(u); else if (e.name.endsWith('.js')) out.push(u); } };
+  walk(new URL('../public/js/', import.meta.url));
+  return out;
+})();
+const used = new Set();
+for (const f of jsFiles) {
+  const t = fs.readFileSync(f, 'utf8');
+  const map = t.match(/SCREEN_ICON\s*=\s*\{([\s\S]*?)\};/);
+  if (map) for (const m of map[1].matchAll(/'([a-z0-9-]+)'/g)) used.add(m[1]);
+  // أي سطر فيه pi( بناخد منه كل الأسماء اللي فيه: كتير منها بتيجي في شرط
+  // زي pi(full ? 'arrows-in' : 'arrows-out')، فمش كفاية اللي جوه الأقواس على طول
+  for (const line of t.split('\n')) {
+    if (!/\bpi\(/.test(line)) continue;
+    for (const m of line.matchAll(/'([a-z0-9-]+)'/g)) used.add(m[1]);
+  }
+}
+// الكلمات اللي مش أسماء أيقونات (أوزان، ومتغيرات) بتتشال: لازم يكون فيه ملف SVG بالاسم ده
 const WEIGHTS = ['regular', 'fill', 'duotone'];
 const base = new URL('../node_modules/@phosphor-icons/core/assets/', import.meta.url);
+const exists = (n) => { try { return fs.existsSync(new URL(`regular/${n}.svg`, base)); } catch { return false; } };
+const NAMES = [...used].filter(exists).sort();
 const inner = (name, weight) => {
   const file = weight === 'regular' ? `${name}.svg` : `${name}-${weight}.svg`;
   const svg = fs.readFileSync(new URL(`${weight}/${file}`, base), 'utf8');
