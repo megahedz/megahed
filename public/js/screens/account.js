@@ -17,12 +17,15 @@ export async function accountView() {
   <div class="mnav"><b>حسابك</b><span></span></div>
   <section class="card"><h2>التنبيهات</h2>
     <div class="row flat pushrow"><div><div class="t" id="pushtitle">${ps.on ? 'شغالة على الجهاز ده' : 'مقفولة'}</div><div class="m" id="pushsub">${ps.on ? 'بتوصل والبرنامج مقفول.' : ps.why}</div></div>
-    ${ps.on ? '' : '<button class="btn alt sm" id="pushon">شغّلي</button>'}${shellNotify() ? '<button class="btn alt sm" id="pushtest">جرّبي إشعار دلوقتي</button>' : ''}${ps.on ? '<button class="btn ghost sm" id="serverpush">جرّبي من السيرفر</button><button class="link muted13" id="pushoff">اقفلي</button>' : ''}
-    ${shellNotify() ? '<button class="btn ghost sm" id="notifguide">دليل التشغيل</button>' : ''}</div>
-    <div class="sub mt8" id="pushdiag"></div>
-    <div class="sub mt8" id="pollline"></div>
-    ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
-    <div class="sub mt8" id="alarmline"></div>
+    ${ps.on ? '' : '<button class="btn alt sm" id="pushon">شغّلي</button>'}</div>
+    <details class="fold"><summary>تفاصيل</summary>
+      ${shellNotify() ? '<div class="mt8"><button class="btn alt sm" id="pushtest">جرّبي إشعار دلوقتي</button></div><div class="mt8"><button class="btn ghost sm" id="notifguide">دليل التشغيل</button></div>' : ''}
+      ${ps.on ? '<div class="mt8"><button class="btn ghost sm" id="serverpush">جرّبي من السيرفر</button></div><div class="mt8"><button class="link muted13" id="pushoff">اقفلي</button></div>' : ''}
+      <div class="sub mt8" id="pushdiag"></div>
+      <div class="sub mt8" id="pollline"></div>
+      ${missedLine(missed, (() => { try { return JSON.parse(localStorage.getItem(`mh-adhkar-${state.me.id}-${cairoNow()}`) || '{}'); } catch { return {}; } })())}
+      <div class="sub mt8" id="alarmline"></div>
+    </details>
   </section>
   ${bioCard()}
   <section class="card"><h2>${esc(me.name)}</h2>
