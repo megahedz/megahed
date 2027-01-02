@@ -482,7 +482,7 @@ nav.tabs a.mid span{font-weight:800;margin-top:1px}
 .mnav .addbtn:active{transform:scale(.96)}
 .mnavend{display:inline-flex;align-items:center;gap:10px}
 .card .addbtn{margin:12px 0 2px}
-.rowmore{flex:none;width:44px;height:44px;margin-inline-start:auto;border:0;background:transparent;color:var(--ink2);display:flex;align-items:center;justify-content:center;border-radius:12px;padding:0;transition:background .16s var(--ease),transform .12s var(--ease)}
+.rowmore{flex:none;width:44px;height:44px;border:0;background:transparent;color:var(--ink2);display:flex;align-items:center;justify-content:center;border-radius:12px;padding:0;transition:background .16s var(--ease),transform .12s var(--ease)}
 .rowmore:active{background:var(--accent-soft);transform:scale(.96)}
 .rowmore::before{content:"";width:4px;height:4px;border-radius:50%;background:currentColor;box-shadow:0 -7px 0 currentColor,0 7px 0 currentColor}
 .banner{display:flex;align-items:center;gap:10px;background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--r-sm);padding:8px 8px 8px 12px;margin-bottom:12px}

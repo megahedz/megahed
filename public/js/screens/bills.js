@@ -67,6 +67,7 @@ export async function billsView() {
   const refx = document.getElementById('refnotex');
   if (refx) refx.onclick = () => { try { localStorage.setItem('mh-bills-refnote', '1'); } catch { /* private mode */ } document.getElementById('refnote').remove(); };
   document.querySelectorAll('[data-ref]').forEach((btn) => { btn.onclick = (e) => { e.stopPropagation(); const a = accounts.find((x) => String(x.id) === btn.dataset.ref); if (a) refSheet(a); }; });
+  document.querySelectorAll('[data-why]').forEach((btn) => { btn.onclick = (e) => { e.stopPropagation(); const a = accounts.find((y) => String(y.id) === btn.dataset.why); if (a) accountSheet(a); }; });
   document.querySelectorAll('[data-acct]').forEach((el) => { el.onclick = () => { const a = accounts.find((x) => String(x.id) === el.dataset.acct); accountSheet(a); }; });
   document.querySelectorAll('[data-settle]').forEach((btn) => { btn.onclick = (e) => { e.stopPropagation(); act(async () => {
     await api('POST', `/api/bills/accounts/${btn.dataset.settle}/settle`, {});
@@ -177,7 +178,8 @@ function acctBody(a) {
   }
   // سطر «محتاج رقم الحساب» بيتقال مرة واحدة فوق المجموعة، مش على كل كارت
   if (a.state === 'need_ref') return '';
-  if (a.state === 'blocked') return `<div class="m">${esc(a.note)}</div>`;
+  // الشرح الطويل بيتقري في الشيت، والسطر هنا بيقول الحالة بس
+  if (a.state === 'blocked') return '<div class="m">البوابة عايزة خطوة منك الأول</div>';
   if (a.state === 'error') return `<div class="m">${esc(a.error || 'البوابة مارجعتش حاجة')}</div>`;
   return '<div class="m">جاهز للاستعلام</div>';
 }
@@ -194,7 +196,7 @@ function accountsCard(accounts) {
   const needRef = accounts.some((a) => a.state === 'need_ref');
   return `<section class="card"><h2>الفواتير أونلاين
       <button class="link fs13" id="refreshall">حدّثي الكل</button></h2>
-    ${needRef && !noteOff ? `<div class="banner" id="refnote"><span>محتاج رقم الحساب مرة واحدة لكل بوابة. بيتحفظ ومابيظهرش تاني.</span><button class="bclose" id="refnotex" aria-label="اقفلي التنبيه">${ICON.x}</button></div>` : ''}
+    ${needRef && !noteOff ? `<div class="banner" id="refnote"><span>رقم الحساب بيتطلب مرة واحدة، وبيتحفظ بعدها.</span><button class="bclose" id="refnotex" aria-label="اقفلي التنبيه">${ICON.x}</button></div>` : ''}
     ${(() => { const owed = accounts.filter((a) => a.due != null && !a.settled).reduce((t, a) => t + Number(a.due), 0);
       return owed > 0 ? `<div class="owedline">المطلوب سداده: <b>${billsMoney(owed)}</b></div>` : ''; })()}
 
@@ -207,6 +209,7 @@ function accountsCard(accounts) {
       ${a.mismatch ? '<div class="amis">قلتي سددتي، بس البوابة لسه بتقول فيه مبلغ — بصي عليه</div>' : ''}
       ${owed ? `<button class="btn alt sm asettle" data-settle="${a.id}">سددت</button>` : ''}
       ${a.state === 'need_ref' ? `<button class="btn alt sm asettle" data-ref="${a.id}">حطي رقم الحساب</button>` : ''}
+      ${a.state === 'blocked' ? `<button class="btn alt sm asettle" data-why="${a.id}">الخطوة</button>` : ''}
     </div>`; }).join('')}</div>
     <div class="sub note2">${fresh ? `آخر استعلام من بوابة حقيقية: ${esc(new Date(fresh.fetched_at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'لسه مفيش استعلام'}</div>
   </section>`;
