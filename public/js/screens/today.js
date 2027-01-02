@@ -52,12 +52,12 @@ function goldWhen(iso, { withDate = false } = {}) {
   return d.toLocaleString('ar-EG', opts);
 }
 
-/** سوق الذهب المصري: ١١:٠٠–٢٣:٥٩ بتوقيت القاهرة */
+/** سوق الذهب المصري: 11:00–23:59 بتوقيت القاهرة */
 function isMarketClosed(now = new Date()) {
   const h = Number(now.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Cairo' }));
   return h < 11;
 }
-/** الفيد قديم لو آخر تحديث أقدم من ٩٠ دقيقة، أو تاريخه مش النهارده في القاهرة */
+/** الفيد قديم لو آخر تحديث أقدم من 90 دقيقة، أو تاريخه مش النهارده في القاهرة */
 function isGoldStale(iso) {
   if (!iso) return true;
   const t = new Date(iso).getTime(); if (Number.isNaN(t)) return true;
@@ -149,9 +149,9 @@ export function liveNow(d) {
     const [pAsk, pBid] = askBid(x.pound_ask ?? x.pound_buy, x.pound_bid ?? x.pound_sell);
     if (computed) {
       const poundC = withFactor(x.pound_sell ?? x.pound_buy ?? pAsk);
-      if (poundC != null) rows.push(`<span class="urow"><i>الجنيه الذهب <small>(٨ جم) · محسوب</small></i><b>${nf.format(poundC)} <small>ج.م</small></b></span>`);
+      if (poundC != null) rows.push(`<span class="urow"><i>الجنيه الذهب <small>(8 جم) · محسوب</small></i><b>${nf.format(poundC)} <small>ج.م</small></b></span>`);
     } else if (pAsk != null) {
-      rows.push(`<span class="urow"><i>الجنيه الذهب <small>(٨ جم)</small></i><b>بيبيع ${nf.format(pAsk)} <small>ج.م</small>${pBid != null && pBid !== pAsk ? `<br><small>بيشتري ${nf.format(pBid)}</small>` : ''}</b></span>`);
+      rows.push(`<span class="urow"><i>الجنيه الذهب <small>(8 جم)</small></i><b>بيبيع ${nf.format(pAsk)} <small>ج.م</small>${pBid != null && pBid !== pAsk ? `<br><small>بيشتري ${nf.format(pBid)}</small>` : ''}</b></span>`);
     }
     // الصفين دول أساس الكارت (هو بناه عليهم): بيظهروا دايمًا. لو مصدرهم واقع بنقول «غير متاح»
     // بدل ما الصف يختفي فيبان كأنه ماكانش موجود.
@@ -181,7 +181,7 @@ export function liveNow(d) {
       + `<b class="nv">${g21 != null ? `${nf.format(withFactor(g21))} <small>ج</small>` : '<span class="muted13">مش متاح</span>'}</b>`
       + `<span class="ns">${sub}</span>`
       + (rows.length ? `<span class="urows">${rows.join('')}</span>` : '');
-    goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — والجنيه الذهب ٨ جرام عيار ٢١';
+    goldEl.title = 'سعر الصاغة المصري (بيع/شراء) من api.gramaty.app — والجنيه الذهب 8 جرام عيار 21';
     if (g21 != null) { goldEl.setAttribute('role', 'button'); goldEl.setAttribute('tabindex', '0'); goldEl.onclick = () => goldSheet(g, f, bk); }
   }
 }
@@ -263,7 +263,7 @@ async function loadServerMini(el) {
   el.classList.toggle('warn', (pct != null && pct >= 75 && pct < 90) || (down.length > 0 && !(pct != null && pct >= 90)));
 }
 
-/** دولار الصاغة: من الفيد لو موجود، وإلا محسوب من جرام ٢٤ ÷ الجرام العالمي — وإلا null */
+/** دولار الصاغة: من الفيد لو موجود، وإلا محسوب من جرام 24 ÷ الجرام العالمي — وإلا null */
 export function saghaUsd(x = {}) {
   if (x.sagha_usd != null && Number(x.sagha_usd) > 0) return x.sagha_usd;
   const g24 = Number(x.gram24 ?? x.gram24_sell ?? x.value);
@@ -310,7 +310,7 @@ export function goldSheet(g, f, bankItem) {
   const saghaWhen = isCalc && shopLast ? goldWhen(shopLast.checked_at || shopLast.at, { withDate: true }) : '';
   const saghaSub = isCalc
     ? (saghaVal != null ? `آخر سعر محل معروف${saghaWhen ? ` · ${esc(saghaWhen)}` : ''}` : 'مفيش سعر محل معروف لحد دلوقتي — دولار الصاغة بيتحسب من سعر المحل، مش من الأونصة')
-    : 'محسوب: جرام ٢٤ بالجنيه ÷ الجرام العالمي بالدولار';
+    : 'محسوب: جرام 24 بالجنيه ÷ الجرام العالمي بالدولار';
   const saghaRow = `<div class="row flat"><div class="t">دولار الصاغة<br><span class="muted13">${saghaSub}</span></div><b>${saghaVal != null ? `${esc(String(saghaVal))} <small>ج</small>` : '<span class="muted13">—</span>'}</b></div>`;
   const row = (label, val) => (val == null ? '' : `<div class="row flat"><div class="t">${esc(label)}</div><b>${nf.format(val)} <small>ج</small></b></div>`);
   // سعر المحل: «بيبيع» هو الأعلى دايمًا (اللي بتدفعه)، و«بيشتري» هو الأقل (اللي بتقبضه).
@@ -322,11 +322,11 @@ export function goldSheet(g, f, bankItem) {
     <div class="sub">${isCalc ? `محسوب دلوقتي${when ? ` · ${esc(when)}` : ''} — سعر المحل مش رادّ` : (when ? `${shopName ? esc(shopName) + ' · ' : ''}آخر تحديث ${esc(when)} القاهرة` : 'مش متاح')}</div>
     <div class="mt10">
       ${isCalc
-        ? [calcRow('الجنيه الذهب (٨ جرام عيار ٢١)', withFactor(x.pound_sell ?? x.pound_buy)),
+        ? [calcRow('الجنيه الذهب (8 جرام عيار 21)', withFactor(x.pound_sell ?? x.pound_buy)),
            calcRow('جرام 21', withFactor(x.gram21_sell ?? x.gram21_buy)),
            calcRow('جرام 24', withFactor(x.gram24_sell ?? x.gram24)),
            calcRow('جرام 18', withFactor(x.gram18_sell ?? x.gram18))].join('')
-        : [pair('الجنيه الذهب (٨ جرام عيار ٢١)', ...askBid(x.pound_ask ?? x.pound_buy, x.pound_bid ?? x.pound_sell)),
+        : [pair('الجنيه الذهب (8 جرام عيار 21)', ...askBid(x.pound_ask ?? x.pound_buy, x.pound_bid ?? x.pound_sell)),
            pair('جرام 21', ...askBid(x.gram21_ask ?? x.gram21_buy, x.gram21_bid ?? x.gram21_sell)),
            pair('جرام 24', ...askBid(x.gram24_ask ?? x.gram24_buy, x.gram24_bid ?? x.gram24_sell)),
            pair('جرام 18', ...askBid(x.gram18_ask ?? x.gram18_buy, x.gram18_bid ?? x.gram18_sell))].join('')}
@@ -335,7 +335,7 @@ export function goldSheet(g, f, bankItem) {
       ${row('جرام 22', x.gram22)}
       ${row('جرام 21', x.gram21)}
       ${row('جرام 18', x.gram18)}
-      ${row('الجنيه الذهب (٨ جرام عيار ٢١)', x.pound)}
+      ${row('الجنيه الذهب (8 جرام عيار 21)', x.pound)}
     </div>
     <h3 class="mt10">الأونصة والدولار</h3>
     <div>
@@ -348,7 +348,7 @@ export function goldSheet(g, f, bankItem) {
     ${isCalc
       ? `<div class="sub mt10">الأرقام اللي فوق <b>محسوبة</b> من الأونصة العالمية × سعر الدولار${shopFactor > 1 ? ` + فرق المحل اللي اتقاس آخر مرة (${Math.round((shopFactor - 1) * 1000) / 10}٪)` : ''} — <b>مش سعر محل</b>، لأن سعر المحل مش رادّ دلوقتي. ودولار الصاغة من آخر سعر محل معروف بتاريخه.</div>`
       : `<div class="sub mt10">الأسعار دي <b>سعر المحل</b> (بيع وشراء) من <b>${shopName ? esc(shopName) : 'فيد الصاغة'}</b>، وبتتحدّث كل دقيقة خلال ساعات السوق.
-    «دولار الصاغة» = سعر بيع جرام ٢٤ من المحل ÷ الجرام العالمي بالدولار (سعر الشارع)، و«دولار السوق» هو سعر السوق الحر، و«دولار البنك» سعر البنك المركزي الرسمي (شراء/بيع) — تلات مصادر مختلفة ومابيتحسبوش من بعض.
+    «دولار الصاغة» = سعر بيع جرام 24 من المحل ÷ الجرام العالمي بالدولار (سعر الشارع)، و«دولار السوق» هو سعر السوق الحر، و«دولار البنك» سعر البنك المركزي الرسمي (شراء/بيع) — تلات مصادر مختلفة ومابيتحسبوش من بعض.
     «بيبيع» هنا = اللي بتدفعه للمحل (نفس «سعر الشراء» عند جولدن سيركل)، و«بيشتري» = اللي المحل بيدفعه لك (نفس «سعر البيع» عندهم).
     الأسعار من غير مصنعية ولا دمغة، فسعر المحل بيزيد عن كده.</div>`}
     <button class="btn alt mt10" id="goldclose">اقفلي</button></div>`);

@@ -149,7 +149,7 @@ function pickFiles(meta, { capture = false } = {}) {
     const files = [...input.files];
     if (!files.length) return;
     const big = files.find((f) => f.size > meta.max_bytes);
-    if (big) { toast(`«${big.name}» أكبر من ١٥ ميجا`); return; }
+    if (big) { toast(`«${big.name}» أكبر من 15 ميجا`); return; }
     docMetaSheet(files, meta);
   };
   input.click();
@@ -173,7 +173,7 @@ function docMetaSheet(files, meta) {
         i += 1;
         const isImage = String(f.type || '').startsWith('image/');
         const body = isImage ? await shrink(f, MAX_PX) : f;
-        if (body.size > meta.max_bytes) throw new Error(`«${f.name}» أكبر من ١٥ ميجا بعد التصغير`);
+        if (body.size > meta.max_bytes) throw new Error(`«${f.name}» أكبر من 15 ميجا بعد التصغير`);
         const qs = new URLSearchParams();
         if (!id) {
           qs.set('title', v.title); qs.set('type', v.type); qs.set('private', v.private);

@@ -7,14 +7,14 @@ import { render } from '../router.js';
 
 export const CONTROL_ICON = { control: pi('sliders'), users: pi('users-three') };
 
-/** التصريح في الميموري: عمره ٥ دقايق على السيرفر، وبيتبعت مع كل أمر */
+/** التصريح في الميموري: عمره 5 دقايق على السيرفر، وبيتبعت مع كل أمر */
 let grant = '';
 export const hasGrant = () => !!grant;
 
 /** بيسأل الباسورد ويفتح التحكم — شيت واحد بيستخدمه التحكم والحسابات */
 export function askPassword(what = 'التحكم في السيرفر') {
   const s = sheet(`<div class="player"><h2>${esc(what)}</h2>
-    <div class="sub">اكتبي باسوردك. التصريح بيبقى صالح ٥ دقايق وبعدها بيطلب تاني.</div>
+    <div class="sub">اكتبي باسوردك. التصريح بيبقى صالح 5 دقايق وبعدها بيطلب تاني.</div>
     <input id="ctlpass" type="password" placeholder="الباسورد" autocomplete="current-password" dir="auto" class="mt8">
     <div class="err" id="ctlerr"></div>
     <div class="f two mt12"><button class="btn" id="ctlgo" type="button">افتحي</button><button class="btn ghost" id="cancelsheet" type="button">إلغاء</button></div></div>`);
@@ -25,7 +25,7 @@ export function askPassword(what = 'التحكم في السيرفر') {
     const r = await api('POST', '/api/control/unlock', { password: pw });
     grant = r.grant;
     closeSheet();
-    toast('التحكم مفتوح ٥ دقايق');
+    toast('التحكم مفتوح 5 دقايق');
     render();
   }, s.querySelector('#ctlgo'));
 }
@@ -83,7 +83,7 @@ export async function controlPanel() {
   }).join('');
 
   const html = `
-  ${locked ? `<section class="card"><h2>مقفول</h2><div class="sub">التحكم محتاج باسوردك، وبيبقى مفتوح ٥ دقايق. وده بيشتغل من شبكة البيت أو تيلسكيل بس — مش من النت العادي.</div>
+  ${locked ? `<section class="card"><h2>مقفول</h2><div class="sub">التحكم محتاج باسوردك، وبيبقى مفتوح 5 دقايق. وده بيشتغل من شبكة البيت أو تيلسكيل بس — مش من النت العادي.</div>
     <button class="btn mt10" id="unlock">اكتبي الباسورد</button></section>` : ''}
   ${st.ok === false ? `<section class="card"><h2>مش متظبط</h2><div class="sub">${esc(st.why || '')}</div>
     <button class="btn mt10" id="ctlsetup">ظبط التحكم من هنا</button>
@@ -95,7 +95,7 @@ export async function controlPanel() {
   <section class="card"><h2>السيرفر</h2>
     <div class="f two"><button class="btn alt sm" id="disk">المساحة</button><button class="btn alt sm" id="dls">التحميلات</button></div>
     <div class="sub mt10">«نيّم السيرفر» بيوقف الجهاز والبرنامج والتيليجرام لحد ما الوقت يخلص. مش هتقدر توقّظه من هنا — بتصحّى لوحدها في الوقت، أو بزرار الباور.</div>
-    <div class="f two mt8"><input id="mins" inputmode="numeric" placeholder="دقايق (افتراضي ٦٠)" dir="auto"><button class="btn ghost" id="sleep">نيّم السيرفر</button></div>
+    <div class="f two mt8"><input id="mins" inputmode="numeric" placeholder="دقايق (افتراضي 60)" dir="auto"><button class="btn ghost" id="sleep">نيّم السيرفر</button></div>
     <button class="btn ghost mt10" id="restart">ريستارت البرنامج</button>
     <div id="ctlout" class="sub mt10"></div>
   </section>
@@ -188,7 +188,7 @@ export async function usersPanel() {
     </div>`).join('')}
   </section>
   <section class="card"><h2>حساب جديد</h2>
-    <div class="sub">بيتدخل برقم التليفون. لو الباسورد أقل من ٨ حروف، الحساب بيتعلّم «باسورد ضعيف» ويدخل من البيت وتيلسكيل بس.</div>
+    <div class="sub">بيتدخل برقم التليفون. لو الباسورد أقل من 8 حروف، الحساب بيتعلّم «باسورد ضعيف» ويدخل من البيت وتيلسكيل بس.</div>
     <input id="nname" placeholder="الاسم" dir="auto" class="mt8">
     <input id="nphone" inputmode="tel" placeholder="01xxxxxxxxx" dir="auto" class="mt8">
     <input id="npass" type="password" placeholder="الباسورد" autocomplete="new-password" dir="auto" class="mt8">

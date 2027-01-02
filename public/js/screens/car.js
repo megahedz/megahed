@@ -45,7 +45,7 @@ export function carCard(v) {
         <div class="cisub">${esc(leftLine(it))}</div>
         ${carBar(it)}
         <div class="ciacts"><button class="link fs13" data-done="${it.id}">اتعملت</button><button class="link fs13" data-edi="${it.id}">تعديل</button><button class="link red13" data-deli="${it.id}">مسح</button></div>
-      </div>`).join('') : '<div class="empty">ضيفي حاجة بتتغير: زيت كل ٥٠٠٠ كم، ترخيص كل سنة…</div>'}
+      </div>`).join('') : '<div class="empty">ضيفي حاجة بتتغير: زيت كل 5000 كم، ترخيص كل سنة…</div>'}
     </div>
     <button class="btn alt sm mt8" data-additem="${v.id}">+ حاجة جديدة</button>
     <div class="cfuel">
@@ -60,7 +60,7 @@ export async function carView() {
   shell('car', `
   <div class="mnav"><b>العربية</b><span class="mnavend"><span class="sub">${d.vehicles.length ? `${nf.format(d.vehicles.length)} عربية` : ''}</span><button class="addbtn" id="addcar" aria-label="عربية جديدة" title="عربية جديدة">+</button></span></div>
   ${d.vehicles.length ? d.vehicles.map(carCard).join('') : '<section class="card"><div class="empty">ضيفي عربيتك: الاسم والعداد، وبعدها الحاجات اللي بتتغير والبنزين</div></section>'}
-  <div class="sub note2">التنبيه بييجي الساعة ٩ صباحًا: قبل الترخيص والتأمين بـ٣٠ و٧ ويوم ويومهم، ولما المسافة تقرب من الزيت أو الفلتر (٥٠٠ كم قبلها).</div>`);
+  <div class="sub note2">التنبيه بييجي الساعة 9 صباحًا: قبل الترخيص والتأمين بـ30 و7 ويوم ويومهم، ولما المسافة تقرب من الزيت أو الفلتر (500 كم قبلها).</div>`);
   document.getElementById('addcar').onclick = () => carForm();
   d.vehicles.forEach((v) => {
     const el = document.querySelector(`[data-km="${v.id}"]`);

@@ -43,7 +43,7 @@ export async function mealsView() {
     ${fr.items.length ? `<div class="fridgegrid">${fr.items.map((x) => `<div class="fridge" data-frow="${x.id}">
       <span class="fn">${esc(x.name)}</span>
       <span class="fq">${x.qty > 0 ? `${nf.format(x.qty)} ${esc(x.unit)}` : 'خلص'}</span>
-      <button class="fpen" data-fedit="${x.id}">تعديل</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيفي اللي عندك: فراخ ٢ فرخة، لحمة ١ كيلو…</div>'}
+      <button class="fpen" data-fedit="${x.id}">تعديل</button></div>`).join('')}</div>` : '<div class="empty">لسه مفيش حاجة. ضيفي اللي عندك: فراخ 2 فرخة، لحمة 1 كيلو…</div>'}
     <button class="btn alt sm mt10" id="addfridge">+ ضيفي حاجة للتلاجة</button>
   </section>
   <section class="card"><h2>مكتبة الأطباق (${nf.format(d.dishes.length)})</h2>

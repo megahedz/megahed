@@ -14,7 +14,7 @@ export async function authView(mode) {
     ${m === 'login'
       ? '<input name="email" type="text" inputmode="text" placeholder="الإيميل أو رقم التليفون" autocomplete="username" dir="auto" required>'
       : '<input name="email" type="email" placeholder="الإيميل" autocomplete="email" dir="auto" required>'}
-    <input name="password" type="password" placeholder="${m === 'login' ? 'الباسورد' : 'الباسورد (٨ حروف على الأقل)'}" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" dir="auto" required>
+    <input name="password" type="password" placeholder="${m === 'login' ? 'الباسورد' : 'الباسورد (8 حروف على الأقل)'}" autocomplete="${m === 'login' ? 'current-password' : 'new-password'}" dir="auto" required>
     <div class="err" id="err"></div><button class="btn" type="submit">${title}</button>
     ${m === 'login' ? '<button type="button" class="link" id="sw">عندي كود دعوة</button>' : m === 'register' ? '<button type="button" class="link" id="sw">رجوع للدخول</button>' : ''}
     ${shellId() ? `<div class="sub shellid">shell ${esc(shellId())}</div>` : ''}</form>`;
@@ -57,7 +57,7 @@ export async function authView(mode) {
 function totpStep(ticket) {
   $app.innerHTML = `<form class="auth" id="tf"><img class="logo" src="/icon.svg" alt=""><div class="dots" id="tdots" hidden><i></i><i></i><i></i></div><h1>Megahed's Home</h1>
     <div class="sub">كود التحقق</div>
-    <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="٦ أرقام من أبليكيشن المصادقة" dir="ltr" required autofocus>
+    <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="6 أرقام من أبليكيشن المصادقة" dir="ltr" required autofocus>
     <div class="sub mt6">مش معاك الموبايل؟ اكتبي كود استرجاع بدل الأرقام (زي ABCDE-12345).</div>
     <div class="err" id="err"></div>
     <button class="btn" type="submit">دخول</button>

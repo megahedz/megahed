@@ -62,7 +62,7 @@ export async function billsView() {
   <section class="card"><h2>الفواتير</h2>
     ${d.bills.length ? d.bills.map(billRow).join('') : '<div class="empty">ضيفي أول فاتورة، والميعاد هيفضل يتفكرك لوحده</div>'}
   </section>
-  <div class="sub note2">التنبيه بييجي الساعة ٩ صباحًا: قبل المعاد بـ${nf.format(2)} أيام (أو اللي تحدده)، ويوم المعاد، وصباح اليوم اللي بعده لو لسه مادفعتهاش.</div>`);
+  <div class="sub note2">التنبيه بييجي الساعة 9 صباحًا: قبل المعاد بـ${nf.format(2)} أيام (أو اللي تحدده)، ويوم المعاد، وصباح اليوم اللي بعده لو لسه مادفعتهاش.</div>`);
 
   document.getElementById('addbill').onclick = () => billForm();
   const all = document.getElementById('refreshall');
@@ -121,7 +121,7 @@ function paySheet(b) {
     const note = String(s.querySelector('[name=note]').value || '');
     const r = await api('POST', `/api/bills/${b.id}/pay`, { period: b.period, amount, note });
     closeSheet();
-    toast(r.expense ? 'اتسجلت، واتحسبت مصروف كمان' : 'اتسجلت. لو غلط، «رجّع» متاح ٢٤ ساعة');
+    toast(r.expense ? 'اتسجلت، واتحسبت مصروف كمان' : 'اتسجلت. لو غلط، «رجّع» متاح 24 ساعة');
     render();
   });
 }
@@ -227,7 +227,7 @@ function accountSheet(a) {
 function refSheet(a) {
   formSheet({
     title: `رقم ${a.label}`, submit: 'احفظي واستعلم',
-    fields: [{ name: 'ref', placeholder: a.provider === 'gas' ? 'رقم المشترك (١٦ رقم)' : 'رقم الحساب زي ما هو على الفاتورة', required: true, inputmode: 'numeric', wide: true }],
+    fields: [{ name: 'ref', placeholder: a.provider === 'gas' ? 'رقم المشترك (16 رقم)' : 'رقم الحساب زي ما هو على الفاتورة', required: true, inputmode: 'numeric', wide: true }],
     onSubmit: (v) => api('POST', `/api/bills/accounts/${a.id}/ref`, { ref: v.ref }),
   });
 }

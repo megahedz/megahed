@@ -37,7 +37,7 @@ export async function rotationsView() {
   <section class="card"><h2>جمعياتي</h2>
     ${d.rotations.length ? d.rotations.map(rotationCard).join('') : '<div class="empty">ضيفي جمعيتك: الشريك وعدد المشاركين ودوري أنا، والباقي بيتحسب لوحده</div>'}
   </section>
-  <div class="sub note2">التنبيه بييجي الساعة ٩ صباحًا: يوم الشريك كل دور، و«دورك تستلم» في الدور اللي أنت بتستلم فيه.</div>`);
+  <div class="sub note2">التنبيه بييجي الساعة 9 صباحًا: يوم الشريك كل دور، و«دورك تستلم» في الدور اللي أنت بتستلم فيه.</div>`);
   document.getElementById('addrot').onclick = () => rotationForm();
   document.querySelectorAll('[data-rot]').forEach((b) => { b.onclick = () => rotationSheet(d.rotations.find((x) => String(x.id) === b.dataset.rot)); });
 }

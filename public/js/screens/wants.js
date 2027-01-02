@@ -72,7 +72,7 @@ export async function needsView() {
     ${s.budget_date ? `<div class="sub mt8">اتحوّل ${esc(s.budget_date)}</div>` : ''}
     ${owner ? `<form id="bf" class="f two grid21"><input name="amount" inputmode="decimal" placeholder="مصروف ${monthName(month)}" value="${s.budget ?? ''}" required><button class="btn alt" type="submit">حفظ</button></form>` : ''}</section>
   <button class="btn addbtn" id="addneed">+ احتياج جديد</button>
-  ${cur ? '<button class="btn ghost sm mb14" id="small">مصروف صغير سريع (١٠ ج)</button>' : ''}
+  ${cur ? '<button class="btn ghost sm mb14" id="small">مصروف صغير سريع (10 ج)</button>' : ''}
   <section class="card"><h2>لسه (${nf.format(open.length)})</h2>${open.length ? open.map(row).join('') : '<div class="empty">مفيش حاجة مطلوبة</div>'}</section>
   <section class="card"><h2>اتجاب (${nf.format(done.length)})</h2>${done.length ? done.map(row).join('') : '<div class="empty">لسه مفيش</div>'}</section>
   <section class="card"><h2>المصروفات المتكررة</h2><div class="sub">بتنزل لوحدها في قايمة كل شهر بمبلغها الحالي. لو غيّرت المبلغ، الشهور اللي فاتت بتفضل زي ما كانت.</div>
