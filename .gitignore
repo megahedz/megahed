@@ -13,3 +13,6 @@ android/app/src/main/java/eg/megahed/home/BuildInfo.java
 android/app/src/main/java/eg/megahed/home/Build.java
 # حالة النشر الأوتوماتيكي (بتتكتب على السيرفر)
 deploy-state/
+shots-*.mjs
+tokens.mjs.py
+dbg.mjs
