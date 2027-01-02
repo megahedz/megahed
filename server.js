@@ -742,7 +742,10 @@ const setPref = (uid, key, value) => q('INSERT INTO prefs (user_id,key,value) VA
 
 // the full set lives in lib/adhkar.js; which half of the day it is comes from the sun, not the clock
 const solarToday = () => prayerDay(cairo()) || { sunrise: '06:00', maghrib: '18:00', morning: '05:30', evening: '17:30' };
-const adhkarPart = () => { const t = solarToday(); const now = hhmm(); return now >= t.sunrise && now < t.maghrib ? 'morning' : 'evening'; };
+// نصيب اليوم من الذكر بيتبع الوقت: من نص الليل لحد المغرب هو الصباح (لأن الليل اللي فات خلص،
+// والمساء لسه بعيد)، وبعد المغرب هو المساء. قبل كده كان الصباح بيبدأ من الشروق، فالساعة 4 الفجر
+// كان بيميّن «أذكار المساء» وده مش وقته.
+const adhkarPart = () => { const t = solarToday(); const now = hhmm(); return now < t.maghrib ? 'morning' : 'evening'; };
 
 // the household starts with what he told us; every row can be edited or deleted afterwards.
 // Household items are seeded once; personal items once per person, so a wife who joins later still gets hers.

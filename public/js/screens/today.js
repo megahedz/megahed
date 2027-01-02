@@ -413,7 +413,7 @@ export async function todayView() {
       <div class="hpill">${waitLine(pr.next.in_minutes)}</div>
     </div>
     <div class="pchips">${pr.list.map((p) => `<a class="pchip ${pr.next.day === 'today' && p.key === pr.next.key ? 'on' : ''}" href="#/prayer"><span>${p.name}</span><b>${time12(p.at)}</b></a>`).join('')}</div>
-    <div class="hbtns">${adh('evening')}${adh('morning')}</div>
+    <div class="hbtns">${adh('morning')}${adh('evening')}</div>
   </section>
 
   <section class="card tcard">
