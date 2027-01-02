@@ -201,6 +201,50 @@ export const time12 = (t) => {
   return `${h}:${String(m).padStart(2, '0')} ${part}`;
 };
 
+// مجموعة الشاشات في الدرج: أربع مجموعات ثابتة، والترتيب جوه كل مجموعة زي ما هو في القايمة.
+// الشات في الهيدر مش هنا (زي ما هو)، والمظهر في آخر الدرج.
+const DRAWER_GROUPS = [
+  ['يومي', ['wants', 'habits', 'meals', 'prayer', 'adhkar']],
+  ['الفلوس', ['money', 'bills', 'car']],
+  ['البيت', ['docs', 'news', 'media', 'rotations']],
+  ['النظام', ['server', 'account']],
+];
+export function drawerGroups(screens, active) {
+  const byKey = new Map(screens.map(([k, l]) => [k, l]));
+  const used = new Set();
+  const rows = (keys) => keys.filter((k) => byKey.has(k)).map((k) => {
+    used.add(k);
+    return `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}"><span class="itile hue-${SCREEN_HUE[k] || 'blue'}">${ICON[k] || ICON.today}</span><span>${esc(byKey.get(k))}</span></a>`;
+  }).join('');
+  const groups = DRAWER_GROUPS.map(([name, keys]) => {
+    const r = rows(keys);
+    return r ? `<div class="dgroup"><div class="dglabel">${name}</div>${r}</div>` : '';
+  }).join('');
+  // أي شاشة جديدة مالهاش مجموعة بعد: بتظهر في «زيادة» بدل ما تختفي
+  const rest = rows([...byKey.keys()].filter((k) => !used.has(k)));
+  return groups + (rest ? `<div class="dgroup"><div class="dglabel">زيادة</div>${rest}</div>` : '');
+}
+
+export const screenTitle = (active) => (MENU_SCREENS.find(([k]) => k === active) || [, ''])[1];
+
+/** العنوان الرفيع اللي بيثبت فوق لما تنزل في الشاشة: بيعرفها من غير ما تشيل عينك */
+let stickyBound = false;
+function bindSticky() {
+  if (stickyBound) return;
+  stickyBound = true;
+  let raf = 0;
+  const onScroll = () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const el = document.getElementById('stickytitle');
+      if (el) el.classList.toggle('on', window.scrollY > 64);
+    });
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('visibilitychange', onScroll);
+}
+
 export function shell(active, inner, { wide } = {}) {
   // السيرفر للمالك وحده: ده جهازه هو. شهري للاتنين زي ما هي.
   const screens = MENU_SCREENS.filter(([k]) => !OWNER_ONLY.has(k) || state.me.role === 'owner');
@@ -222,13 +266,32 @@ export function shell(active, inner, { wide } = {}) {
     <div class="hacts">
       <a href="#/chat" class="hbtn ${active === 'chat' ? 'on' : ''}" id="chatbtn" aria-label="الشات" title="الشات">${ICON.chat}${unread ? `<i class="ndot" aria-label="${unread} رسالة جديدة"></i>` : ''}</a>
     </div></header>
+  <div class="stickytitle" id="stickytitle" aria-hidden="true">${esc(screenTitle(active))}</div>
   <main>${inner}</main>
   <nav class="tabs">${bar}</nav>  <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-label="القائمة">
     <div class="dhead"><b>القائمة</b><button class="link dclose" id="dclose" aria-label="اقفلي">${ICON.x}</button></div>
-    <div class="dlist">${screens.map(([k, l]) => `<a class="drow ${k === active ? 'on' : ''}" href="#/${k}"><span class="itile hue-${SCREEN_HUE[k] || 'blue'}">${ICON[k] || ICON.today}</span><span>${l}</span></a>`).join('')}</div>
+    <input class="dsearch" id="dsearch" type="search" placeholder="دوّري على شاشة" autocomplete="off" aria-label="بحث في القايمة">
+    <div class="dgroups" id="dgroups">${drawerGroups(screens, active)}</div>
     <button class="drow" id="theme">${THEME_ICON[themePref()]}<span>${THEME_LABEL[themePref()]}</span></button>
   </div></div>`;
+  // البحث بيفلتر الصفوف زي ما بتكتب: بيخفي المجموعة كلها لو مفيش فيها نتيجة
+  const ds = document.getElementById('dsearch');
+  if (ds) ds.oninput = () => {
+    const q = ds.value.trim();
+    document.querySelectorAll('#dgroups .dgroup').forEach((g) => {
+      let shown = 0;
+      g.querySelectorAll('.drow').forEach((r) => {
+        const hit = !q || r.textContent.includes(q);
+        r.hidden = !hit;
+        if (hit) shown++;
+      });
+      g.hidden = shown === 0;
+    });
+  };
   document.getElementById('theme').onclick = cycleTheme;
+  bindSticky();
+  const st = document.getElementById('stickytitle');
+  if (st) st.classList.toggle('on', window.scrollY > 64);
   // الساعة في الهيدر: بتتحدث كل ٣٠ ثانية، ومؤقت واحد بس مهما اتنقلنا بين الشاشات
   clearInterval(clockTimer);
   clockTimer = setInterval(() => { const el = document.getElementById('hclock'); if (el) el.textContent = clockText(); else clearInterval(clockTimer); }, 30000);
