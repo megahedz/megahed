@@ -99,7 +99,7 @@ export async function controlPanel() {
     <button class="btn ghost mt10" id="restart">ريستارت البرنامج</button>
     <div id="ctlout" class="sub mt10"></div>
   </section>
-  <section class="card"><h2>آخر الأوامر</h2><div class="auditbox sub">بيجيب…</div></section>`;
+  <section class="card"><h2>آخر الأوامر</h2><div class="auditbox sub"><span class="skel" aria-label="بيجيب"></span></div></section>`;
   return { html, bind: bindControl };
 }
 

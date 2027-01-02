@@ -439,15 +439,15 @@ export async function todayView() {
   </section>
 
   ${state.me.role === 'owner' ? `<a class="card srvmini" id="srvmini" href="#/server">
-    <div class="ninfo"><b>السيرفر</b><span id="srvminisub">بيجيب…</span></div>
+    <div class="ninfo"><b>السيرفر</b><span id="srvminisub"><span class="skel" aria-label="بيجيب"></span></span></div>
     <span class="chev">${ICON.chevron}</span>
   </a>` : ''}
 
   <div class="secthead">دلوقتي</div>
   <div class="nowgrid">
-    <div class="ncard" id="now-weather"><span class="nl">الحرارة · إسكندرية</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
-    <div class="ncard" id="now-wash"><span class="nl">الغسيل</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
-    <div class="ncard gold wide" id="now-gold"><span class="nl">الدهب · عيار 21</span><b class="nv">—</b><span class="ns">بيجيب…</span></div>
+    <div class="ncard" id="now-weather"><span class="nl">الحرارة · إسكندرية</span><b class="nv">—</b><span class="ns"><span class="skel" aria-label="بيجيب"></span></span></div>
+    <div class="ncard" id="now-wash"><span class="nl">الغسيل</span><b class="nv">—</b><span class="ns"><span class="skel" aria-label="بيجيب"></span></span></div>
+    <div class="ncard gold wide" id="now-gold"><span class="nl">الدهب · عيار 21</span><b class="nv">—</b><span class="ns"><span class="skel" aria-label="بيجيب"></span></span></div>
   </div>
 
   ${coffeeCard(hb.coffee)}

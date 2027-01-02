@@ -138,7 +138,7 @@ header.top{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:12px 18px 10px;padding-top:max(12px,env(safe-area-inset-top));
   background:var(--glass-strong);
-  backdrop-filter:blur(26px) saturate(1.9);-webkit-backdrop-filter:blur(26px) saturate(1.9);
+  
   border-bottom:1px solid var(--glass-line);
   box-shadow:inset 0 -1px 0 rgba(255,255,255,.18),0 10px 30px -26px rgba(16,52,92,.5);
 }
@@ -169,7 +169,7 @@ main>:last-child{margin-bottom:14px}
   border:1px solid var(--glass-line);
   border-radius:var(--r-20);
   padding:18px;margin:14px 0;box-shadow:var(--edge);
-  backdrop-filter:blur(22px) saturate(1.75);-webkit-backdrop-filter:blur(22px) saturate(1.75);
+  
   animation:cardIn .32s var(--ease) both;
 }
 main>.card:nth-child(1){animation-delay:.02s}
@@ -205,7 +205,7 @@ input,select{
   width:100%;border:1px solid var(--line);border-radius:var(--r-14);
   padding:14px 16px;background:var(--field);min-height:var(--h-52);
   transition:border-color .16s var(--ease),box-shadow .16s var(--ease),background .16s var(--ease);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  
 }
 input::placeholder{color:var(--ink2);opacity:.75}
 input:placeholder-shown{text-align:right}
@@ -268,7 +268,7 @@ nav.tabs{
   inset-inline:14px;max-width:532px;margin:0 auto;z-index:30;height:var(--tabs);
   background:var(--glass-strong);
   background-image:var(--sheen);
-  backdrop-filter:blur(28px) saturate(1.9);-webkit-backdrop-filter:blur(28px) saturate(1.9);
+  
   border:1px solid var(--glass-line);border-radius:var(--r-20);display:flex;
   padding:0 6px;box-shadow:var(--edge);
 }
@@ -313,7 +313,7 @@ nav.tabs a svg,nav.tabs a span{position:relative}
 .msg{
   max-width:82%;padding:10px 14px;border-radius:var(--r-14);background:var(--card);border:1px solid var(--glass-line);
   align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:var(--sh1);
-  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  
   animation:msgIn .26s var(--ease) both;border-start-start-radius:7px;
 }
 .msg.me{align-self:flex-end;background:var(--accent-soft);border-color:var(--accent-line);border-start-start-radius:18px;border-start-end-radius:7px}
@@ -328,7 +328,7 @@ nav.tabs a svg,nav.tabs a span{position:relative}
   position:fixed;bottom:calc(var(--tabs) + var(--tabs-gap) + env(safe-area-inset-bottom));
   inset-inline:14px;max-width:532px;margin:0 auto;z-index:25;
   background:var(--glass-strong);background-image:var(--sheen);
-  backdrop-filter:blur(26px) saturate(1.8);-webkit-backdrop-filter:blur(26px) saturate(1.8);
+  
   padding:10px 12px;border:1px solid var(--glass-line);border-radius:var(--r-20);
   box-shadow:var(--edge);
   display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;
@@ -367,7 +367,7 @@ nav.tabs a svg,nav.tabs a span{position:relative}
   background:var(--toast-bg);color:var(--toast-ink);padding:10px 18px;border-radius:var(--r-pill);font-size:var(--fs-14);font-weight:600;
   opacity:0;transform:translateY(8px);transition:opacity .22s var(--ease),transform .22s var(--ease);
   pointer-events:none;z-index:40;box-shadow:0 14px 34px -16px rgba(10,26,44,.7);
-  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  
 }
 #toast.show{opacity:1;transform:translateY(0)}
 
@@ -547,7 +547,7 @@ header.top h1{flex:1;justify-content:flex-start}
   display:flex;flex-direction:column;gap:6px;padding:14px;overflow:auto;
   background:var(--drawer);background-image:var(--sheen);
   border:1px solid var(--glass-line);border-radius:var(--r-20);box-shadow:var(--edge);
-  backdrop-filter:blur(30px) saturate(1.9);-webkit-backdrop-filter:blur(30px) saturate(1.9);
+  
   transform:translateX(115%);transition:transform .28s var(--ease);
 }
 .drawer.open .drawer-panel{transform:none}
@@ -560,7 +560,7 @@ header.top h1{flex:1;justify-content:flex-start}
 .drow[hidden],.dgroup[hidden]{display:none}   /* hidden لازم تغلب display:flex بتاع الصف */
 .dglabel{font-size:var(--fs-12);font-weight:700;color:var(--ink2);letter-spacing:.02em;padding:6px 6px 4px}
 /* عنوان رفيع بيثبت فوق لما تنزّل في الشاشة */
-.stickytitle{position:fixed;inset-inline:0;top:0;z-index:40;height:44px;display:flex;align-items:center;justify-content:center;font-size:var(--fs-16);font-weight:800;background:var(--glass-bg,rgba(255,255,255,.82));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);transform:translateY(-100%);transition:transform .18s var(--ease);pointer-events:none}
+.stickytitle{position:fixed;inset-inline:0;top:0;z-index:40;height:44px;display:flex;align-items:center;justify-content:center;font-size:var(--fs-16);font-weight:800;background:var(--glass-bg,rgba(255,255,255,.82));border-bottom:1px solid var(--line);transform:translateY(-100%);transition:transform .18s var(--ease);pointer-events:none}
 .stickytitle.on{transform:none}
 .drow{
   display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r-14);text-decoration:none;
@@ -690,7 +690,7 @@ header.top2{
   position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;
   padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));
   background:var(--glass-strong);
-  backdrop-filter:blur(26px) saturate(1.9);-webkit-backdrop-filter:blur(26px) saturate(1.9);
+  
   border-bottom:1px solid var(--glass-line);
   box-shadow:inset 0 -1px 0 rgba(255,255,255,.18),0 10px 30px -26px rgba(16,52,92,.5);
 }
@@ -1259,7 +1259,7 @@ nav.tabs{
   height:calc(64px + env(safe-area-inset-bottom));padding:0 0 env(safe-area-inset-bottom);
   background:var(--white);background-image:none;border:0;border-top:1px solid rgba(23,22,31,.08);border-radius:0;
   box-shadow:0 -6px 18px -14px rgba(16,52,92,.28);
-  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  
   display:flex;align-items:stretch;
 }
 nav.tabs a, nav.tabs .tab{
@@ -1337,7 +1337,7 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 :root[data-theme=dark] .drawer-panel,
 :root[data-theme=dark] .srvtile,
 :root[data-theme=dark] .hbtn{
-  background-image:none;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none;
+  background-image:none;box-shadow:none;
 }
 :root[data-theme=dark] .card,
 :root[data-theme=dark] .ncard,
@@ -1345,7 +1345,7 @@ svg.chev{width:18px;height:18px;fill:var(--ink2);display:inline-block;vertical-a
 :root[data-theme=dark] header.top,
 :root[data-theme=dark] header.top2{background:#000;border-bottom:1px solid rgba(255,255,255,.08)}
 :root[data-theme=dark] .hbtn{background:#0b0b0d;border:1px solid rgba(255,255,255,.08)}
-:root[data-theme=dark] nav.tabs{background:#0b0b0d;border-top:1px solid rgba(255,255,255,.08);box-shadow:none;backdrop-filter:none!important}
+:root[data-theme=dark] nav.tabs{background:#0b0b0d;border-top:1px solid rgba(255,255,255,.08);box-shadow:none;}
 :root[data-theme=dark] nav.tabs .tabplus svg.pi{box-shadow:none;background:linear-gradient(160deg,var(--accent-2),var(--accent))}
 :root[data-theme=dark] .drawer-panel{background:#121215;border-color:rgba(255,255,255,.08)}
 :root[data-theme=dark] .sheet{background:#121215;box-shadow:none}
@@ -1602,7 +1602,7 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .pltime{font-size:var(--fs-12);color:rgba(255,255,255,.88);font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
 /* شريط التقديم: لازم يلغي شكل الـinput العام (ارتفاع ٥٤ بكسل وحشو) — ده اللي كان بيخلي
    شريط التقديم كبسولة ضخمة في نص الشاشة */
-.plseek{flex:1 1 auto;min-width:0;height:6px;min-height:0;padding:0;border:0;appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.32);border-radius:var(--r-pill);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.plseek{flex:1 1 auto;min-width:0;height:6px;min-height:0;padding:0;border:0;appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.32);border-radius:var(--r-pill);box-shadow:none;}
 .plseek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--white);border:0}
 .plseek::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--white)}
 .plhint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:10px 16px;border-radius:var(--r-14);background:rgba(0,0,0,.72);color:var(--white);font-size:var(--fs-16);font-variant-numeric:tabular-nums;z-index:3;pointer-events:none;direction:ltr}
@@ -1617,3 +1617,52 @@ header.top2 .greet .hclock{display:inline;margin-inline-start:2px}
 .planrow.got{opacity:.55}
 .planrow.got .t{text-decoration:line-through}
 .secline.got{opacity:.5}
+
+/* ---------- ٥.٢ الجلاس الفاتح + AMOLED ----------
+   البلور محصور في خمس أسطح: البار السفلي، هيرو الصلاة، الشيتات، الدرج، وكروت المستوى الأول.
+   أي حاجة جوّه كارت مسطّحة. */
+#app > .card:not(.hero),#app > section.card:not(.hero),#app > .secgrid > .card{
+  background:rgba(255,255,255,.62);
+  border:1px solid rgba(255,255,255,.70);
+  box-shadow:0 1px 2px rgba(16,52,92,.05),0 18px 40px -28px rgba(16,52,92,.50);
+  backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);
+}
+.card .card,.card .row,.card .acct,.card .bill,.card .citem{backdrop-filter:none;-webkit-backdrop-filter:none}
+nav.tabs{background:rgba(255,255,255,.66);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%)}
+.sheet{background:rgba(255,255,255,.82);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);transition:transform .18s cubic-bezier(.2,1.15,.3,1)}
+.drawer{backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%)}
+.hero{backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%)}
+/* ضغطة الزر بترجع صغيرة شوية: إحساس إن الحاجة اشتغلت */
+.btn:active,.rowmore:active,.chip:active,.drow:active{transform:scale(.97)}
+/* هيكل تحميل بدل كلمة «بيجيب…» */
+.skel{display:inline-block;width:72px;height:12px;border-radius:6px;vertical-align:middle;
+  background:linear-gradient(90deg,var(--line) 25%,var(--accent-soft) 50%,var(--line) 75%);
+  background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+/* AMOLED: أسود حقيقي، كروت 6% أبيض، ونور واحد ورا الهيرو والشيتات */
+:root[data-theme=dark]{
+  --page:var(--black);--page-top:var(--black);
+  --card:rgba(255,255,255,.06);--glass-line:rgba(255,255,255,.10);
+  --ink:#f2f6fb;--ink2:#a3b2c2;--accent:#5aa2ff;--accent-2:#8cc2ff;--accent-deep:#cfe6ff;
+  --accent-soft:rgba(90,162,255,.16);--accent-line:rgba(90,162,255,.30);
+}
+:root[data-theme=dark] body{background-image:none}
+:root[data-theme=dark] body::before{display:none}
+:root[data-theme=dark] #app > .card:not(.hero),:root[data-theme=dark] #app > section.card:not(.hero),:root[data-theme=dark] #app > .secgrid > .card{
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);
+  box-shadow:0 1px 2px rgba(0,0,0,.6),0 18px 40px -30px rgba(0,0,0,1);
+  backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);
+}
+:root[data-theme=dark] nav.tabs{background:rgba(255,255,255,.06);border-top:1px solid rgba(255,255,255,.10)}
+:root[data-theme=dark] .sheet,:root[data-theme=dark] .drawer{background:rgba(255,255,255,.08);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+:root[data-theme=dark] .hero{box-shadow:0 0 70px -14px rgba(90,162,255,.40)}
+/* أجهزة ضعيفة أو طلب تقليل الشفافية: مفيش بلور وخلفيات صلبة */
+@media (prefers-reduced-transparency:reduce){
+  #app > .card,#app > section.card,#app > .secgrid > .card,nav.tabs,.sheet,.drawer{
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--page-top)}
+}
+:root.low-end #app > .card,:root.low-end #app > section.card,:root.low-end #app > .secgrid > .card,
+:root.low-end nav.tabs,:root.low-end .sheet,:root.low-end .drawer{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--page-top)}
+/* الهيرو لونه مش بلور: بيفضل زي ما هو على الجهاز الضعيف */
+:root.low-end .hero{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

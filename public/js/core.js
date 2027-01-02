@@ -22,7 +22,11 @@ export const THEME_ICON = {
 
 export const THEME_LABEL = { auto: 'المظهر زي الموبايل', dark: 'المظهر غامق', light: 'المظهر فاتح' };
 
-export const themePref = () => { try { return localStorage.getItem(THEME_KEY) || 'light'; } catch { return 'light'; } };
+// التنزيل الجديد بيمشي على مظهر الموبايل؛ الاختيار المحفوظ بيحترم زي ما هو
+export const themePref = () => { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch { return 'auto'; } };
+
+// جهاز ضعيف (2 جيجا رام أو أقل): بنشيل البلور ونستخدم خلفيات صلبة، الصفحة تفضل سريعة
+try { if (Number(navigator.deviceMemory || 8) <= 2) document.documentElement.classList.add('low-end'); } catch { /* متصفح قديم */ }
 // in the phone app the page does not own the whole screen: the shell paints the bars above the
 // header and below the bottom bar, so it is told the theme too, on every load and on every toggle
 

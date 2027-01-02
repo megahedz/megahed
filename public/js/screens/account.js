@@ -43,10 +43,10 @@ export async function accountView() {
   </section>
   ${me.role === 'owner' ? `<section class="card"><h2>المدام</h2><div class="sub">كود لمرة واحدة، صالح 3 أيام. هي تفتح نفس اللينك وتدوس «عندي كود دعوة».</div><div id="invbox"></div><button class="btn alt sm mt10" id="inv">اعمل كود دعوة</button></section>` : ''}
   ${me.role === 'owner' ? `<section class="card"><h2>نسخة احتياطية</h2><div class="sub">ملف واحد فيه كل حاجة: فلوسك وحساباتك، حساب المدام، الاحتياجات، الشات والعادات. نزّله واحفظه بره الموبايل.</div><a class="btn alt sm btnlink" href="/api/export" download>نزّل نسخة</a><div class="sub mt8">الرجوع من النسخة بيستبدل قاعدة البيانات كلها، فمش معمول بزرار في البرنامج. لو احتجته، قوللي وأنا أعمله — مش محتاج تكتب أي أمر.</div></section>` : ''}
-  ${me.role === 'owner' ? '<section class="card"><h2>التحقق بخطوتين</h2><div class="sub" id="totpbox">بيجيب…</div><div id="totpacts" class="mt10"></div></section>' : ''}
-  <section class="card"><h2>التطبيق</h2><div class="sub" id="appup">بيجيب…</div>
+  ${me.role === 'owner' ? '<section class="card"><h2>التحقق بخطوتين</h2><div class="sub" id="totpbox"><span class="skel" aria-label="بيجيب"></span></div><div id="totpacts" class="mt10"></div></section>' : ''}
+  <section class="card"><h2>التطبيق</h2><div class="sub" id="appup"><span class="skel" aria-label="بيجيب"></span></div>
     <div class="sub mt8" id="shellorigin"></div></section>
-  <section class="card"><h2>الأجهزة اللي داخلة</h2><div id="devices" class="sub">بيجيب…</div></section>
+  <section class="card"><h2>الأجهزة اللي داخلة</h2><div id="devices" class="sub"><span class="skel" aria-label="بيجيب"></span></div></section>
   <section class="card"><h2>خروج</h2><button class="btn ghost" id="logout">خروج من الجهاز ده</button>
     <div class="sub mt8">الخروج بيلغي توكن الجهاز ده كمان، فمش هيرجع يدخّلك لوحده.</div></section>
   ${me.role === 'owner' ? '<div id="usersec"></div>' : ''}
