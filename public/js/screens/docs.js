@@ -76,11 +76,16 @@ export async function docsView() {
   const sp = d.space;
   const full = sp && sp.pct >= 80;
   // المفتاح: لو على نفس السيرفر، بنقوله بصراحة مع زرار نسخ. لو في .env، بنطمنه في سطر.
+  // الشرح الطويل بيتخبّى تحت سؤال واحد: سطر حالة، وباقي الكلام على الضغط، والجهاز بيفتكر اختياره
   const keyCard = d.key_mode === 'file' ? `<section class="card keycard">
     <h2>مفتاح التشفير</h2>
-    <div class="sub">${esc(d.key_warning || '')}</div>
-    <button class="btn alt sm mt10" id="copykey">انسخي المفتاح</button>
-    <div class="sub mt8" id="keyout"></div>
+    <div class="sub">على نفس السيرفر. خدي نسخة في مدير باسوردات.</div>
+    <details class="fold" id="keyfold">
+      <summary>إيه ده وإزاي أحفظه؟</summary>
+      <div class="sub">${esc(d.key_warning || '')}</div>
+      <button class="btn alt sm mt10" id="copykey">انسخي المفتاح</button>
+      <div class="sub mt8" id="keyout"></div>
+    </details>
   </section>` : `<div class="sub note2">مفتاح التشفير في <span class="iso" dir="ltr">.env</span> (بره السيرفر). خدي نسخة منه في مدير باسوردات.</div>`;
   shell('docs', `
   <div class="mnav"><b>ورق البيت</b><span class="mnavend"><span class="sub">${d.documents.length ? `${nf.format(d.documents.length)} مستند · ${kb(d.documents.reduce((s, x) => s + x.size, 0))}` : ''}</span><button class="addbtn" id="adddoc" aria-label="ورق جديد" title="ورق جديد">+</button></span></div>
@@ -115,6 +120,11 @@ export async function docsView() {
   document.getElementById('dexp').onclick = (e) => { onlyExpiring = !onlyExpiring; e.currentTarget.classList.toggle('on', onlyExpiring); draw(); };
   wireCards(d.documents);
   document.getElementById('adddoc').onclick = () => newDocSheet(d);
+  const kf = document.getElementById('keyfold');
+  if (kf) {
+    try { kf.open = localStorage.getItem('mh-docs-keyfold') === '1'; } catch { kf.open = false; }
+    kf.ontoggle = () => { try { localStorage.setItem('mh-docs-keyfold', kf.open ? '1' : '0'); } catch { /* private mode */ } };
+  }
   const copy = document.getElementById('copykey');
   if (copy) copy.onclick = () => act(async () => {
     const k = await api('GET', '/api/docs/key');
