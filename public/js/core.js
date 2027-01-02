@@ -58,7 +58,16 @@ export const norm = (v) => String(v ?? '').replace(/[٠-٩]/g, (d) => AR.indexOf
 
 export const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
-export const egp = (n) => (n == null ? '—' : `${nf.format(n)} ج`);
+// المبلغ: الرقم جوّه <bdi dir="ltr"> عشان السالب يطلع «−17,065» مش «17,065−»، والأرقام
+// ماتتقلبش في وسط الكلام العربي. نفس الحاجة لكل رقم بعلامة (فرق، صافي، رصيد).
+export const egp = (n) => (n == null ? '—' : `<bdi dir="ltr">${nf.format(n)}</bdi> ج`);
+// المبلغ بعلامته: السالب «−» والموجب «+» في الأول، وكل واحد بلونه
+export const egpSigned = (n) => {
+  if (n == null) return '—';
+  const v = Number(n) || 0;
+  const sign = v < 0 ? '−' : v > 0 ? '+' : '';
+  return `<bdi dir="ltr">${sign}${nf.format(Math.abs(v))}</bdi> ج`;
+};
 
 export const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
