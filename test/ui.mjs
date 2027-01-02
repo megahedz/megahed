@@ -98,12 +98,15 @@ try {
   // wife
   await nav(him, '#/account'); await sleep(400); await click(him, '#inv'); const inv = await him.$eval('#invbox .big', (e) => e.textContent.trim()); await shot(him, '07b-invite', false); console.log('ok invite code made from the UI');
   const her = await phone('dark'); await her.goto(base, { waitUntil: 'networkidle0' });
-  assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'light', 'the app starts light even on a phone in dark mode');
+  // التنزيل الجديد بيمشي على مظهر الموبايل (auto)، فالموبايل الغامق بيفتح غامق
+  assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'a new install follows the phone: dark phone, dark app');
   await click(her, '#sw'); await fill(her, '[name=invite]', inv); await fill(her, '[name=name]', 'بسنت'); await fill(her, '[name=email]', 'her@example.com'); await fill(her, '[name=password]', 'password-456');
   await shot(her, '03-register', false); await click(her, 'button[type=submit]'); await sleep(500);
   // البار بقى فيه «شهري» للاتنين (كل واحد بيشوف فلوسه هو)، فاللي بيتأكد عليه هنا إن شاشتها مفيهاش فلوسه
   assert.ok(!(await text(her)).includes('البنك الأهلي'), 'nothing of his money on her screen'); console.log('ok wife sees her own money, not his');
   await click(her, '#menu'); await sleep(500);
+  // الافتراضي بقى «زي الموبايل» (auto)، فالضغطة الأولى بتروح لـ«فاتح» والتانية لـ«غامق»
+  await click(her, '#theme'); await sleep(400);
   await click(her, '#theme'); await sleep(500);
   await click(her, '#dclose'); await sleep(400);   // الدرج بيفضل مفتوح بعد المظهر، ولازم يتقفل
   assert.equal(await her.evaluate(() => document.documentElement.dataset.theme), 'dark', 'she can switch her phone to dark by hand');
@@ -285,7 +288,7 @@ try {
   await him.evaluate(() => document.querySelector('[data-open="64"]').click()); await sleep(800);
   assert.ok((await text(him)).includes('أغنية'), 'tapping a folder shows what is inside');
   await him.evaluate(() => document.querySelector('[data-play]').click()); await sleep(900);
-  assert.ok(await him.evaluate(() => !document.getElementById('sheetwrap').hidden && !!document.querySelector('.player audio, .player video')), 'a playable file opens in the player');
+  assert.ok(await him.evaluate(() => !document.getElementById('sheetwrap').hidden && !!document.querySelector('.pl audio, .pl video, .pl .plmedia')), 'a playable file opens in the player');
   await shot(him, '31b-media-player', false);
   await him.evaluate(() => document.getElementById('cancelsheet').click()); await sleep(500);
   console.log('ok media: folders as cards with a real cover, the small thumbnail, files, and the player');
